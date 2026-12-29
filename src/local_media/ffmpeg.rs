@@ -33,11 +33,15 @@ pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
     pub(crate) fn new() -> Result<TempDir> {
+        Self::new_in(&std::env::temp_dir())
+    }
+
+    pub(crate) fn new_in(parent: &Path) -> Result<TempDir> {
         let failed = |e: io::Error| media_failed(format!("couldn't create a temporary folder: {e}"));
         loop {
             // Short, because Chromium puts a socket in it, whose path has a limit.
             let number = RandomState::new().build_hasher().finish() as u32;
-            let folder = std::env::temp_dir().join(format!("{TEMP_PREFIX}{number:08x}"));
+            let folder = parent.join(format!("{TEMP_PREFIX}{number:08x}"));
             let mut builder = std::fs::DirBuilder::new();
             // The files may be private, and the parent is open to everybody.
             #[cfg(unix)]

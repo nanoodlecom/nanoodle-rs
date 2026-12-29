@@ -1582,7 +1582,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `game`, `draw2d`, `build3d`, `animated` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
-- Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`. When a `qr` without a side of its own lacks it, the message also names the `look` that does without: `plain`.
+- `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
 - Only a start tells whether Chromium can have its sandbox on this computer. So for `game`, `draw2d` and `build3d` it is started once before the run and closed again.
 - Chromium that does not start is `missing-tool`. One that ends in the middle of a step is `media-failed`.
 - When a network of the computer comes or goes while Chromium opens a page of the package, it answers `net::ERR_NETWORK_CHANGED`. The page is then opened again.
@@ -1652,6 +1652,8 @@ A cut from the start has the sound from its first sample on. Opus in a WebM begi
 More than two channels become two. Without ffmpeg, a WAV file that has more becomes 16 kHz mono.
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`. So has a playlist (HLS, DASH or ffconcat) in place of a file, because ffmpeg would open the files and addresses that it lists.
+
+On Unix, Chromium needs a short path for its local socket. If the temporary directory is too long, the executor gives Chromium a private, short directory under `/tmp` and removes it when the browser closes. The limit counts bytes, including the socket name. The sandbox and network restrictions stay the same.
 
 A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles`, `animate2d` and `transitionimage` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
 

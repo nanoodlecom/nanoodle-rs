@@ -52,6 +52,7 @@ pub(crate) struct ClosedBrowser {
     chromium: Chromium,
     /// Gone after the program.
     _folder: TempDir,
+    _sockets: Option<TempDir>,
 }
 
 /// One page, in a browser context of its own that ends with it.
@@ -99,7 +100,7 @@ impl ClosedBrowser {
         let mut flags = NO_WAY_OUT.to_vec();
         flags.extend(if solid { &SOLID[..] } else { &FLAT });
         flags.extend(unlocked.then_some("--no-sandbox"));
-        let mut start = chromium(&exe, &profile, &flags);
+        let (mut start, sockets) = chromium(&exe, &profile, &flags)?;
         for (name, _) in std::env::vars_os().filter(|(name, _)| is_secret(&name.to_string_lossy())) {
             start.env_remove(name);
         }
@@ -123,7 +124,7 @@ impl ClosedBrowser {
                  Allow unprivileged user namespaces, or set NANOODLE_CHROME_NO_SANDBOX=1 if this already runs in a container of its own."
             ))
         })?;
-        Ok(ClosedBrowser { chromium, _folder: folder })
+        Ok(ClosedBrowser { chromium, _folder: folder, _sockets: sockets })
     }
 
     /// Open a page of 1100 × 700. Any thread can.

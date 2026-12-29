@@ -725,6 +725,7 @@
    "chrome"
   ],
   "killAfterMs": 180000,
+  "longTemp": true,
   "serial": true,
   "env": {
    "NANOODLE_CHROME_NO_SANDBOX": "1"

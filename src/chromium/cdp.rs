@@ -1,7 +1,7 @@
 //! Start a local Chromium and drive it through its loopback DevTools endpoint.
 
 use super::closed::Given;
-use super::{failed, Site};
+use super::{failed, Site, TempDir};
 use crate::local_media::ffmpeg::{command, Program};
 use crate::{json_text, stop, ErrorCode, NanoodleError, Result};
 use serde_json::{json, Value};
@@ -16,9 +16,10 @@ use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 /// get smaller than the pixels.
 const MAX_MESSAGE: usize = 360 * 1024 * 1024;
 pub(super) const STARTUP_LIMIT: Duration = Duration::from_secs(30);
-/// A socket path holds 107 bytes, and Chromium adds up to 45 to its folder:
+/// A socket path holds 107 bytes on Linux and 103 on macOS. Allow for
 /// "/org.chromium.Chromium.XXXXXX/SingletonSocket".
-const MAX_TEMP_PATH: usize = 62;
+const MAX_TEMP_PATH: usize = (if cfg!(target_os = "macos") { 103 } else { 107 })
+    - "/org.chromium.Chromium.XXXXXX/SingletonSocket".len();
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 /// How long to wait until `deadline`, if there is one. It is an error when
@@ -249,16 +250,21 @@ pub(super) struct Launched {
     lifeline: Lifeline,
 }
 
-/// The command that starts Chromium. It keeps its own files in `profile`.
-pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
+/// Keep the socket beside the profile, or in a short private directory that lives as long as Chromium.
+/// Inheriting a long TMPDIR prevents Chromium from starting.
+pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Result<(Command, Option<TempDir>)> {
     let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
     profile_arg.push(profile);
     let mut start = command(exe);
-    // Chromium makes folders of its own, and leaves them when it is
-    // killed. Beside the profile they go with it. On Linux only: its
-    // socket in there needs a short path.
-    if let Some(folder) = profile.parent().filter(|folder| cfg!(target_os = "linux") && folder.as_os_str().len() <= MAX_TEMP_PATH) {
-        start.env("TMPDIR", folder);
+    let mut sockets = None;
+    if let Some(folder) = profile.parent().filter(|_| cfg!(unix)) {
+        if folder.as_os_str().len() <= MAX_TEMP_PATH {
+            start.env("TMPDIR", folder);
+        } else {
+            let short = TempDir::new_in(Path::new("/tmp"))?;
+            start.env("TMPDIR", short.path(""));
+            sockets = Some(short);
+        }
     }
     start
         .args(["--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--disable-background-networking"])
@@ -268,7 +274,7 @@ pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
         .arg("about:blank")
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    start
+    Ok((start, sockets))
 }
 
 impl Chromium {
@@ -343,6 +349,7 @@ impl Chromium {
 /// One of our own pages in a Chromium of its own.
 pub(super) struct Browser {
     chromium: Chromium,
+    _sockets: Option<TempDir>,
     failure: &'static str,
     cdp: Cdp,
     session: String,
@@ -352,7 +359,7 @@ impl Browser {
     /// Start it and open the page of `site` at `url`.
     pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str) -> Result<Self> {
         let deadline = Some(Instant::now() + STARTUP_LIMIT);
-        let mut start = chromium(exe, profile, &[
+        let (mut start, sockets) = chromium(exe, profile, &[
             "--no-sandbox",
             "--incognito",
             "--no-proxy-server",
@@ -361,10 +368,10 @@ impl Browser {
             "--disable-dev-shm-usage",
             "--use-angle=swiftshader",
             "--enable-unsafe-swiftshader",
-        ]);
+        ])?;
         let chromium = Chromium::ready(step, Chromium::launch(step, &mut start)?, profile, deadline)?;
         let cdp = chromium.connect(deadline)?;
-        let mut browser = Self { chromium, failure: site.failure, cdp, session: String::new() };
+        let mut browser = Self { chromium, _sockets: sockets, failure: site.failure, cdp, session: String::new() };
         let cdp = &mut browser.cdp;
         // A newly created target can belong to Chromium's dormant regular
         // context. Navigate the incognito page started by our command line.
@@ -531,7 +538,7 @@ mod tests {
         let Some(exe) = crate::chromium::find_chromium() else { return };
         let folder = crate::local_media::TempDir::new().unwrap();
         let profile = folder.path("chrome-profile");
-        let mut start = chromium(&exe, &profile, &["--no-sandbox"]);
+        let (mut start, _sockets) = chromium(&exe, &profile, &["--no-sandbox"]).unwrap();
         let limit = Instant::now() + 10 * STARTUP_LIMIT;
         let started = Chromium::ready("test", Chromium::launch("test", &mut start).unwrap(), &profile, Some(limit)).unwrap();
         let Chromium { mut program, _lifeline, .. } = started;

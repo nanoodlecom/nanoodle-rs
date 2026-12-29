@@ -148,7 +148,12 @@ pub(crate) fn missing() -> Option<NanoodleError> {
 }
 
 fn find_chromium() -> Option<PathBuf> {
-    find_chromium_with(&|name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from))
+    // Linux can allow the installed Chrome's sandbox while refusing a Playwright download.
+    let installed: &[&str] = if cfg!(target_os = "linux") {
+        &["/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"]
+    } else { &[] };
+    let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from);
+    find_chromium_with(&var, installed)
 }
 
 /// Where Playwright's builds, old and new, keep the program.
@@ -170,9 +175,12 @@ const PLAYWRIGHT_PROGRAMS: [&str; 15] = [
     "chrome-win32/chrome.exe",
 ];
 
-fn find_chromium_with(var: &dyn Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
-    if let Some(named) = ["NANOODLE_CHROME", "CHROME_PATH"].into_iter().filter_map(var).find(|path| is_program(path)) {
-        return Some(named);
+fn find_chromium_with(var: &dyn Fn(&str) -> Option<PathBuf>, installed: &[&str]) -> Option<PathBuf> {
+    if let Some(named) = var("NANOODLE_CHROME") {
+        return is_program(&named).then_some(named);
+    }
+    if let Some(first) = var("CHROME_PATH").into_iter().chain(installed.iter().map(PathBuf::from)).find(|path| is_program(path)) {
+        return Some(first);
     }
     let caches = [
         var("PLAYWRIGHT_BROWSERS_PATH"),
@@ -466,7 +474,13 @@ mod tests {
             std::fs::write(&expected, "").unwrap();
             #[cfg(unix)]
             std::fs::set_permissions(&expected, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-            assert_eq!(find_chromium_with(&|name| (name == variable).then(|| root.clone())), Some(expected));
+            let env = |name: &str| (name == variable).then(|| root.clone());
+            assert_eq!(find_chromium_with(&env, &[]), Some(expected.clone()));
+            let installed = std::env::current_exe().unwrap();
+            let paths = [installed.to_str().unwrap()];
+            assert_eq!(find_chromium_with(&env, &paths), Some(installed.clone()));
+            assert_eq!(find_chromium_with(&|name| (name == "NANOODLE_CHROME").then(|| expected.clone()), &paths), Some(expected));
+            assert_eq!(find_chromium_with(&|name| (name == "NANOODLE_CHROME").then(|| root.clone()), &paths), None);
         }
     }
 }

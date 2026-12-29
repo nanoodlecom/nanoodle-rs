@@ -4,6 +4,7 @@
     "note": "cream letters in the rounded font on blue cloth. Costs nothing and leaves nothing behind",
     "requires": ["chrome", "ffmpeg"],
     "killAfterMs": 120000,
+    "longTemp": true,
     "serial": true,
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "I"}}], "links": []},
