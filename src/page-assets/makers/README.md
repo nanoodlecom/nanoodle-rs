@@ -80,7 +80,7 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 | Message | What it wants | Value |
 | --- | --- | --- |
 | `{ "type": "file", "port": "vid1" }` | What came in on this port | A list with the file as a base64 `data:` URL, or with all of them when the port brings several. Load a link first. For `game` it may also be the text of the page, when it starts with `<` |
-| `{ "type": "picture", "port": "image" }` | A picture, made small enough for a request, as for other steps with pictures. The remark calls it "game picture" in a `game` and "reference picture" in the others | The same |
+| `{ "type": "picture", "port": "image" }` | A picture, made small enough for a request, as for other steps with pictures. The remark calls it "game picture" in a `game` and "reference picture" in the others | A list of prepared data URLs. In Game, send `{ "file": ORIGINAL, "picture": PREPARED }` in place of a URL when the two differ. The page can then play the original while the model sees a small view. |
 | `{ "type": "open", "three": false, "size": 0 }` | Start the browser for the plays. `size` is the number of characters of the files in a page. Over 78,000,000, fail with `body-too-large`: a page goes to Chromium in base64, and in one message. `three` is `true` when the pages draw in 3D: use `--use-angle=swiftshader --enable-unsafe-swiftshader` instead of `--disable-gpu` then | `null` |
 | `{ "type": "stills", "video": TEXT }` | What is in a video, a `data:` URL. Give ffmpeg the bytes as a file | `{ "width", "height", "seconds", "sound", "stills" }`, described [below](#stills-of-a-video) |
 | `{ "type": "play", "page": TEXT, "method": "view", "args": ["map"] }` | Play a page | The result, as JSON **text**, or `null` when there is none |

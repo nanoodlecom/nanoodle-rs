@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0 (2026-12-29)
+
+- **Game** gives the model named references, clip timing and compact previews. Large images keep their resolution in the playable file when space allows. Edits send the new art and a playtest, and repairs reuse the file descriptions. Inline media are restored locally after each patch.
+- **Draw 2D** sprite sheets carry their clip layout. Wire a sheet to Game to use the animations by name, including in saved games.
+
 ## 0.11.0 (2026-12-29)
 
 - **Animated** (`animated`) adds a motion clip to an existing GLB. Describe the move, name the clip and choose its duration. A chat model edits keyframes with Patchling. The step checks the resulting motion and outputs the model, a preview, a pose sheet and a report. It preserves the mesh, materials, skin and existing clips.

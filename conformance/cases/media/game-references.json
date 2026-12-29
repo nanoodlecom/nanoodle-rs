@@ -1,0 +1,183 @@
+[
+ {
+  "name": "sprite-edit",
+  "note": "A Draw 2D sheet carries its clips into an edited and reopened game. Only its picture, never the inline media or the kit, goes with the first change.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "let scene =": "const icon = \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\";\nif (icon.length !== 118) throw Error(\"missing art\");\nlet scene =",
+     "if (art.image) x.drawImage(art.image, 400, 40, 80, 80);": "kitSprite(window.art.image).draw(x, \"bounce\", t, 400, 40, 80, 80);"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "bouncing ball"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "game": "{{text:game}}",
+      "rounds": 1,
+      "prompt": "move faster"
+     }
+    },
+    {
+     "id": "h",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "rounds": 1,
+      "prompt": "move even faster"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "d",
+      "port": "sheet"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "g",
+      "port": "game"
+     },
+     "to": {
+      "node": "h",
+      "port": "game"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 230;\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 230;\n+const GOAL = 800, SPEED = 260;\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done",
+    "g": "done",
+    "h": "done"
+   },
+   "costUsd": 0.03,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "h": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "^(?![\\s\\S]*(?:iVBORw0KG|function spriteKit))(?=[\\s\\S]*NANOODLE_MEDIA_1__)[\\s\\S]*art\\.image: 256 × 64 px.*\"bounce\" row 0, 4 frames, 0.5 s, loop[\\s\\S]*kitSprite"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/png"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "^(?![\\s\\S]*(?:iVBORw0KG|function spriteKit))(?=[\\s\\S]*NANOODLE_MEDIA_1__)[\\s\\S]*art\\.image: 256 × 64 px.*\"bounce\" row 0, 4 frames, 0.5 s, loop[\\s\\S]*kitSprite"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]
