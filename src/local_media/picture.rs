@@ -336,7 +336,20 @@ fn output_size(width: f64, height: f64) -> Result<()> {
 }
 
 /// Canvas size, and where the whole source picture lands on it.
-pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)) -> Result<((u32, u32), Place)> {
+pub(super) fn resize_plan(
+    source: (u32, u32),
+    mode: &str,
+    target: (u32, u32),
+) -> Result<((u32, u32), Place)> {
+    crop_plan(source, mode, target, [0.5; 2])
+}
+
+fn crop_plan(
+    (sw, sh): (u32, u32),
+    mode: &str,
+    (tw, th): (u32, u32),
+    [x, y]: [f64; 2],
+) -> Result<((u32, u32), Place)> {
     let (sw, sh, tw, th) = (f64::from(sw), f64::from(sh), f64::from(tw), f64::from(th));
     let side = |length: f64| js_round(length).max(1.0);
     let wanted = |target: f64, source: f64| if target > 0.0 { target / source } else { f64::INFINITY };
@@ -350,10 +363,15 @@ pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)
     let place = if matches!(mode, "fit" | "exact") {
         Place { x: 0.0, y: 0.0, w: width, h: height }
     } else {
-        // Fill: cover the canvas, centred, and lose what sticks out.
+        // Fill: the focus selects how much of the excess lands above and to the left.
         let scale = (width / sw).max(height / sh);
         let (w, h) = (sw * scale, sh * scale);
-        Place { x: (width - w) / 2.0, y: (height - h) / 2.0, w, h }
+        Place {
+            x: (width - w) * x,
+            y: (height - h) * y,
+            w,
+            h,
+        }
     };
     Ok(((width as u32, height as u32), place))
 }
@@ -362,26 +380,30 @@ pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)
 /// needs no other program. Anything else comes back as a JPEG, or as a PNG
 /// when some of the result is see-through. The size is limited in pixels only: whether the result fits into a request is
 /// up to the step that sends it.
-pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String> {
+pub(super) fn resize(url: &str, mode: &str, target: (u32, u32), focus: [f64; 2]) -> Result<String> {
+    let plan = |size| crop_plan(size, mode, target, focus);
     let bytes = media_bytes(url)?;
     let kind = sniff_mime(&bytes);
     if kind == SVG {
-        return draw_svg(&bytes, None, |own| resize_plan(own, mode, target).map(|(size, at)| (size, [at.x, at.y, at.w, at.h])));
+        return draw_svg(&bytes, None, |own| {
+            plan(own).map(|(size, at)| (size, [at.x, at.y, at.w, at.h]))
+        });
     }
     if kind == PNG {
         let img = png_pixels(&bytes)?;
-        let (size, place) = resize_plan((img.width, img.height), mode, target)?;
+        let (size, place) = plan((img.width, img.height))?;
         let mut canvas = Canvas::new(size, [0; 4]);
         canvas.draw(&img, place, true, &stop::current())?;
         return Ok(canvas.into_url());
     }
     let dir = TempDir::new()?;
     let picture = Stored::write(&dir, "image", &bytes, url)?;
-    let ((w, h), place) = resize_plan(picture.size, mode, target)?;
+    let ((w, h), place) = plan(picture.size)?;
     let scale = if (place.w, place.h) == (w.into(), h.into()) {
         format!("scale={w}:{h}")
     } else {
-        format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:exact=1")
+        let [x, y] = focus;
+        format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:(iw-ow)*{x}:(ih-oh)*{y}:exact=1")
     };
     let draw = |name: &str, filters: String, options: &str| {
         let out = dir.path(name);
@@ -625,6 +647,10 @@ mod tests {
         assert_eq!(plan((1000, 1), "fit", (10, 0)).unwrap(), (10, 1));
         assert_eq!(plan((10, 5), "exact", (0, 9)).unwrap(), (18, 9));
         assert_eq!(resize_plan((10, 5), "fill", (4, 4)).unwrap(), ((4, 4), Place { x: -2.0, y: 0.0, w: 8.0, h: 4.0 }));
+        let at = |size, mode, focus| crop_plan(size, mode, (50, 50), focus).unwrap().1;
+        assert_eq!(at((200, 100), "fill", [0.125, 0.5]).x, -6.25);
+        assert_eq!(at((100, 200), "fill", [0.5, 0.125]).y, -6.25);
+        assert_eq!(at((200, 100), "exact", [0.9, 0.5]).x, 0.0);
         let error = plan((2, 100), "exact", (2000, 0)).unwrap_err();
         assert_eq!(error.message, "the resized image would be 2000×100000 — at most 8192 pixels a side");
         assert_eq!(error.code, Some(ErrorCode::InvalidSetting));
@@ -640,7 +666,7 @@ mod tests {
         let mut bmp = [&b"BM"[..], &word(566), &word(0), &word(54), &word(40), &word(16), &word(8), &[1, 0, 32, 0], &[0; 24]].concat();
         bmp.extend([20, 90, 200, 0].repeat(16 * 8));
         let url = bytes_to_data_url(&bmp, Some("image/bmp"));
-        let small = resize(&url, "exact", (8, 4)).unwrap();
+        let small = resize(&url, "exact", (8, 4), [0.5; 2]).unwrap();
         assert!(small.starts_with("data:image/jpeg;"), "it has no see-through parts");
         for made in [&url, &small] {
             let pixels = load_pixels(made).unwrap();

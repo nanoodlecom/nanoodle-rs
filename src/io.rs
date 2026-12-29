@@ -220,6 +220,9 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 }
             }
             "choice" => {
+                if fed("selected") {
+                    continue;
+                }
                 // Options that arrive on a wire are not known yet, so neither
                 // is the choice.
                 let unknown = fed("options");
@@ -474,8 +477,13 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             });
         }
         if node.ty == "vedit" {
+            // Multiple saved wire names can refer to one keyframe time.
+            let mut times = HashSet::new();
             for port in in_order(ports.into_iter().flatten().copied(), "keyframe") {
                 let number = port_number(port, "keyframe").filter(|number| *number > 1);
+                if !times.insert(number) {
+                    continue;
+                }
                 let field = format!("keyframeTime{}", number.map_or(String::new(), |number| number.to_string()));
                 if !is_wired(&field) {
                     // The first one starts at 0, the others need a time.

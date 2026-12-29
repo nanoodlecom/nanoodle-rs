@@ -53,6 +53,8 @@ pub(crate) use qr::plain_qr;
 pub(crate) use recording::Recording;
 pub(crate) use sound::{cut_sound, sample_file, sound_seconds, wav_copy, Copy as SoundCopy, Quality, SPEECH_RATE};
 pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, SoundFile};
+#[cfg(test)]
+pub(crate) use sound_files::tests::wav as test_wav;
 pub(crate) use sound_length::{stated_seconds, Tracks};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
@@ -213,7 +215,17 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
     let (port, url) = match node.ty.as_str() {
         "resize" => {
             let mode = Some(text(node, "mode")).filter(|mode| !mode.is_empty()).unwrap_or_else(|| "fit".into());
-            ("image", picture::resize(media(inputs, "image"), &mode, picture::resize_target(node)?)?)
+            let focus = ["focusX", "focusY"]
+                .map(|key| field_number(node, key).unwrap_or(50.0).clamp(0.0, 100.0) / 100.0);
+            (
+                "image",
+                picture::resize(
+                    media(inputs, "image"),
+                    &mode,
+                    picture::resize_target(node)?,
+                    focus,
+                )?,
+            )
         }
         "composite" => {
             let (pictures, layout, background) = (inputs.numbered("image"), text(node, "layout"), text(node, "background"));

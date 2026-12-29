@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXT, h264Encoder, makeMp4, makePng, makeWav, makeWithFfmpeg, sniff } from "./lib/media.mjs";
 import { assign, checkMatcher, inRange, match } from "./lib/match.mjs";
+import { violations } from "./lib/schema.mjs";
 import { startMock } from "./lib/mock.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -477,8 +478,11 @@ async function runCase(entry, cmd, root, keep, coverage) {
       status: failures.length ? "fail" : "pass", ms: Math.round(run.ms ?? 0),
       failures: failures.map((f) => ({ at: f.at, expected: show(f.expected), actual: show(f.actual), ...(f.note ? { note: f.note } : {}) })),
       ...(keep ? { dir } : {}),
-      detail: () => ({ exit: run.code, report: JSON.parse(hideNames(JSON.stringify(shorten(report ?? run.stdout)))), stderr: hideNames(run.stderr.slice(-1500)),
-        maxInFlight: mock.state.maxLive, requests: JSON.parse(hideNames(JSON.stringify(mock.state.requests.map(view)))) }),
+      detail: (complete) => ({
+        exit: run.code, report: JSON.parse(hideNames(JSON.stringify(complete ? report ?? run.stdout : shorten(report ?? run.stdout)))),
+        stderr: hideNames(run.stderr.slice(-1500)), maxInFlight: mock.state.maxLive,
+        requests: JSON.parse(hideNames(JSON.stringify(mock.state.requests.map(complete ? protocolView : view)))),
+      }),
     };
   } finally {
     mock.close();
@@ -504,6 +508,16 @@ const view = (r) => ({
 });
 const hasAuth = (r) => !!(r.headers.authorization || r.headers["x-api-key"]);
 
+// Keep header semantics without recording keys, multipart boundaries or HTTP client defaults.
+function protocolView(r) {
+  const headers = {};
+  const mime = r.headers["content-type"];
+  if (mime) headers["content-type"] = mime.split(";")[0].toLowerCase().trim();
+  if (r.headers.authorization) headers.authorization = /^Bearer\s/i.test(r.headers.authorization) ? "Bearer" : "present";
+  for (const key of Object.keys(r.headers)) if (key.startsWith("x-")) headers[key] = true;
+  return { ...view(r), headers };
+}
+
 /* ---------- judging ---------- */
 
 const STATUSES = ["done", "error", "skipped", "gated"];
@@ -522,9 +536,16 @@ const WARNING_SHAPE = { code: CODE, message: { $re: "." }, nodeId: { $oneOf: [{ 
 const SKIP_REASONS = ["branch", "gated", "error"];
 const INSPECT_SHAPE = Object.fromEntries([["contract", 1], ...["inputs", "outputs", "settings", "nodes", "warnings"].map((k) => [k, { $type: "array" }])]);
 
+export function reportViolations(report, command) {
+  return violations(report, { $ref: command === "inspect" ? "#/$defs/inspect" : "#/$defs/run" });
+}
+
 /** Parts of the report that every run must get right, whatever the case is about. */
 async function checkShape(report, command, exit, graph) {
   const out = await match(report, command === "inspect" ? INSPECT_SHAPE : RUN_SHAPE, "report");
+  for (const problem of reportViolations(report, command).slice(0, 10)) {
+    out.push({ at: "report schema", expected: "docs/report.schema.json", actual: problem });
+  }
   for (const [i, w] of (Array.isArray(report.warnings) ? report.warnings : []).entries()) out.push(...await match(w, WARNING_SHAPE, `warnings[${i}]`));
   if (command === "inspect") {
     if (exit === 0) return out;
@@ -737,7 +758,7 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
           else r = await runCase(entry, cmd, root, keep, examples?.[cmd.name]);
         } catch (e) { r = { status: "fail", ms: 0, failures: [{ at: "runner", expected: "the case can be run", actual: e.message }] }; }
         const { detail, ...plain } = r;
-        rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail() } : plain;
+        rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail(show === "contract") } : plain;
         onResult(entry.id, cmd, rows[i].results[cmd.name]);
       });
     }

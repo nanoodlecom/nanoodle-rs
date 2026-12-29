@@ -1232,5 +1232,105 @@
    },
    "requests": []
   }
+ },
+ {
+  "name": "fit-only",
+  "note": "With the provider stubbed, inspect the fitted model, controls and previews without making a speech clip.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 240000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"front\":\"+Z\",\"parts\":{\"head\":0},\"keys\":[],\"anchor\":[50,35,40]}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "r": "done"
+   },
+   "outputs": {
+    "r": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.01,
+   "requestCount": 1,
+   "report": {
+    "extraOutputs": {
+     "r": {
+      "image": {
+       "$media": "image/png"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "controls": {
+       "$type": "string"
+      },
+      "report": {
+       "$type": "string"
+      }
+     }
+    }
+   }
+  }
  }
 ]

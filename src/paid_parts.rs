@@ -480,3 +480,63 @@ pub(crate) fn mark(bytes: &[u8]) -> String {
     });
     format!("{hash:032x}")
 }
+
+#[test]
+fn two_runs_of_a_recording_at_the_same_time_buy_its_parts_once() {
+    use crate::mock::{graph, node, Provider, Reply};
+    use crate::{RunOptions, Workflow};
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use serde_json::json;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let parts = PaidParts::new();
+    let shared = parts.clone();
+    let count = AtomicUsize::new(0);
+    let provider = Provider::start(move |_| {
+        let number = count.fetch_add(1, Ordering::SeqCst) + 1;
+        if number == 1 {
+            // NodeStart comes before decoding and cutting the recording. Hold the
+            // first reply until both runs have actually opened the same take.
+            let start = Instant::now();
+            loop {
+                let state = locked(&shared.0.state);
+                if state.takes.iter().any(|take| locked(&take.kept).users == 2) {
+                    break;
+                }
+                drop(state);
+                assert!(
+                    start.elapsed() < Duration::from_secs(60),
+                    "the other run did not share the take"
+                );
+                std::thread::sleep(TICK);
+            }
+        }
+        Reply::from(json!({ "text": format!("part {number}") })).header("x-cost", "0.01")
+    });
+    let recording = format!(
+        "data:audio/wav;base64,{}",
+        STANDARD.encode(crate::local_media::test_wav(290.0))
+    );
+    let nodes = [
+        node("a", "aupload", json!({ "audio": recording })),
+        node("t", "transcribe", json!({ "model": "m1" })),
+    ];
+    let mut ctx = provider.ctx();
+    ctx.parts = parts;
+    ctx.catalog = Some(json!({ "audio": [{ "id": "m1" }] }));
+    let workflow = Workflow::from_json(&graph(&nodes, &["a.audio > t.audio"]).to_string())
+        .unwrap()
+        .with_ctx(ctx);
+    let run = || workflow.run(RunOptions::new()).unwrap();
+    let results = std::thread::scope(|scope| {
+        [scope.spawn(&run), scope.spawn(&run)].map(|thread| thread.join().unwrap())
+    });
+    for result in &results {
+        assert_eq!(result.outputs["Transcribe"], "part 1 part 2 part 3");
+    }
+    assert_eq!(provider.requests().len(), 3);
+    assert!(
+        (results.iter().map(|result| result.cost_usd).sum::<f64>() - 0.03).abs() < 1e-9,
+        "each part is counted once"
+    );
+}

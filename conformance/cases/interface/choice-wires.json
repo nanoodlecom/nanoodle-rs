@@ -1,0 +1,45 @@
+[
+  {
+    "name": "inspect-selection",
+    "command": "inspect",
+    "graph": {
+      "v": 1,
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Source", "fields": {"text": "blue"}},
+        {"id": "c", "type": "choice", "name": "Pick", "fields": {"options": "red\nblue", "selected": "red"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "selected"}, "id": "pick"}]
+    },
+    "expect": {"report": {"inputs": [{"nodeId": "t", "field": "text"}]}, "warnings": 0, "requests": []},
+    "note": "The wire supplies the selection. Only its source remains a public input."
+  },
+  {
+    "name": "selection",
+    "graph": {
+      "v": 1,
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Source", "fields": {"text": "blue"}},
+        {"id": "c", "type": "choice", "name": "Pick", "fields": {"options": "red\nblue", "selected": "red"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "selected"}, "id": "pick"}]
+    },
+    "apiKey": null,
+    "expect": {"outputs": {"Pick": "blue"}, "costUsd": 0, "requests": []},
+    "note": "The wired value takes precedence over the saved selection."
+  },
+  {
+    "name": "selection-cli",
+    "graph": {
+      "v": 1,
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Source", "fields": {"text": "blue"}},
+        {"id": "c", "type": "choice", "name": "Pick", "fields": {"options": "red\nblue", "selected": "red"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "selected"}, "id": "pick"}]
+    },
+    "inputs": {"c.selected": "red"},
+    "apiKey": null,
+    "expect": {"runError": "wired", "exit": 1, "refused": "c", "requests": []},
+    "note": "A caller cannot override a selection already supplied by a wire."
+  }
+]

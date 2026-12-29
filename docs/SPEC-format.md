@@ -230,13 +230,13 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `dupload` | Document input | — | document, text | document | document |
 | `split` | Split text | text | one for each [name](#split-text) | names, missing | text, and a name |
 | `compare` | Compare | text | yes, no | op, value | text, value |
-| `resize` | Resize / crop | image | image | mode, width, height | image |
+| `resize` | Resize / crop | image | image | mode, width, height, focusX, focusY | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
 | `soundtrack` | Soundtrack | video, audio | video | loop, keepSound, videoVolume, audioVolume | video, audio |
 | `mixaudio` | Mix audio | audio, audio2… | audio | mode, volume*, start* | one sound |
 | `trimvideo` | Trim video | video | video | start, length, size | video |
-| `overlayvideo` | Overlay video | video, top | video | place, x, y, scale, start, ending, sound | video, top |
+| `overlayvideo` | Overlay video | video, top | video | place, x, y, scale, fitInside, start, ending, sound | video, top |
 | `trim` | Trim audio | audio | audio | start, length | audio |
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |

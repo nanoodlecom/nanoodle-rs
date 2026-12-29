@@ -77,6 +77,7 @@ pub(super) struct Request {
     /// Its width in percent of the frame, so a tall one may reach over the
     /// edge.
     scale: Option<f64>,
+    fit_inside: bool,
     start: f64,
     ending: Ending,
     sound: String,
@@ -101,6 +102,10 @@ impl Request {
             x: percent("x"),
             y: percent("y"),
             scale: percent("scale"),
+            fit_inside: matches!(
+                word("fitInside", "").to_ascii_lowercase().as_str(),
+                "true" | "1"
+            ),
             start: start_in(node, "start"),
             ending: match &*word("ending", "stay") {
                 "loop" => Ending::Loop,
@@ -117,8 +122,15 @@ impl Request {
             own.unwrap_or(spot).clamp(0.0, 100.0) / 100.0
         };
         let frame = (f64::from(below.0), f64::from(below.1));
-        let width = js_round(frame.0 * self.scale.unwrap_or(30.0).clamp(1.0, 400.0) / 100.0).max(1.0);
-        let height = js_round(width * f64::from(top.1) / f64::from(top.0)).max(1.0);
+        let (w, h) = (f64::from(top.0), f64::from(top.1));
+        let mut width =
+            js_round(frame.0 * self.scale.unwrap_or(30.0).clamp(1.0, 400.0) / 100.0).max(1.0);
+        let mut height = js_round(width * h / w).max(1.0);
+        if self.fit_inside && (width > frame.0 || height > frame.1) {
+            let ratio = (frame.0 / w).min(frame.1 / h);
+            width = js_round(w * ratio).max(1.0);
+            height = js_round(h * ratio).max(1.0);
+        }
         Place {
             x: js_round((frame.0 - width) * share(self.x, "left", "right")),
             y: js_round((frame.1 - height) * share(self.y, "top", "bottom")),
@@ -474,6 +486,22 @@ mod tests {
             (json!({ "place": "middle", "y": 0 }), wide, "192x108 at 224,0"),
             (json!({ "x": "0", "y": "12.5" }), wide, "192x108 at 0,32"),
             (json!({ "scale": 100, "place": "top" }), (90, 160), "640x1138 at 0,0"),
+            (json!({ "fitInside": true }), wide, "192x108 at 448,252"),
+            (
+                json!({ "scale": 100, "fitInside": "1", "x": 50 }),
+                (90, 160),
+                "203x360 at 219,0",
+            ),
+            (
+                json!({ "scale": 200, "fitInside": true }),
+                wide,
+                "640x360 at 0,0",
+            ),
+            (
+                json!({ "scale": 200, "fitInside": "false" }),
+                wide,
+                "1280x720 at -640,-360",
+            ),
             (json!({ "scale": 900, "x": 500, "y": -5 }), wide, "2560x1440 at -1920,0"),
             (json!({ "scale": 0.1, "place": "left" }), (4000, 10), "6x1 at 0,180"),
         ] {

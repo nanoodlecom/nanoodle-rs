@@ -2061,10 +2061,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",
@@ -2719,6 +2748,7 @@
    "unsupportedInputPorts": [],
    "wireableFields": [
     "ending",
+    "fitInside",
     "place",
     "scale",
     "sound",
@@ -2791,6 +2821,12 @@
      "label": "Size (%)",
      "kind": "number",
      "default": "30"
+    },
+    {
+     "field": "fitInside",
+     "label": "Fit inside",
+     "kind": "boolean",
+     "default": false
     },
     {
      "field": "start",
@@ -3355,6 +3391,8 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "focusX",
+    "focusY",
     "height",
     "mode",
     "timeoutMs",
@@ -3405,6 +3443,30 @@
      "field": "height",
      "label": "Height",
      "kind": "number"
+    },
+    {
+     "field": "focusX",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "focusY",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
     }
    ]
   },
@@ -4710,10 +4772,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",
