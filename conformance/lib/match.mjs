@@ -7,7 +7,7 @@ import { readQr } from "./qr.mjs";
 const OPERATORS = new Set(["$re", "$not", "$any", "$absent", "$none", "$type", "$near", "$tol", "$len", "$min", "$max",
   "$contains", "$unordered", "$oneOf", "$json", "$exact", "$media"]);
 const MEDIA_KEYS = new Set(["$media", "width", "height", "seconds", "tol", "frames", "codec", "audio", "rate", "channels",
-  "bytes", "same", "pixels", "samples", "filename", "pixfmt", "peak", "lag", "qr"]);
+  "bytes", "same", "pixels", "samples", "filename", "pixfmt", "peak", "lag", "qr", "glb"]);
 const QR_KEYS = new Set(["text", "at", "cell", "size", "version", "level", "mask", "flaws"]);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -157,6 +157,15 @@ async function media(actual, want, at, ctx) {
   }
   const facts = ["width", "height", "seconds", "frames", "codec", "audio", "rate", "channels", "pixfmt", "peak", "lag"].filter((k) => k in want);
   try {
+    if ("glb" in want) {
+      const b = m.bytes;
+      if (b.length < 20 || b.readUInt32LE(0) !== 0x46546c67 || b.readUInt32LE(4) !== 2 || b.readUInt32LE(8) !== b.length
+        || b.readUInt32LE(16) !== 0x4e4f534a) throw new Error("expected a GLB 2.0 JSON chunk");
+      const size = b.readUInt32LE(12);
+      if (size % 4 || size > b.length - 20) throw new Error("invalid GLB JSON length");
+      const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b.subarray(20, 20 + size)));
+      out.push(...await match(doc, want.glb, `${at}.glb`, ctx));
+    }
     const info = facts.length ? await mediaInfo(m.bytes, m.mime, "peak" in want) : {};
     for (const k of facts) {
       const tol = k === "seconds" ? want.tol ?? 0.1 : k === "peak" ? 1 : k === "lag" ? 0.03 : 0;

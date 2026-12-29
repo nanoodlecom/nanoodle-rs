@@ -332,7 +332,7 @@ fn reads(ty: &str, port: &str) -> Option<&'static [&'static str]> {
         "render3d" if port == "model" => Some(&["GLB", "GLTF"]),
         "slice-3d" if port == "model" => Some(&["GLB", "GLTF", "PLY"]),
         "game" if port_number(port, "mesh").is_some() => Some(&["GLB"]),
-        "build3d" | "animated" if port == "mesh" => Some(&["GLB"]),
+        "build3d" | "animated" | "facerig" | "lipsync3d" if port == "mesh" => Some(&["GLB"]),
         _ => None,
     }
 }

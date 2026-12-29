@@ -176,6 +176,10 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                     (value != target).then(|| Some(target.into()))
                 }
                 // An unreadable repair count must not default to more paid calls.
+                Some(value) if node.ty == "lipsync3d" && matches!(field, "take" | "strength")
+                    && (value.is_array() || !is_blank(Some(value))) && number(value).is_none() => {
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Lip Sync 3D needs a number for {field}.")).at_node(&node.id));
+                }
                 Some(value) if node.ty == "animated" && matches!(field, "duration" | "rounds")
                     && (value.is_array() || !is_blank(Some(value))) && number(value).is_none() => {
                     return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Animated needs a number for {field}.")).at_node(&node.id));
@@ -404,7 +408,7 @@ fn fill_inputs<'g>(
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
     let steps: &[(&str, &[&str])] = match graph.nodes[entry.node].ty.as_str() {
         "aupload" => &[
-            ("audio", &["trim", "mixaudio", "tts", "vlettering", "lipsync", "game", "transcribe", "remix", "vedit"]),
+            ("audio", &["trim", "mixaudio", "tts", "vlettering", "lipsync", "lipsync3d", "game", "transcribe", "remix", "vedit"]),
             ("refaudio", &["tvideo", "ivideo", "vedit"]), ("presenter_audio", &["tvideo", "vedit"]), ("guest_audio", &["tvideo", "vedit"]),
         ],
         "vupload" => &[("video", &["trimvideo", "transitionvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],

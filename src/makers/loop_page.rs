@@ -285,7 +285,7 @@ impl Driver<'_> {
         if let Some(fault) = chat_fault(&message, &self.job.effort) {
             return refuse(fault);
         }
-        if self.job.maker == Maker::Animated && message["model"] != "step" {
+        if matches!(self.job.maker, Maker::Animated | Maker::FaceRig) && message["model"] != "step" {
             return refuse("a chat with another model");
         }
         if another(&self.waiting) {
@@ -325,7 +325,7 @@ impl Driver<'_> {
             if !self.job.maker.outputs().contains(&port.as_str()) {
                 return refuse("other outputs");
             }
-            if matches!(port.as_str(), "report" | "layout") {
+            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues") {
                 let Value::String(text) = value else { return refuse("an output of another kind") };
                 outputs.insert(port, self.with_words(&text, "\nstopped early: ", 240).into());
             } else if !value.is_null() {
@@ -434,7 +434,13 @@ fn is_file_for(port: &str, url: &str) -> bool {
         _ => &["image/png", "image/jpeg"],
     };
     let head = url.strip_prefix("data:").and_then(|rest| rest.split_once(";base64,"));
-    head.is_some_and(|(mime, data)| types.contains(&mime) && is_base64(data))
+    head.is_some_and(|(mime, data)| {
+        let valid = if port == "audio" {
+            mime.strip_prefix("audio/").is_some_and(|sub| !sub.is_empty() && sub.bytes().all(|c|
+                c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'+' | b'-')))
+        } else { types.contains(&mime) };
+        valid && is_base64(data)
+    })
 }
 
 impl Maker {
@@ -445,6 +451,8 @@ impl Maker {
             Maker::Draw2d => &["drawing"],
             Maker::Build3d => &["sculpture", "survey"],
             Maker::Animated => &["survey", "animate"],
+            Maker::FaceRig => &["preview"],
+            Maker::LipSync3d => &["decode", "preview"],
         }
     }
 
@@ -453,6 +461,8 @@ impl Maker {
             Maker::Game => &["game", "image", "map", "cast", "report"],
             Maker::Draw2d => &["image", "sheet", "layout", "report"],
             Maker::Build3d | Maker::Animated => &["model", "image", "sheet", "report"],
+            Maker::FaceRig => &["model", "image", "sheet", "controls", "report"],
+            Maker::LipSync3d => &["model", "image", "sheet", "controls", "report", "audio", "cues"],
         }
     }
 }

@@ -135,6 +135,8 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `compare` | `decision` |
 | `game` | `image`, `map`, `cast`, `report` |
 | `draw2d` | `sheet`, `layout`, `report` |
+| `facerig` | `image`, `sheet`, `controls`, `report` |
+| `lipsync3d` | `image`, `sheet`, `controls`, `report`, `audio`, `cues` |
 | `build3d`, `animated` | `image`, `sheet`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |

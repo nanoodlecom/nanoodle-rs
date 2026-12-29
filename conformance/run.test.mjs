@@ -401,6 +401,17 @@ test("matchers", async () => {
   await ok([{ a: 1, b: 1 }, { a: 1 }], { $unordered: [{ a: 1 }, { a: 1, b: 1 }] });
 });
 
+test("match the JSON chunk of a binary glTF output", async () => {
+  const glb = readFileSync(join(HERE, "cases/media/fixtures/jaw.glb"));
+  const url = (b) => "data:model/gltf-binary;base64," + b.toString("base64");
+  const check = (bytes, version) => match(url(bytes), { $media: "model/gltf-binary", glb: { asset: { version } } }, "m");
+  assert.deepEqual(await check(glb, "2.0"), []);
+  assert.equal((await check(glb, "1.0"))[0].at, "m.glb.asset.version");
+  assert.equal((await check(glb.subarray(0, 16), "2.0")).length, 1);
+  glb.writeUInt32LE(glb.length, 12);
+  assert.equal((await check(glb, "2.0")).length, 1);
+});
+
 test("test media", async () => {
   assert.deepEqual(await mediaInfo(makePng(5, 7)), { width: 5, height: 7, pixfmt: "rgba" });
   assert.deepEqual((await pixelReader(makePng(2, 2, "#01020304")))(1, 1), [1, 2, 3, 4]);

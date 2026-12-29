@@ -1,6 +1,7 @@
 Small files the media cases need and the runner cannot make itself.
 
 - `block.glb`: one orange 1 × 2 × 0.5 block, made with the local Build 3D kit. Its origin is at its feet. No bones or clips.
+- `jaw.glb` uses the same block with a single `jawOpen` morph that lowers its bottom edge by 18% of the local y coordinate. Its Face Rig v1 binds that morph on node 0. It has no sound or speech clip.
 - `ramp.mp4`: 10 grey pictures at 10 per second, 32x32. Picture n has luma 26 + 20n, so its colour tells its number. No sound, no B-frames.
 - `ramp-sound.mp4`: the same with B-frames and a 1 s tone. `ramp-long-sound.mp4`: 1 s of picture, 2 s of sound.
 - `strange-sound.mp4`: 2 red pictures at 5 per second, 32x32, and a sound track in a format that nobody knows (`zzzz`).

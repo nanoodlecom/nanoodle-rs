@@ -1,9 +1,17 @@
 # Changelog
 
-## 0.12.0 (2026-12-29)
+## 0.13.0 (2026-12-29)
 
+### Added
 - **Game** gives the model named references, clip timing and compact previews. Large images keep their resolution in the playable file when space allows. Edits send the new art and a playtest, and repairs reuse the file descriptions. Inline media are restored locally after each patch.
 - **Draw 2D** sprite sheets carry their clip layout. Wire a sheet to Game to use the animations by name, including in saved games.
+
+## 0.12.0 (2026-12-29)
+
+### Added
+- **Face Rig** (`facerig`) uses one Patchling edit to place speech and expression controls on an uploaded or built GLB.
+- **Lip Sync 3D** (`lipsync3d`) turns a voice into a one-shot morph animation locally. Edit timings, choose a ParticleGAN take and keep the original audio.
+- **Game** accepts per-character facial controls and speech timed to an audio clock. The game runs with the assets locally. Its model sees the face interface, with no mesh, voice, trained weights or face screenshots.
 
 ## 0.11.0 (2026-12-29)
 
