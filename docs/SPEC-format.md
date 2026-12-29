@@ -241,6 +241,7 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
+| `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
 | `mask` | Mask | image | image | from, level, grow, invert | image |
@@ -268,6 +269,7 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `facerig` | Face Rig | mesh | model, image, sheet, controls, report | model, prompt, reasoningEffort | mesh (GLB), [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `animated` | Animated | mesh, image, image2… | model, image, sheet, report | model, prompt, clip, duration, loop, rounds, reasoningEffort | mesh (GLB), prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `motiondirector` | Motion director | — | text | model, prompt, target, plan | prompt |
 | `vision` | Vision | image | text | model, q | image |

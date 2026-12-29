@@ -22,7 +22,7 @@ use serde_json::{Map, Value};
 const MAKES_FILE: &[&str] = &[
     "trim", "extractaudio", "mixaudio", "soundtrack", "combine", "transitionvideo", "overlayvideo", "animate2d", "particles", "transitionimage",
     "vlettering", "vframes", "resize", "mask", "composite", "lettering", "qr",
-    "draw2d", "build3d", "animated", "game", "render3d", "slice-3d", "sprite-stack-render", "depthshift", "videosound",
+    "draw2d", "build3d", "animated", "facerig", "lipsync3d", "game", "render3d", "slice-3d", "sprite-stack-render", "depthshift", "videosound",
 ];
 
 /// What a wire brings. An input that takes one of these takes every later one

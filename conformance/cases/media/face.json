@@ -1,0 +1,1082 @@
+[
+ {
+  "name": "upload-fit-and-speak",
+  "note": "One Patchling edit fits a solid block. Rhubarb D and A on a silent WAV drive an offline, one-shot face clip.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 240000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false,
+      "cues": "{\"metadata\":{\"duration\":0.5},\"mouthCues\":[{\"start\":0.05,\"end\":0.2,\"value\":\"D\"},{\"start\":0.2,\"end\":0.3,\"value\":\"A\"}]}",
+      "dialogue": "3"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"front\":\"+Z\",\"parts\":{\"head\":0},\"keys\":[],\"anchor\":[50,35,40]}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "a": "done",
+    "r": "done",
+    "s": "done"
+   },
+   "outputs": {
+    "Speaking": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.01,
+   "requestCount": 1,
+   "report": {
+    "extraOutputs": {
+     "s": {
+      "report": {
+       "$contains": "Edited timing · 2 mouth cues"
+      },
+      "controls": {
+       "$contains": "\"clip\":\"Speech\""
+      },
+      "cues": {
+       "$contains": "\"value\":\"mbp\""
+      },
+      "image": {
+       "$media": "image/png"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "audio": {
+       "$media": "audio/wav"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "local-quiet-voice",
+  "note": "A fitted upload needs no chat or API key. Silence should keep the jaw at rest.",
+  "apiKey": null,
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "a": "done",
+    "s": "done"
+   },
+   "outputs": {
+    "Speaking": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requests": [],
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "s": {
+      "report": {
+       "$contains": "Automatic English timing · 0 mouth cues"
+      },
+      "controls": {
+       "$contains": "\"controls\":[\"jawOpen\"]"
+      },
+      "cues": {
+       "$contains": "\"value\":\"rest\""
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "local-dialogue",
+  "note": "A test tone exercises the local alignment path and the transcript wire. This checks the interface, not speech accuracy.",
+  "apiKey": null,
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "dialogue": "map"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "hz": 230
+    }
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "a": "done",
+    "s": "done"
+   },
+   "outputs": {
+    "Speaking": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requests": [],
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "s": {
+      "report": {
+       "$contains": "Dialogue-guided English timing"
+      },
+      "controls": {
+       "$contains": "\"clip\":\"Speech\""
+      },
+      "cues": {
+       "$contains": "\"value\":\"mbp\""
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "missing-face",
+  "graph": {
+   "nodes": [
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "r",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "missing-voice-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-take-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": 9,
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-strength-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 1.51,
+      "expression": "happy",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-blink-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": "yes please"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-dialogue-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false,
+      "dialogue": "Find 2 moons."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-expression-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "shout",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-overlap-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "take": "2",
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false,
+      "cues": "{\"metadata\":{\"duration\":0.5},\"mouthCues\":[{\"start\":0.05,\"end\":0.2,\"value\":\"D\"},{\"start\":0.16,\"end\":0.3,\"value\":\"A\"}]}"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ }
+]

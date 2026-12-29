@@ -58,6 +58,8 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "trim" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
+        "facerig" => &[("mesh", "Connect a GLB model to Face Rig.")],
+        "lipsync3d" => &[("mesh", "Connect a face rig to Lip Sync 3D."), ("audio", "Connect a voice to Lip Sync 3D.")],
         "animated" => &[("mesh", "Connect a GLB model to Animated.")],
         "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
         "slice-3d" => &[("model", "Wire a 3D model into Slice 3D.")],
@@ -143,6 +145,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let ty = node.ty.as_str();
     let check = Check { node, given };
     if ty == "animated" { check.animation()?; }
+    if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));
     }
@@ -279,7 +282,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
-    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d" | "animated") && check.known("model") {
+    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d" | "animated" | "facerig") && check.known("model") {
         check.chat_model()?;
     }
     check.request_settings()?;
@@ -357,6 +360,67 @@ struct Check<'a> {
 }
 
 impl Check<'_> {
+    fn face(&self) -> Result<()> {
+        let text = |field| self.node.field_str(field).filter(|_| self.known(field)).unwrap_or_default();
+        let bad = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);
+        if self.node.ty == "facerig" {
+            if ["prompt", "model"].iter().any(|field| crate::motion_director::inline_file(&text(field))) {
+                return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Face Rig takes text here. Connect the GLB to the mesh input."));
+            }
+            return Ok(());
+        }
+        let value = |k| self.node.fields.get(k).filter(|_| self.known(k)).and_then(number);
+        if value("take").is_some_and(|v| v.fract() != 0.0 || !(1.0..=8.0).contains(&v)) {
+            return Err(bad("Pick a gesture take from 1 to 8."));
+        }
+        if value("strength").is_some_and(|v| !(0.25..=1.5).contains(&v)) {
+            return Err(bad("Set speech strength from 0.25 to 1.5."));
+        }
+        if !matches!(js_trim(&text("expression")), "" | "neutral" | "happy" | "worried" | "surprised" | "focused") {
+            return Err(bad("Use neutral, happy, worried, surprised or focused."));
+        }
+        if !matches!(js_trim(&text("blink")).to_ascii_lowercase().as_str(), "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0") {
+            return Err(bad("Set Blink to true or false."));
+        }
+        let cues = text("cues");
+        let words = text("dialogue");
+        let words = js_trim(&words);
+        if js_trim(&cues).is_empty() && !words.is_empty() && (words.encode_utf16().count() > 2000 || !words.bytes().any(|b| b.is_ascii_alphabetic())
+            || words.bytes().any(|b| b.is_ascii_digit()))
+        {
+            return Err(bad("Use up to 2,000 characters of English dialogue. Spell out numbers."));
+        }
+        let input = js_trim(&cues);
+        if input.is_empty() { return Ok(()); }
+        if input.encode_utf16().count() > 250000 {
+            return Err(bad("Use up to 250,000 characters of mouth cue JSON."));
+        }
+        let tree: Value = serde_json::from_str(input).map_err(|_| bad("Use a JSON object with a mouthCues array."))?;
+        let stated = if tree["duration"].is_null() { &tree["metadata"]["duration"] } else { &tree["duration"] };
+        let limit = if stated.is_null() { 60.0 } else { stated.as_f64().unwrap_or(0.0) };
+        if limit <= 0.0 || limit > 60.05 { return Err(bad("Match the cue duration to the voice in seconds.")); }
+        const MOUTHS: &[&str] = &["rest", "aa", "ee", "ih", "oh", "ou", "mbp", "fv", "ss", "sh", "l", "dd", "rr",
+            "A", "B", "C", "D", "E", "F", "G", "H", "X"];
+        const MOODS: &[&str] = &["happy", "worried", "surprised", "focused", "blink", "wink"];
+        for (kind, names, size) in [("mouthCues", MOUTHS, 6000), ("expressions", MOODS, 256)] {
+            if kind == "expressions" && tree[kind].is_null() { continue; }
+            let rows = tree[kind].as_array().filter(|v| v.len() <= size).ok_or_else(||
+                NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Use an array of up to {size} {kind}.")))?;
+            let mut previous = 0.0;
+            for (i, row) in rows.iter().enumerate() {
+                let start = row["start"].as_f64().unwrap_or(-1.0);
+                let end = row["end"].as_f64().unwrap_or(-1.0);
+                if start < 0.0 || start < previous - 1e-7 || start >= limit || end > limit + 0.025 || end - start < 0.00001
+                    || !row["value"].as_str().is_some_and(|v| names.contains(&v)) {
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
+                        "Check {kind} item {}. Use ordered, non-overlapping start and end seconds within the voice and a valid value.", i + 1)));
+                }
+                previous = end;
+            }
+        }
+        Ok(())
+    }
+
     fn animation(&self) -> Result<()> {
         let text = |field| self.node.field_str(field).filter(|_| self.known(field)).unwrap_or_default();
         let bad = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);

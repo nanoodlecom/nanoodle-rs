@@ -236,7 +236,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `motiondirector` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `facerig`, `motiondirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -717,6 +717,39 @@ It ends when every check holds and the model has had one look at it, or after `r
 - `reasoningEffort` is `low` when it is not set, and `default` sends none.
 - `report` starts with `finished` or `not finished`.
 
+### Face Rig and Lip Sync 3D
+
+Wire `build3d.model` or an uploaded self-contained GLB to `facerig.mesh`. The file must fit within 30 MiB, have triangle meshes in an active scene and use embedded buffers and textures. Export without Draco or meshopt. Use a neutral face with the mouth closed and eyes open. Existing bones, textures, animation records and base geometry stay in the file.
+
+**Placement.** Face Rig uses one Patchling call to the selected step model. The request includes a measured proposal, node numbers and names, optional notes, and four small labelled views when the model accepts pictures. No mesh bytes, stored source or trained parameters are included. The model edits the `fit` value of `motion.json`. The result must contain only four fields.
+
+- `front` is `+Z`, `-Z`, `+X` or `-X`. Left and right refer to the character.
+- `keys` lists active mesh node IDs with named shape keys. The mesh names in `extras.targetNames` must identify a jaw opening or all five vowel shapes. Recognised controls bind to their existing targets, leaving other weights alone. In this mode `parts` is empty and `anchor` is null.
+- Capture rigs can use ARKit-style `Left` and `Right` names or `_L` and `_R` suffixes. A dense rig with a jaw, pucker, stretch, upper lip raise, smile and two blinks gets softer speech and expressions. Direct shape controls still have full range. The fit prefers pucker over funnel and leaves the independent `mouthClose` shape alone when the jaw shuts. Use a neutral source. This mapping does not reproduce all 52 capture coefficients.
+- Otherwise `keys` is empty. `parts` maps any of `head`, `mouth`, `upperLip`, `lowerLip`, `teeth`, `tongue`, `eyes`, `leftEye`, `rightEye`, `leftBrow` and `rightBrow` to nodes in the scene. Prefer a separate mouth or both lips. The step computes local morph deltas on the chosen static parts. It refuses to replace existing keys or stretch a skinned part.
+- Use `eyes` when both eyes are one part. Each half of that part blinks on its own. Use `leftEye` and `rightEye` instead when the parts are separate.
+- When a detached smile shares a mesh, `mouth` can be `[node, primitive, vertex]`. Only the connected region containing that vertex moves. Exact duplicate positions at seams are treated as connected. A unique small, dark component below a labelled eye pair can be measured automatically on a +Z face. Check it in preview. This does not separate a mouth welded to the skin.
+- For a solid static head, `anchor` specifies the mouth centre x from the viewer’s left, y from the bottom, and full width as percentages of the head mesh in front view. This adds a mouth on the surface. It cannot erase painted features or infer hidden anatomy. Otherwise `anchor` is null.
+- A skinned surface with no existing shape keys may use a projected mouth if it has a distinct `Head` joint and the mouth region is rigidly attached to it. In this mode `head` identifies the mesh node. Measure the percentages on the rigid portion of the head. Only triangles fully weighted to that joint can carry the mouth. The new parts follow the joint. The original skin and joint weights stay intact. For a bending face, provide facial shape keys.
+
+**Playback.** Connect the resulting `model` to `lipsync3d.mesh` and a voice to `audio`. This local step accepts one browser-decodable audio file up to 12 MiB and 0.05 to 60 seconds. It uses 16 kHz mono internally and passes on the original audio. The English timing model predicts mouth categories, with silence as rest. ParticleGAN generates the gesture parameters locally. Pick a repeatable `take` from 1 to 8, `strength` from 0.25 to 1.5 and an optional `expression`. Take 1 follows sound duration, relative level and the next mouth shape. On rigs with an independent jaw it also uses a learned lip separation curve based on nearby mouth cues and relative loudness. This leaves M/B/P contact and the timing of edits intact. Silent recordings and takes 2 through 8 use fixed gestures. `blink` controls automatic blinks. Controls unavailable on the model are skipped.
+
+**Optional dialogue.** Set `dialogue` to the actual English line, including pauses and punctuation. Write numbers as words. The limit is 2,000 characters and 240 words of up to 24 letters including apostrophes. A local spelling model predicts mouth categories and the voice determines their timing. A silent recording or a line that cannot fit is rejected. Correct mispronunciations, unfamiliar names or missing contacts in the cues.
+
+**Timing edits.** A nonempty `cues` field replaces both automatic and dialogue-guided timing. Use at most 250,000 characters of JSON with `mouthCues` and optionally `expressions`. Each track consists of ordered, non-overlapping intervals in seconds. Gaps in speech are rest. A supplied `duration` or Rhubarb `metadata.duration` must agree with the voice within 75 ms. The end may overrun the recording by up to 25 ms to accommodate rounding.
+
+```json
+{"mouthCues":[{"start":0.05,"end":0.14,"value":"mbp"},{"start":0.14,"end":0.31,"value":"aa"}],"expressions":[{"start":0.02,"end":0.48,"value":"happy"}]}
+```
+
+- Up to 6,000 mouth cues can use `rest`, `aa`, `ee`, `ih`, `oh`, `ou`, `mbp`, `fv`, `ss`, `sh`, `l`, `dd` and `rr`. Rhubarb `A B C D E F G H X` map to `mbp ss ee aa oh ou fv l rest` in that order.
+- Up to 256 expressions can use `happy`, `worried`, `surprised`, `focused`, `blink` or `wink`. Expression timing is independent of speech.
+- The one-shot clip `Speech` gets a numbered suffix on collision. It stores glTF `weights` channels with linear interpolation, sampled every 20 ms, at cue centres and at the onset of lip closures, beginning and ending at rest. The GLB has no audio stream.
+
+**Outputs and Game.** Each step returns `model`, `image` (PNG), `sheet` (JPEG), `report` and `controls` (JSON text). Lip Sync 3D adds `cues` (JSON text with seconds and intervals) and `audio`. Connect `model` to Game’s `mesh` and `audio` to Game’s `audio`. The game page has access to the actual assets. The chat and Patchling repairs receive a face interface with version, front axis, control and gesture names and, when present, clip name and seconds. The model’s geometry, private labels, poses, timed curves, voice and previews stay local. Repairs get named pass/fail checks without runtime logs, state or pictures. Other explicitly wired references and the user’s brief retain their usual meaning.
+
+Game uses `kit3d.model(art.model).face` and per-actor `face` controls between 0 and 1. A finite `speech` in seconds overlays the speech clip on the body. It clamps to the clip duration. Set it from `voice.currentTime` after starting the voice on user input. Manual face values override the channels they affect. Omit a value to release it. A complete `mbp` wins over competing vowel gestures.
+
 ### Animate an existing 3D model
 
 `animated` takes one self-contained GLB on `mesh` (up to 30 MiB), a motion description on `prompt` and optional reference pictures. The chat model sees a list of parts and joints with their pivots and, if it can see pictures, a small preview and the references. The mesh, its textures and any saved build script stay local.
@@ -855,7 +888,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `animated`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `animated`, `facerig`, `lipsync3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1334,7 +1367,7 @@ These are refused before anything is paid, because the result would lack a pictu
 
 A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
 
-**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game`, `build3d` or `animated`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game`, `build3d`, `animated`, `facerig` or `lipsync3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
 
 Some models make one kind of file whatever they are asked for: `meshy/print/multi-color` a 3MF, `tripo3d/splat` a SPLAT, `speridlabs/idol` a PLY, and `tripo3d/v2.5`, `tripo3d/h3.0`, `tripo3d/p2` and `tripo3d/convert` an FBX when `quad` in `modelOpts` is on. Their format is left as it is. When a next step cannot open that kind, the step runs all the same, because the file is still good to save, and gives the warning `file-not-opened` with the name of the first such step: `Quads make this an FBX file, which {step} can’t open. Turn quads off.` or `This model makes a 3MF file, which {step} can’t open. Pick another model.` `slice-3d` opens a PLY.
 
@@ -1579,7 +1612,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `particles`, `animate2d`, `transitionimage` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
-| `game`, `draw2d`, `build3d`, `animated` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
+| `game`, `draw2d`, `build3d`, `animated`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
@@ -1602,7 +1635,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
   | --- | --- |
   | `render3d` | GLB, glTF |
   | `slice-3d` | GLB, glTF, PLY |
-  | `game`, `build3d`, `animated` | GLB |
+  | `game`, `build3d`, `animated`, `facerig`, `lipsync3d` | GLB |
   | `model3d` with `tripo3d/smart-segment/model` | GLB |
   | `model3d` with `tripo3d/smart-uv` | GLB, glTF, OBJ, STL |
   | `model3d` with `tripo3d/texture`, `tripo3d/convert`, `tripo3d/rig` or any `meshy/…` | GLB, glTF, FBX, OBJ, STL |

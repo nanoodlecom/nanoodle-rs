@@ -114,7 +114,7 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     }
     results.extend((2..).zip(pictures).map(|(number, picture)| file(&format!("image{number}"), picture)));
 
-    let texts = ["text", "layout", "report", "layers", "assets", "decision"].into_iter().filter(|port| *port != main);
+    let texts = ["text", "layout", "report", "layers", "assets", "decision", "controls", "cues"].into_iter().filter(|port| *port != main);
     results.extend(texts.filter_map(|port| {
         let text = Cow::Owned(value_text(filled(port)?).into());
         Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_json: !matches!(port, "text" | "report"), is_main: false })

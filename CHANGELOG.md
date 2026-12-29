@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0 (2026-12-29)
+
+### Added
+- **Face Rig** (`facerig`) uses one Patchling edit to place speech and expression controls on an uploaded or built GLB.
+- **Lip Sync 3D** (`lipsync3d`) turns a voice into a one-shot morph animation locally. Edit timings, choose a ParticleGAN take and keep the original audio.
+- **Game** accepts per-character facial controls and speech timed to an audio clock. The game runs with the assets locally. Its model sees the face interface, with no mesh, voice, trained weights or face screenshots.
+
 ## 0.11.0 (2026-12-29)
 
 - **Animated** (`animated`) adds a motion clip to an existing GLB. Describe the move, name the clip and choose its duration. A chat model edits keyframes with Patchling. The step checks the resulting motion and outputs the model, a preview, a pose sheet and a report. It preserves the mesh, materials, skin and existing clips.

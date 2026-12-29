@@ -234,7 +234,7 @@ fn no_local_step_opens_it_either() {
 
 #[test]
 fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
-    let block = bytes_to_data_url(include_bytes!("../../conformance/cases/media/fixtures/block.glb"), Some("model/gltf-binary"));
+    let block = bytes_to_data_url(include_bytes!("../../conformance/cases/media/fixtures/jaw.glb"), Some("model/gltf-binary"));
     let kind = |port: &str| if port.contains("audio") { "audio" } else if port.contains("vid") || port.contains("clip") { "video" } else { "image" };
     let file = |port: &str| match kind(port) {
         "audio" => "data:audio/mpeg;base64,SUQzBAAAAAAAAA==",
@@ -264,7 +264,8 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                     // Transition video checks the wire type of the other clip.
                     let (source, out, value) = match ty.as_str() {
                         "transitionvideo" => ("vupload", "video", file(other)),
-                        "animated" if other == "mesh" => ("mupload", "model", block.as_str()),
+                        "lipsync3d" if other == "audio" => ("aupload", "audio", file(other)),
+                        "animated" | "facerig" | "lipsync3d" if other == "mesh" => ("mupload", "model", block.as_str()),
                         "animated" => ("upload", "image", PNG_URL),
                         _ => ("text", "text", file(other)),
                     };
@@ -276,8 +277,8 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 assert_eq!(opened, [""; 0], "{ty}.{port}");
                 code
             });
-            // An endpoint has no 3D output, so Animated refuses the wire itself.
-            let refusal = if ty == "animated" && port == "mesh" { Some(ErrorCode::InvalidTargetPort) } else { REFUSED };
+            // An endpoint has no 3D output, so a required mesh port refuses the wire itself.
+            let refusal = if matches!(ty.as_str(), "animated" | "facerig" | "lipsync3d") && port == "mesh" { Some(ErrorCode::InvalidTargetPort) } else { REFUSED };
             assert!(codes.contains(&refusal), "{ty}.{port}: {codes:?}");
         }
     }

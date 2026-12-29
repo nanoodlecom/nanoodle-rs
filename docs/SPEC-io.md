@@ -30,6 +30,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `llm` | `prompt`, and `system`, which is optional |
 | `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
+| `facerig` | `prompt` with optional placement notes |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
 | `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
 | `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, or when another picture port is wired, the prompt when it also takes a picture and one is wired to any of its picture ports or stored in the step. Both are when a wire goes into `model`: it brings a mesh, or names a model that may need something else. |
@@ -203,6 +204,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `endpoint` | auth | text | blank | — |
 | `extractaudio` | start | number | `0` | — |
 | `extractaudio` | length | number | — | — |
+| `facerig` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `game` | rounds | number | `3` | — |
 | `game` | reasoningEffort | select | `default` | suggested: default, low, medium, high |
 | `image` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
@@ -238,6 +240,12 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `lipsync` | resolution | select | blank | — |
 | `lipsync` | fps | select | blank | — |
 | `lipsync` | num_samples | number | — | — |
+| `lipsync3d` | take | number | `1` | 1 to 8 |
+| `lipsync3d` | strength | number | `1` | 0.25 to 1.5 |
+| `lipsync3d` | expression | select | `neutral` | neutral, happy, worried, surprised, focused |
+| `lipsync3d` | blink | boolean | `true` | true, false |
+| `lipsync3d` | dialogue | textarea | — | — |
+| `lipsync3d` | cues | textarea | — | — |
 | `llm` | temperature | number | `0.8` | — |
 | `llm` | maxTokens | number | — | — |
 | `llm` | format | select | `Text` | Text, JSON |
