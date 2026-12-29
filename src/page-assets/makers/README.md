@@ -1,4 +1,4 @@
-# The loop page of Game, Draw 2D, Build 3D and Animated
+# The loop page of Game, Draw 2D, Build 3D, Animated, Face Rig and Lip Sync 3D
 
 In Game, Draw 2D and Build 3D a chat model writes a program, the step plays it, and the model repairs it. All of that logic is in `page.html`:
 the prompts, the playtests, the repairs, the report and the finished files. nanoodle-js runs the same code directly. An executor
@@ -11,6 +11,10 @@ edit it. `--check` says whether it is current. nanoodle-py and nanoodle-rs get t
 Animated uses the same runner to edit a JSON keyframe file with Patchling. The page that
 plays this step runs only the kit, with the GLB and keyframes as data. It checks the
 exported file for motion and asks for another edit only if a check fails.
+
+Face Rig edits a placement plan with Patchling in one step-model call. It previews a GLB and its poses.
+Lip Sync 3D decodes the wired voice and drives a fitted GLB locally. It has no chat budget.
+Both return the portable controls as JSON text alongside the rendered files.
 
 ## Two browsers
 
@@ -64,10 +68,11 @@ Several questions can be open at once. An executor may answer them one after the
 
 | Key | Value |
 | --- | --- |
-| `type` | `game`, `draw2d`, `build3d` or `animated` |
+| `type` | `game`, `draw2d`, `build3d`, `animated`, `facerig` or `lipsync3d` |
 | `model` | The chat model of the step |
 | `prompt` | The wired text, else the field, without spaces around it |
 | `rounds` | The setting as a number, `null` when it is empty or no number. The page applies the default and the limits |
+| `take`, `strength`, `expression`, `blink`, `dialogue`, `cues` | Lip Sync 3D only. The variant, gain, mood, automatic blink setting, optional English dialogue and cue JSON text |
 | `clip`, `duration`, `loop` | Animated only. The requested name, seconds and loop setting, defaulting to `Motion`, 2 and true |
 | `effort` | The setting `reasoningEffort` as it stands in the step, or `null` |
 | `sees` | Whether the model takes pictures: `false` only when the catalog says so |
@@ -117,12 +122,12 @@ The page is our code. It also reads what models wrote, so do not trust it either
 | Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
 | `open` | Once, and before any play or chat. None of them follows one that failed |
-| Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate` |
-| Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only |
+| Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview` |
+| Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `lipsync3d` permits none |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |
 | Videos | A `data:` URL |
 | Long texts | At most 536,870,912 characters, more than a page can hold in one. `take` gives exactly `length` characters |
-| Outputs | `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d` and `animated`: `model`, `image`, `sheet`, `report`. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`) or `image/png` and `image/jpeg` |
+| Outputs | `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
 
 ## Stills of a video
 

@@ -435,7 +435,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 57);
+        assert_eq!(node_type_names().len(), 59);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -492,7 +492,7 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" => true,
+                | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" | "lipsync3d" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

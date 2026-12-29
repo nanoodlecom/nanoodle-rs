@@ -1274,6 +1274,86 @@
     }
    ]
   },
+  "facerig": {
+   "title": "Face Rig",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "controls",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Face notes",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
+    }
+   ]
+  },
   "game": {
    "title": "Game",
    "runs": "network",
@@ -1996,6 +2076,123 @@
      "field": "num_samples",
      "label": "Samples",
      "kind": "number"
+    }
+   ]
+  },
+  "lipsync3d": {
+   "title": "Lip Sync 3D",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "blink",
+    "cues",
+    "dialogue",
+    "expression",
+    "strength",
+    "take",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "controls",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    },
+    {
+     "name": "audio",
+     "type": "audio"
+    },
+    {
+     "name": "cues",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    },
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "take",
+     "label": "Gesture take",
+     "kind": "number",
+     "min": 1,
+     "max": 8,
+     "default": "1"
+    },
+    {
+     "field": "strength",
+     "label": "Speech strength",
+     "kind": "number",
+     "min": 0.25,
+     "max": 1.5,
+     "default": "1"
+    },
+    {
+     "field": "expression",
+     "label": "Expression",
+     "kind": "select",
+     "options": [
+      "neutral",
+      "happy",
+      "worried",
+      "surprised",
+      "focused"
+     ],
+     "default": "neutral"
+    },
+    {
+     "field": "blink",
+     "label": "Blink",
+     "kind": "boolean",
+     "default": true
+    },
+    {
+     "field": "dialogue",
+     "label": "English dialogue",
+     "kind": "textarea"
+    },
+    {
+     "field": "cues",
+     "label": "Mouth cues (JSON)",
+     "kind": "textarea"
     }
    ]
   },

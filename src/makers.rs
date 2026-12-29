@@ -37,6 +37,8 @@ pub(crate) enum Maker {
     Draw2d,
     Build3d,
     Animated,
+    FaceRig,
+    LipSync3d,
 }
 
 impl Maker {
@@ -47,6 +49,8 @@ impl Maker {
             Maker::Draw2d => "Draw 2D",
             Maker::Build3d => "Build 3D",
             Maker::Animated => "Animated",
+            Maker::FaceRig => "Face Rig",
+            Maker::LipSync3d => "Lip Sync 3D",
         }
     }
 
@@ -124,7 +128,14 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
         "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
     });
-    let most_chats = if maker == Maker::Animated {
+    let most_chats = if maker == Maker::FaceRig {
+        1
+    } else if maker == Maker::LipSync3d {
+        for field in ["take", "strength", "expression", "blink", "dialogue", "cues"] {
+            if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+        }
+        0
+    } else if maker == Maker::Animated {
         for field in ["clip", "duration", "loop"] {
             if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
         }
