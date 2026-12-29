@@ -448,7 +448,7 @@ impl Maker {
     fn methods(self) -> &'static [&'static str] {
         match self {
             Maker::Game => &["info", "basics", "view", "play", "replay", "sheet", "survey"],
-            Maker::Draw2d => &["drawing"],
+            Maker::Draw2d => &["drawing", "survey"],
             Maker::Build3d => &["sculpture", "survey"],
             Maker::Animated => &["survey", "animate"],
             Maker::FaceRig => &["preview"],

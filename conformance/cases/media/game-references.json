@@ -1,0 +1,581 @@
+[
+ {
+  "name": "sprite-edit",
+  "note": "A Draw 2D sheet carries its clips into an edited and reopened game. Only its picture, never the inline media or the kit, goes with the first change.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "let scene =": "const icon = \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\";\nif (icon.length !== 118) throw Error(\"missing art\");\nlet scene =",
+     "if (art.image) x.drawImage(art.image, 400, 40, 80, 80);": "kitSprite(window.art.image).draw(x, \"bounce\", t, 400, 40, 80, 80);"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "bouncing ball"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "game": "{{text:game}}",
+      "rounds": 1,
+      "prompt": "move faster"
+     }
+    },
+    {
+     "id": "h",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "rounds": 1,
+      "prompt": "move even faster"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "d",
+      "port": "sheet"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "g",
+      "port": "game"
+     },
+     "to": {
+      "node": "h",
+      "port": "game"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 230;\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 230;\n+const GOAL = 800, SPEED = 260;\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done",
+    "g": "done",
+    "h": "done"
+   },
+   "costUsd": 0.03,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "h": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "^(?![\\s\\S]*(?:iVBORw0KG|function spriteKit))(?=[\\s\\S]*NANOODLE_MEDIA_1__)[\\s\\S]*art\\.image: 256 × 64 px.*\"bounce\" row 0, 4 frames, 0.5 s, loop[\\s\\S]*kitSprite"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/png"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "^(?![\\s\\S]*(?:iVBORw0KG|function spriteKit))(?=[\\s\\S]*NANOODLE_MEDIA_1__)[\\s\\S]*art\\.image: 256 × 64 px.*\"bounce\" row 0, 4 frames, 0.5 s, loop[\\s\\S]*kitSprite"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "animated-pictures",
+  "note": "GIF counts repeats after the first play. WebP counts all plays. A model-ready still does not lose the timing of either file.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "gif": {
+    "base64": "R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwECAAAh+QQADwAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBGQABACwAAAAAAwACAIEAgAAAAAAAAAAAAAAIBgABCBwYEAA7",
+    "mime": "image/gif"
+   },
+   "webp": {
+    "base64": "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAgAAAQAAQU5JTQYAAAAAAAAAAgBBTk1GKAAAAAAAAAAAAAIAAAEAAJYAAAJWUDhMDwAAAC8CQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAIAAAEAAPoAAABWUDhMDwAAAC8CQAAAB1DAiP4HIqL/AQA=",
+    "mime": "image/webp"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "gif",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:gif}}"
+     }
+    },
+    {
+     "id": "webp",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:webp}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "a runner with two flags"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "gif",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "webp",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image2"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "art.image: 3 × 2 px. Animated GIF, 2 frames, 0.4 s, 3 plays. Frame durations 0.15/0.25 s",
+            "art.image2: 3 × 2 px. Animated WebP, 2 frames, 0.4 s, 2 plays. Frame durations 0.15/0.25 s"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "audio-cues",
+  "note": "Game can read the energy timeline while the chat gets seconds and a short description.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "let scene =": "if (window.artInfo.audio.energy.length !== 16 || !window.art.audio.startsWith('data:audio/')) throw Error('lost sound');\nlet scene ="
+    }
+   },
+   "voice": {
+    "wav": {
+     "seconds": 1,
+     "rate": 16000,
+     "level": [
+      8000
+     ]
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "s",
+     "type": "aupload",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "dance at the sound"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "s",
+      "port": "audio"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "art.audio: 1 s, 1 channel.",
+          "Estimated energy",
+          "artInfo.audio"
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draw2d-references",
+  "note": "A reference carries the timing of the original GIF into draw2d.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "gif": {
+    "base64": "R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwECAAAh+QQADwAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBGQABACwAAAAAAwACAIEAgAAAAAAAAAAAAAAIBgABCBwYEAA7",
+    "mime": "image/gif"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "gif",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:gif}}"
+     }
+    },
+    {
+     "id": "d",
+     "type": "draw2d",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "Reference pose"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "gif",
+      "port": "image"
+     },
+     "to": {
+      "node": "d",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "art.image: 3 × 2 px. Animated GIF, 2 frames, 0.4 s, 3 plays. Frame durations 0.15/0.25 s"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "build3d-references",
+  "note": "A reference carries the timing of the original GIF into build3d.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "gif": {
+    "base64": "R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwECAAAh+QQADwAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBGQABACwAAAAAAwACAIEAgAAAAAAAAAAAAAAIBgABCBwYEAA7",
+    "mime": "image/gif"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "gif",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:gif}}"
+     }
+    },
+    {
+     "id": "b",
+     "type": "build3d",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "Reference pose"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "gif",
+      "port": "image"
+     },
+     "to": {
+      "node": "b",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nconst look = { color: \"#cc4422\" };\nconst leg = (name, x) => ({ name, at: [x, 1, 0] });\nwindow.sculpture = {\n  build({ group, ball, tube }) {\n    return group({ name: \"walker\" }, ball(0.4, look, { name: \"body\", at: [0, 1.3, 0] }),\n      group(leg(\"legL\", -0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })),\n      group(leg(\"legR\", 0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })));\n  },\n  clips: { walk: { seconds: 1, move: { legL: { turn: [[0, [20, 0, 0]], [0.5, [-20, 0, 0]], [1, [20, 0, 0]]] } } } }\n};\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "Reference 1: 3 × 2 px. Animated GIF, 2 frames, 0.4 s, 3 plays. Frame durations 0.15/0.25 s"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]

@@ -165,7 +165,15 @@ impl Host for StepHost<'_> {
 
     fn pictures(&self, port: &str) -> Result<Value> {
         let what = if self.maker == Maker::Game { "game picture" } else { "reference picture" };
-        self.inline(port).map(|file| Ok(json!(picture_for_model(self.step, self.node, &file?, what)?))).collect()
+        self.inline(port).map(|file| {
+            let file = file?;
+            let picture = picture_for_model(self.step, self.node, &file, what)?;
+            Ok(if file != picture {
+                json!({ "file": file, "picture": picture })
+            } else {
+                json!(picture)
+            })
+        }).collect()
     }
 
     fn stills(&self, video: &str) -> Result<Value> {

@@ -623,7 +623,60 @@
     }
    },
    "costUsd": 0.02,
-   "requestCount": 2
+   "requestCount": 2,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "Rest bounds XYZ min",
+            "Targets: whole"
+           ]
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "Rest bounds XYZ min",
+          "Correct the motion."
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
   },
   "assets": {
    "block": {
