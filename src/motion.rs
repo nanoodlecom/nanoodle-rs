@@ -109,19 +109,20 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
     }
 
     let drawn = |port: &str| given.sources.iter().find_map(|&(to, id, from, ty)| {
-        (to == "image" && ty == "draw2d" && from == port).then_some(id)
+        (to == "image" && matches!(ty, "draw2d" | "spellforge") && from == port)
+            .then_some((id, if ty == "spellforge" { "Spell Forge" } else { "Draw 2D" }))
     });
-    if let Some(still) = drawn("image") {
+    if let Some((still, title)) = drawn("image") {
         if given.sources.iter().any(|&(to, id, _, _)| to == "layout" && id == still) {
-            return Err(missing("Connect the sprite sheet output of Draw 2D to the cutout or sheet input."));
+            return Err(missing(&format!("Connect the sprite sheet output of {title} to the cutout or sheet input.")));
         }
     }
     if !known("layout") || layout(field("layout"), field("clip"))? {
         if !given.ports.contains(&("image", true)) {
             return Err(missing("Connect a sprite sheet with its layout."));
         }
-    } else if drawn("sheet").is_some() {
-        return Err(missing("Connect the layout output from Draw 2D as well as the sprite sheet."));
+    } else if let Some((_, title)) = drawn("sheet") {
+        return Err(missing(&format!("Connect the layout output from {title} as well as the sprite sheet.")));
     }
     Ok(())
 }

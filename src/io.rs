@@ -172,7 +172,7 @@ pub(crate) struct InputEntry<'g> {
 /// fields an empty text, an empty list or a list of nothing is absent.
 fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
     let value = node.fields.get(field)?;
-    if crate::motion_director::is_target(node, field) {
+    if crate::motion_director::is_target(node, field) || crate::asset_design::is_target(node, field) {
         return Some(value);
     }
     (!value.is_null() && *value != "" && !(value.is_array() && js_string(value).is_empty())).then_some(value)
@@ -399,6 +399,22 @@ fn in_order<'p>(ports: impl Iterator<Item = &'p str>, family: &str) -> impl Iter
 /// Only hide a control if every writer supplies it. A Motion director
 /// fills the whole plan. A Choice of path names replaces just the path.
 fn plan_sets(graph: &Graph, wiring: &Wiring, index: usize, control: &FieldSpec) -> bool {
+    if crate::asset_design::is_local(&graph.nodes[index].ty) {
+        if matches!(control.field, "parentA" | "parentB" | "plan") {
+            return false;
+        }
+        let sources = |port| wiring.inbound[index].iter().map(|&i| &graph.links[i]).filter(move |link| link.to_port == port);
+        if control.field == "color" && sources("image").any(|link| {
+            let source = &graph.nodes[wiring.source(link)];
+            !(source.ty == "upload" && source.optional())
+        }) {
+            return true;
+        }
+        let mut plans = sources("plan").peekable();
+        return plans.peek().is_some() && plans.all(|link| {
+            link.from_port == "plan" && crate::asset_design::is_step(&graph.nodes[wiring.source(link)].ty)
+        });
+    }
     if graph.nodes[index].ty != "animate2d" || !matches!(control.field, "path" | "size" | "travel") {
         return false;
     }
@@ -738,10 +754,14 @@ impl<'a> SettingNames<'a> {
 /// An override in the form the graph stores it, or why it cannot run. Only
 /// what is knowable offline is refused: model ids and lists that depend on
 /// the model are left to the provider. A stored value is accepted unless
-/// it is an invalid Motion director target.
+/// it is an invalid director target.
 pub(crate) fn setting_value(setting: &Setting, value: &Value, node: &Node) -> std::result::Result<Value, String> {
     if crate::motion_director::is_target(node, &setting.field) {
         return crate::motion_director::read_target(value).map(Value::from).map_err(|error| error.message);
+    }
+    if crate::asset_design::is_target(node, &setting.field) {
+        return crate::asset_design::read_target(value).map(Value::from)
+            .map_err(|error| format!("setting \"{}\": {}", setting.key, error.message));
     }
     let stored = node.fields.get(&setting.field);
     let key = &setting.key;

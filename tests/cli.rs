@@ -84,6 +84,37 @@ fn studio() -> Provider {
 }
 
 #[test]
+fn a_directed_spell_keeps_the_plan_and_sprite_layout_as_json() {
+    if common::chromium().is_none() { return; }
+    let answer = "--- a/design.json\n+++ b/design.json\n@@ -2 +2 @@\n-  \"spell\": \"portal\",\n+  \"spell\": \"tide\",";
+    let provider = Provider::start(move |_| chat(answer, 0.02));
+    let folder = Folder::new("design");
+    folder.graph(&graph(&[
+        node("d", "artdirector", json!({
+            "model":"google/gemini-4-helium", "prompt":"A tide.", "target":"spellforge", "plan":{"duration":1.25, "frames":8}
+        })),
+        // The complete plan replaces these controls.
+        node("s", "spellforge", json!({"spell":"unused", "frames":100})),
+    ], &["d.plan > s.plan"]));
+    let (exit, report, _) = folder.run(&provider, &["--save-step", "d", "--save-step", "s"]);
+    assert_eq!(exit, 0, "{report}");
+    assert_eq!(provider.requests().len(), 1);
+    assert_eq!(report["costUsd"], 0.02);
+    let extras = &report["extraOutputs"]["s"];
+    let read = |id: &str, port: &str| {
+        let path = report["stepFiles"][id][port].as_str().unwrap();
+        assert!(path.ends_with(".json"));
+        std::fs::read_to_string(folder.0.join(path)).unwrap()
+    };
+    let edited = read("d", "plan");
+    assert_eq!(edited, read("s", "plan"));
+    assert_eq!(extras["plan"], edited);
+    assert_eq!(serde_json::from_str::<Value>(&edited).unwrap()["spell"], "tide");
+    assert_eq!(extras["layout"], read("s", "layout"));
+    assert!(extras["sheet"].as_str().unwrap().ends_with(".png"));
+}
+
+#[test]
 fn the_shared_report_lists_saved_files_and_never_replaces_one() {
     let (folder, provider) = (Folder::new("report"), studio());
     folder.graph(&graph(&[

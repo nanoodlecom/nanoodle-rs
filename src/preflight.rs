@@ -163,6 +163,12 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let mut pending = wired_fields(graph, &wiring);
     for (index, node) in graph.nodes.iter().enumerate() {
+        // Art Director needs a target before it can interpret the other fields.
+        if node.ty == "artdirector" {
+            if let Some(value) = field_of(graph, &changes, index, "target") {
+                crate::asset_design::read_target(value).map_err(|error| error.at_node(&node.id))?;
+            }
+        }
         for (field, reading) in node.spec().into_iter().flat_map(|spec| spec.readable_fields()) {
             // A wired field's value is decided upstream.
             if pending[index].contains(&field) {
@@ -174,6 +180,11 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                 Some(value) if crate::motion_director::is_target(node, field) => {
                     let target = crate::motion_director::read_target(value).map_err(|error| error.at_node(&node.id))?;
                     (value != target).then(|| Some(target.into()))
+                }
+                Some(value) if crate::asset_design::is_local(&node.ty) && matches!(reading, crate::values::Reading::Number)
+                    && (value.is_array() || !is_blank(Some(value))) && number(value).is_none() => {
+                    let title = node.spec().expect("registered design step").title;
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("node {}: {title} needs a number for {field}.", node.id)).blaming(&node.id));
                 }
                 // An unreadable repair count must not default to more paid calls.
                 Some(value) if node.ty == "lipsync3d" && matches!(field, "take" | "strength")
@@ -725,7 +736,7 @@ impl Plan<'_> {
     fn brings_early(&self, index: usize, fields: &[&Link]) -> Result<Changes> {
         let node = &*self.nodes[index];
         let text_of = |link: &Link| self.sure_text(link);
-        let looks_ahead = crate::spec::is_motion_step(&node.ty)
+        let looks_ahead = crate::spec::is_motion_step(&node.ty) || crate::asset_design::is_step(&node.ty)
             || matches!(node.ty.as_str(), "vlettering" | "transitionvideo" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {
@@ -900,9 +911,15 @@ impl Plan<'_> {
                 self.check_written_links(index, &filled, &users).map_err(at_node)?;
             }
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
-            let origins: Vec<_> = if crate::spec::is_motion_step(&node.ty) {
+            let design = crate::asset_design::is_step(&node.ty);
+            let origins: Vec<_> = if design || crate::spec::is_motion_step(&node.ty) {
                 let sure = self.wires(index).filter(|link| self.certain[self.wiring.source(link)]);
-                crate::motion_director::check_sources(own, sure.map(|link| (link, self.source(link))), !later.contains(&"effect")).map_err(at_node)?;
+                let sources = sure.map(|link| (link, self.source(link)));
+                if design {
+                    crate::asset_design::check_sources(own, sources).map_err(at_node)?;
+                } else {
+                    crate::motion_director::check_sources(own, sources, !later.contains(&"effect")).map_err(at_node)?;
+                }
                 self.wires(index).map(|link| crate::requirements::origin(link, self.source(link))).collect()
             } else {
                 Vec::new()

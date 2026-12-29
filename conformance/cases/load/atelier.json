@@ -1,0 +1,119 @@
+[
+  {
+    "name": "text-is-not-palette",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "text",
+          "fields": {}
+        },
+        {
+          "id": "b",
+          "type": "spellforge",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "b",
+            "port": "image"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a picture to Palette image."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "picture-is-not-plan",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "upload",
+          "fields": {}
+        },
+        {
+          "id": "b",
+          "type": "livingworlds",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "a",
+            "port": "image"
+          },
+          "to": {
+            "node": "b",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect text to this design setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "image-is-not-a-brief",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "upload",
+          "fields": {}
+        },
+        {
+          "id": "b",
+          "type": "artdirector",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "a",
+            "port": "image"
+          },
+          "to": {
+            "node": "b",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect text to this design setting."
+        }
+      },
+      "refused": true
+    }
+  }
+]

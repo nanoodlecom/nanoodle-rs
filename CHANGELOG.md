@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 (2026-12-29)
+
+### Added
+- **Creature Breeder**, **Spell Forge** and **Living Worlds** run locally in Chromium. Connect a palette image, edit the settings or replay a JSON plan. Feed creature DNA to another breeder, use the spell sheet and layout in Animate 2D, or load the island GLB in Game.
+- **Art Director** edits a matching design plan with one paid chat request and Patchling. Checks catch incompatible targets, invalid settings and bad parent DNA before a known failure can cost money.
+
 ## 0.13.0 (2026-12-29)
 
 ### Added

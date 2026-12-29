@@ -88,7 +88,9 @@ impl Host for Fake {
 
 fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
     let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::Animated => "animated",
-        Maker::FaceRig => "facerig", Maker::LipSync3d => "lipsync3d" };
+        Maker::FaceRig => "facerig", Maker::LipSync3d => "lipsync3d",
+        Maker::CreatureBreeder => "creaturebreeder", Maker::SpellForge => "spellforge",
+        Maker::LivingWorlds => "livingworlds", Maker::ArtDirector => "artdirector" };
     let mut node = Node { id: "n".into(), ty: ty.into(), name: None, fields: Map::new(), unknown: false };
     node.fields.extend([("model".to_owned(), json!("some/model")), ("prompt".to_owned(), json!("walk"))]);
     node.fields.extend(fields.as_object().unwrap().clone());
@@ -265,8 +267,45 @@ fn what_a_loop_page_may_not_ask_for_ends_the_step_without_another_request() {
     assert_eq!([json!(null), json!(0), json!(99)].map(|rounds| most(Maker::Animated, rounds)), [3, 1, 7]);
     assert_eq!(most(Maker::FaceRig, json!(99)), 1);
     assert_eq!(most(Maker::LipSync3d, json!(99)), 0);
+    assert_eq!(most(Maker::ArtDirector, json!(99)), 1);
+    for maker in [Maker::CreatureBreeder, Maker::SpellForge, Maker::LivingWorlds] {
+        assert_eq!(most(maker, json!(99)), 0);
+    }
     for maker in [Maker::Draw2d, Maker::Build3d] {
         assert_eq!([json!(null), json!(0), json!(99)].map(|rounds| most(maker, rounds)), [5, 3, 13]);
+    }
+}
+
+#[test]
+fn a_director_can_only_edit_text_once_and_local_assets_get_no_chat() {
+    if chromium::missing().is_some() { return; }
+    let edit = chat(json!({"effort":"low"}));
+    let other = |change: Value| changed(edit.clone(), change);
+    let direct = Maker::ArtDirector;
+    let outside = "a chat outside the Art Director plan";
+    for (maker, requests, calls, problem) in [
+        (direct, vec![open()], 0, "a file or play for Art Director"),
+        (direct, vec![other(json!({"model":"repair"}))], 0, "a chat with another model"),
+        (direct, vec![other(json!({"stream":true}))], 0, outside),
+        (direct, vec![other(json!({"effort":"high"}))], 0, outside),
+        (direct, vec![other(json!({"messages":[{"role":"user","content":PNG}]}))], 0, outside),
+        (direct, vec![edit.clone(), other(json!({"id":3}))], 1, "more than 1 chats"),
+        (Maker::CreatureBreeder, vec![edit.clone()], 0, "a request outside the local renderer"),
+        (Maker::LivingWorlds, vec![open()], 0, "a browser of another kind"),
+        (Maker::SpellForge, vec![open(), play(json!({"method":"animate"}))], 0, "a play of another kind"),
+    ] {
+        let host = Fake::new(|_| Ok("edit".into()));
+        let job = job(maker, json!({"parentA":"local"}), json!({"image":PNG, "mesh":"unused"}));
+        if maker == direct {
+            assert!(job.ports.is_empty());
+            assert!(job.value.get("parentA").is_none());
+        } else {
+            assert_eq!(job.ports, ["image"]);
+        }
+        let failure = loop_page::run(&job, &host, &asking(&requests), COMPUTE).unwrap_err();
+        assert_eq!(failure.message.strip_prefix(REFUSED), Some(problem), "{failure}");
+        assert_eq!(host.chats.borrow().len(), calls);
+        assert!(host.files.borrow().is_empty());
     }
 }
 

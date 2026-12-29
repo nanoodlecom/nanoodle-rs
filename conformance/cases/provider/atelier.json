@@ -1,0 +1,191 @@
+[
+  {
+    "name": "apricot",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "note": "Recorded Google Gemini 4 Helium reply applied by Patchling. No live request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\ndiff --git a/design.json b/design.json\n--- a/design.json\n+++ b/design.json\n@@ -1,8 +1,8 @@\n {\n-  \"family\": \"grove\",\n-  \"seed\": 1,\n+  \"family\": \"storm\",\n+  \"seed\": 23,\n   \"blend\": 50,\n   \"mutation\": 20,\n-  \"ears\": 50,\n-  \"color\": \"\"\n+  \"ears\": 85,\n+  \"color\": \"#f4a261\"\n }\n```",
+        "cost": 0.005
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"family\": \"storm\",\n  \"seed\": 23,\n  \"blend\": 50,\n  \"mutation\": 20,\n  \"ears\": 85,\n  \"color\": \"#f4a261\"\n}"
+      },
+      "costUsd": 0.005,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "google/gemini-4-helium",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nCreature Breeder. The families are grove (moss fawn), reef (gilled dragon), ember (fire drake), frost (snow hare), dusk (bat cat) and storm (thunder fox). The two optional parents arrive separately. blend is the percentage of B when both are connected. mutation brings in traits from the selected family. ears selects compact to long, 50 keeps the natural length.\nfamily is one of grove, reef, ember, frost, dusk, storm\nseed is a whole number from 0 to 9999\nblend is a whole number from 0 to 100\nmutation is a whole number from 0 to 100\nears is a whole number from 0 to 100\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nCreature Breeder. The families are grove (moss fawn), reef (gilled dragon), ember (fire drake), frost (snow hare), dusk (bat cat) and storm (thunder fox). The two optional parents arrive separately. blend is the percentage of B when both are connected. mutation brings in traits from the selected family. ears selects compact to long, 50 keeps the natural length.\nfamily is one of grove, reef, ember, frost, dusk, storm\nseed is a whole number from 0 to 9999\nblend is a whole number from 0 to 100\nmutation is a whole number from 0 to 100\nears is a whole number from 0 to 100\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nBreed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.\nFile: design.json\nContent:\n{\n  \"family\": \"grove\",\n  \"seed\": 1,\n  \"blend\": 50,\n  \"mutation\": 20,\n  \"ears\": 50,\n  \"color\": \"\"\n}"
+              }
+            ],
+            "temperature": 0,
+            "reasoning_effort": "low"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "portal",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "note": "Recorded Google Gemini 4 Helium reply applied by Patchling. No live request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17.",
+            "target": "spellforge"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\ndiff --git a/design.json b/design.json\n--- a/design.json\n+++ b/design.json\n@@ -1,10 +1,10 @@\n {\n   \"spell\": \"portal\",\n-  \"blendWith\": \"void\",\n-  \"blend\": 0,\n-  \"intensity\": 65,\n-  \"seed\": 1,\n+  \"blendWith\": \"lightning\",\n+  \"blend\": 20,\n+  \"intensity\": 82,\n+  \"seed\": 17,\n   \"duration\": 2,\n-  \"frames\": 16,\n-  \"color\": \"\"\n+  \"frames\": 24,\n+  \"color\": \"#2ee6d6\"\n }\n```",
+        "cost": 0.005
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"spell\": \"portal\",\n  \"blendWith\": \"lightning\",\n  \"blend\": 20,\n  \"intensity\": 82,\n  \"seed\": 17,\n  \"duration\": 2,\n  \"frames\": 24,\n  \"color\": \"#2ee6d6\"\n}"
+      },
+      "costUsd": 0.005,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "google/gemini-4-helium",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nSpell Forge. One seamless loop on transparent pixels. blend is the percent of blendWith, 0 uses only spell. intensity sets the strength of the effect. duration is seconds per loop. frames is the number of cells on a single sheet.\nspell is one of portal, fireball, lightning, bloom, frost, nova, void, tide\nblendWith is one of portal, fireball, lightning, bloom, frost, nova, void, tide\nblend is a whole number from 0 to 100\nintensity is a whole number from 0 to 100\nseed is a whole number from 0 to 9999\nduration is a number from 0.5 to 8\nframes is a whole number from 4 to 32\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nSpell Forge. One seamless loop on transparent pixels. blend is the percent of blendWith, 0 uses only spell. intensity sets the strength of the effect. duration is seconds per loop. frames is the number of cells on a single sheet.\nspell is one of portal, fireball, lightning, bloom, frost, nova, void, tide\nblendWith is one of portal, fireball, lightning, bloom, frost, nova, void, tide\nblend is a whole number from 0 to 100\nintensity is a whole number from 0 to 100\nseed is a whole number from 0 to 9999\nduration is a number from 0.5 to 8\nframes is a whole number from 4 to 32\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nMake a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17.\nFile: design.json\nContent:\n{\n  \"spell\": \"portal\",\n  \"blendWith\": \"void\",\n  \"blend\": 0,\n  \"intensity\": 65,\n  \"seed\": 1,\n  \"duration\": 2,\n  \"frames\": 16,\n  \"color\": \"\"\n}"
+              }
+            ],
+            "temperature": 0,
+            "reasoning_effort": "low"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "sakura",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "note": "Recorded Google Gemini 4 Helium reply applied by Patchling. No live request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Design a lush Japanese cherry blossom island for the fox to explore. A prominent river should run from the hills past a small village. Make the forest denser than the village. Give the roofs a warm terracotta accent. Use seed 31.",
+            "target": "livingworlds"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\ndiff --git a/design.json b/design.json\n--- a/design.json\n+++ b/design.json\n@@ -1,9 +1,9 @@\n {\n-  \"biome\": \"meadow\",\n-  \"seed\": 1,\n+  \"biome\": \"sakura\",\n+  \"seed\": 31,\n   \"relief\": 55,\n-  \"forest\": 55,\n-  \"village\": 55,\n-  \"river\": 55,\n-  \"color\": \"\"\n+  \"forest\": 80,\n+  \"village\": 30,\n+  \"river\": 80,\n+  \"color\": \"#c85a32\"\n }\n```",
+        "cost": 0.005
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"biome\": \"sakura\",\n  \"seed\": 31,\n  \"relief\": 55,\n  \"forest\": 80,\n  \"village\": 30,\n  \"river\": 80,\n  \"color\": \"#c85a32\"\n}"
+      },
+      "costUsd": 0.005,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "google/gemini-4-helium",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nLiving Worlds. A miniature island. relief adjusts the hills, forest controls tree cover, village controls settlement size and river controls the stream.\nbiome is one of meadow, alpine, sakura, ember, lagoon, frost\nseed is a whole number from 0 to 9999\nrelief is a whole number from 0 to 100\nforest is a whole number from 0 to 100\nvillage is a whole number from 0 to 100\nriver is a whole number from 0 to 100\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit design.json only. Output a unified diff with both headers --- a/design.json and +++ b/design.json.\nKeep all keys, their spelling and their types. Do not add keys, code or notes. Preserve unrelated controls. Only change seed when the user asks for another variation.\nLiving Worlds. A miniature island. relief adjusts the hills, forest controls tree cover, village controls settlement size and river controls the stream.\nbiome is one of meadow, alpine, sakura, ember, lagoon, frost\nseed is a whole number from 0 to 9999\nrelief is a whole number from 0 to 100\nforest is a whole number from 0 to 100\nvillage is a whole number from 0 to 100\nriver is a whole number from 0 to 100\ncolor is a six digit hex accent such as \"#38d7ab\" or \"\" for the automatic palette\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nDesign a lush Japanese cherry blossom island for the fox to explore. A prominent river should run from the hills past a small village. Make the forest denser than the village. Give the roofs a warm terracotta accent. Use seed 31.\nFile: design.json\nContent:\n{\n  \"biome\": \"meadow\",\n  \"seed\": 1,\n  \"relief\": 55,\n  \"forest\": 55,\n  \"village\": 55,\n  \"river\": 55,\n  \"color\": \"\"\n}"
+              }
+            ],
+            "temperature": 0,
+            "reasoning_effort": "low"
+          }
+        }
+      ]
+    }
+  }
+]
