@@ -374,6 +374,160 @@
   }
  },
  {
+  "name": "nested-face",
+  "note": "The jaw and its child eyelid get independent morph tracks even in players that apply a parent track to all descendants.",
+  "apiKey": null,
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "cues": "{\"mouthCues\":[{\"start\":0.1,\"end\":0.3,\"value\":\"aa\"}],\"expressions\":[{\"start\":0.25,\"end\":0.4,\"value\":\"wink\"}]}"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/nested-face.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "a": "done",
+    "s": "done"
+   },
+   "outputs": {
+    "Speaking": {
+     "$media": "model/gltf-binary",
+     "glb": {
+      "nodes": [
+       {
+        "mesh": {
+         "$absent": true
+        },
+        "children": {
+         "$unordered": [
+          1,
+          2
+         ]
+        }
+       },
+       {
+        "mesh": 1
+       },
+       {
+        "mesh": 0
+       }
+      ],
+      "animations": [
+       {
+        "name": "Speech",
+        "channels": {
+         "$unordered": [
+          {
+           "target": {
+            "node": 1,
+            "path": "weights"
+           }
+          },
+          {
+           "target": {
+            "node": 2,
+            "path": "weights"
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   },
+   "requests": [],
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "s": {
+      "controls": {
+       "$json": {
+        "controls": [
+         "jawOpen",
+         "blinkLeft"
+        ],
+        "clip": "Speech"
+       }
+      },
+      "report": {
+       "$contains": "Edited timing"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
   "name": "missing-face",
   "graph": {
    "nodes": [

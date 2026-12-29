@@ -234,6 +234,8 @@ Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or 
 
 An output that does not exist is null in one executor and missing in another. Use `{ "$none": true }`.
 
+Use `"glb": { "animations": { "$contains": { "name": "Speech" } } }` in a `$media` matcher to check the first JSON chunk of a glTF 2.0 binary with the same rules. This reads neither external buffers nor images.
+
 #### QR codes
 
 `"qr": { "text": "https://nanoodle.com", "at": [121, 121], "cell": 27, "size": 29 }` reads the code back, by the standard and not by how the step draws it. `at` is the corner of its first square, `cell` the pixels of a square and `size` the squares of a side, all without the empty border. It reads bytes in sizes of up to 97 squares.
