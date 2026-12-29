@@ -176,19 +176,31 @@ export function loadCases(dir) {
 /* ---------- what this computer can do ---------- */
 
 const pathDirs = () => (process.env.PATH || "").split(delimiter).filter(Boolean);
+function isProgram(file) {
+  if (!file) return false;
+  try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; }
+}
 function onPath(name, dirs = pathDirs()) {
   for (const d of dirs) for (const ext of WINDOWS ? [".exe", ".cmd", ""] : [""]) {
-    try { accessSync(join(d, name + ext), constants.X_OK); if (statSync(join(d, name + ext)).isFile()) return join(d, name + ext); } catch { /* next */ }
+    if (isProgram(join(d, name + ext))) return join(d, name + ext);
   }
   return null;
+}
+
+// Each command can name its own browser. The empty test home has no Playwright cache.
+function missingChrome(env) {
+  const named = env?.NANOODLE_CHROME ?? process.env.NANOODLE_CHROME;
+  if (named) return isProgram(named) ? null : "NANOODLE_CHROME does not point to an executable file";
+  if (isProgram(env?.CHROME_PATH ?? process.env.CHROME_PATH)) return null;
+  if (process.platform === "linux" && ["/opt/google/chrome/chrome", "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"].some(isProgram)) return null;
+  const dirs = env?.PATH?.split(delimiter).filter(Boolean);
+  return CHROME.some(n => onPath(n, dirs)) ? null : "no installed Chromium found. Set NANOODLE_CHROME";
 }
 
 const probes = {
   ffmpeg: async () => onPath("ffmpeg") && onPath("ffprobe") ? null : "ffmpeg and ffprobe are not on PATH",
   h264: async () => await h264Encoder() ? null : "no working H.264 encoder in ffmpeg",
   "h264-fallback": async () => await h264Encoder("libx264") ? null : "no working H.264 encoder besides libx264",
-  chrome: async () => (process.env.NANOODLE_CHROME && existsSync(process.env.NANOODLE_CHROME)) || CHROME.some((n) => onPath(n)) ? null
-    : "no Chromium on PATH or in NANOODLE_CHROME",
 };
 const probed = new Map();
 
@@ -199,6 +211,11 @@ async function skipReason(c, cmd, slow) {
   for (const a of Object.values(c.assets || {})) { if (a.ffmpeg || a.mp4) needs.add("ffmpeg"); if (a.mp4) needs.add("h264"); }
   for (const n of needs) {
     if (cmd.lacks.has(n)) return `this command lacks ${n}`;
+    if (n === "chrome") {
+      const why = missingChrome(cmd.env);
+      if (why) return why;
+      continue;
+    }
     if (!probes[n]) continue;
     if (!probed.has(n)) probed.set(n, probes[n]());
     const why = await probed.get(n);
@@ -398,12 +415,11 @@ async function runCase(entry, cmd, root, keep, coverage) {
 
     // A clean environment: only what a program needs to start. The trap proxy catches real addresses.
     const env = {};
-    for (const k of ["PATH", "Path", "PATHEXT", "SystemRoot", "windir", "ComSpec", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "NANOODLE_CHROME"]) if (process.env[k] != null) env[k] = process.env[k];
+    for (const k of ["PATH", "Path", "PATHEXT", "SystemRoot", "windir", "ComSpec", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"]) if (process.env[k] != null) env[k] = process.env[k];
+    for (const k of ["NANOODLE_CHROME", "CHROME_PATH"]) if (process.env[k]) env[k] = resolve(process.env[k]);
     if (c.hide) {
       delete env.Path;
       env.PATH = await pathWithout(c.hide, root);
-      // An installed browser can live outside PATH and the empty test home.
-      if (c.hide.includes("chrome")) env.NANOODLE_CHROME = join(dir, "no-browser");
     }
     if (c.programs) {
       const bin = join(dir, "bin");
@@ -416,7 +432,13 @@ async function runCase(entry, cmd, root, keep, coverage) {
     }
     Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home, TMPDIR: temp, TEMP: temp, TMP: temp, LANG: "C.UTF-8", LC_ALL: "C.UTF-8",
       HTTP_PROXY: mock.trapUrl, HTTPS_PROXY: mock.trapUrl, http_proxy: mock.trapUrl, https_proxy: mock.trapUrl,
-      NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1" }, cmd.env, expand(c.env || {}));
+      NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1" }, cmd.env);
+    // An installed browser can live outside PATH and the empty test home.
+    if (c.hide?.includes("chrome")) {
+      delete env.CHROME_PATH;
+      env.NANOODLE_CHROME = join(dir, "no-browser");
+    }
+    Object.assign(env, expand(c.env || {}));
 
     // Resolve the program first: a hidden PATH must not hide the executor itself.
     const program = /[\\/]/.test(cmd.argv[0]) ? cmd.argv[0] : onPath(cmd.argv[0]) ?? cmd.argv[0];

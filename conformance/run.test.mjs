@@ -422,7 +422,8 @@ test("test media", async () => {
   assert.match(checkMatcher({ $absent: false }, "x")[0], /only true/);
 });
 
-test("video facts", { skip: await h264Encoder() ? false : "needs ffmpeg" }, async () => {
+test("video facts", async t => {
+  if (!await h264Encoder()) return t.skip("needs ffmpeg");
   const info = await mediaInfo(await makeMp4({ audio: true }), "video/mp4");
   assert.equal(info.pixfmt, "yuv420p");
   assert.ok(Math.abs(info.lag) < 0.05);
@@ -440,6 +441,24 @@ test("command text", () => {
 });
 
 const cli = (...args) => spawnSync(process.execPath, [join(HERE, "run.mjs"), ...args], { encoding: "utf8" });
+
+test("browser cases can use CHROME_PATH outside PATH, unless NANOODLE_CHROME overrides it", () => {
+  const cases = join(dir, "browser-cases");
+  mkdirSync(cases);
+  // The fake only checks the environment, so any executable can stand in for Chrome.
+  const expect = { ...GOOD.expect, stderr: { $contains: '"CHROME_PATH":' + JSON.stringify(process.execPath) } };
+  writeFileSync(join(cases, "one.json"), JSON.stringify({ ...GOOD, requires: ["chrome"], expect }));
+  const env = { ...process.env, PATH: "", NANOODLE_CHROME: "", CHROME_PATH: process.execPath };
+  const fake = `"${process.execPath}" --no-warnings "${FAKE}" env`;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [
+    join(HERE, "run.mjs"), "--cases", cases, "--cmd", fake, "--name", "inherited",
+    "--cmd", `NANOODLE_CHROME="${dir}" ${fake}`, "--name", "overridden", "--json",
+  ], { encoding: "utf8", env });
+  assert.equal(status, 0, stderr || stdout);
+  const { inherited, overridden } = JSON.parse(stdout).cases[0].results;
+  assert.equal(inherited.status, "pass");
+  assert.match(overridden.reason, /NANOODLE_CHROME/);
+});
 
 test("command line: matrix, JSON, list and exit codes", () => {
   const cases = join(dir, "cli-cases");

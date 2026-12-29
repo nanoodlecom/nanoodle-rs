@@ -43,7 +43,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 Exit code: 0 all passed or skipped, 1 something failed or no case matched, 2 wrong options.
 
-The cases that draw in a browser (`media/render3d`, `media/lettering`, `media/vlettering`, `media/motion`, `media/texture`, three of `media/qr` and most of `media/svg`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
+Game, Draw 2D, Build 3D and the browser rendering cases need Chromium. The kit looks for `NANOODLE_CHROME`, then `CHROME_PATH`, installed Chrome on Linux and Chromium on PATH. An explicit `NANOODLE_CHROME` must be an executable file. The kit skips browser cases if it cannot find a browser. With `--coverage`, missing node types still fail the check. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
