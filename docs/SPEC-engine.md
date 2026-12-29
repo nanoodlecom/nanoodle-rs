@@ -1726,7 +1726,11 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 #### Pictures on the first one
 
-With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it, the first picture is drawn on it at its own size, and then every later one, in the order of the ports. `gap` does nothing here. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
+With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it and the first picture is drawn at its own size. `gap` does nothing here.
+
+Each later picture keeps its original port number N, even if an earlier optional upload is blank. The first port is 1. Pictures arriving together on one port keep that number and their order. Draw the overlays in increasing order of `zN` (default N − 1). Equal ranks retain the original port and list order. The first picture always stays at the back. Other layouts ignore these ranks.
+
+Read `scaleN`, `xN` and `yN` separately for each overlay, falling back to `scale`, `x` and `y` for each missing or nonnumeric value. This keeps the placement in older workflows. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
 
 ```text
 k      = scale ÷ 100, where a scale below 1 is 1 and one above 1000 is 1000

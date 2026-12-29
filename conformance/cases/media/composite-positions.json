@@ -1,0 +1,175 @@
+[
+  {
+    "name": "separate",
+    "note": "The smaller blue layer is at the top left, in front of the larger green layer. Its original port stays image2.",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id":"a","type":"upload","fields":{"image":"{{data:a}}"}},
+        {"id":"b","type":"upload","fields":{"image":"{{data:b}}"}},
+        {"id":"c","type":"upload","fields":{"image":"{{data:c}}"}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer","scale2":50,"x2":0,"y2":0,"z2":2,"scale3":"75","x3":"100","y3":"100","z3":"1"}}
+      ],
+      "links": [
+        {"from":{"node":"a","port":"image"},"to":{"node":"Out","port":"image"}},
+        {"from":{"node":"b","port":"image"},"to":{"node":"Out","port":"image2"}},
+        {"from":{"node":"c","port":"image"},"to":{"node":"Out","port":"image3"}}
+      ]
+    },
+    "assets": {"a":{"png":[8,8,"#ff0000"]},"b":{"png":[2,2,"#0000ff"]},"c":{"png":[2,2,"#00ff00"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 8,
+          "pixels": [[0,0,"#0000ffff"],[3,3,"#0000ffff"],[4,3,"#00ff00ff"],[3,4,"#00ff00ff"],[7,7,"#00ff00ff"],[7,0,"#ff0000ff"],[1,4,"#ff0000ff"],[0,7,"#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "override",
+    "note": "The same size, positions and stack order can be given as command options.",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id":"a","type":"upload","fields":{"image":"{{data:a}}"}},
+        {"id":"b","type":"upload","fields":{"image":"{{data:b}}"}},
+        {"id":"c","type":"upload","fields":{"image":"{{data:c}}"}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer"}}
+      ],
+      "links": [
+        {"from":{"node":"a","port":"image"},"to":{"node":"Out","port":"image"}},
+        {"from":{"node":"b","port":"image"},"to":{"node":"Out","port":"image2"}},
+        {"from":{"node":"c","port":"image"},"to":{"node":"Out","port":"image3"}}
+      ]
+    },
+    "settings": {"Out.scale2":"50","Out.x2":"0","Out.y2":"0","Out.z2":"2","Out.scale3":"75","Out.x3":"100","Out.y3":"100","Out.z3":"1"},
+    "assets": {"a":{"png":[8,8,"#ff0000"]},"b":{"png":[2,2,"#0000ff"]},"c":{"png":[2,2,"#00ff00"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 8,
+          "pixels": [[0,0,"#0000ffff"],[3,3,"#0000ffff"],[4,3,"#00ff00ff"],[3,4,"#00ff00ff"],[7,7,"#00ff00ff"],[7,0,"#ff0000ff"],[1,4,"#ff0000ff"],[0,7,"#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sparse",
+    "note": "A blank upload does not move the other settings. A layer inherits the shared value independently on each axis.",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id":"a","type":"upload","fields":{"image":"{{data:a}}"}},
+        {"id":"blank","type":"upload","fields":{"optional":true}},
+        {"id":"b","type":"upload","fields":{"image":"{{data:b}}"}},
+        {"id":"c","type":"upload","fields":{"image":"{{data:c}}"}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer","scale":50,"x":100,"y":100,"scale3":25,"x3":0,"y10":0}}
+      ],
+      "links": [
+        {"from":{"node":"a","port":"image"},"to":{"node":"Out","port":"image"}},
+        {"from":{"node":"blank","port":"image"},"to":{"node":"Out","port":"image2"}},
+        {"from":{"node":"b","port":"image"},"to":{"node":"Out","port":"image10"}},
+        {"from":{"node":"c","port":"image"},"to":{"node":"Out","port":"image3"}}
+      ]
+    },
+    "assets": {"a":{"png":[8,8,"#ff0000"]},"b":{"png":[2,2,"#0000ff"]},"c":{"png":[2,2,"#00ff00"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 8,
+          "pixels": [[0,0,"#ff0000ff"],[3,0,"#ff0000ff"],[4,0,"#0000ffff"],[7,3,"#0000ffff"],[7,4,"#ff0000ff"],[0,6,"#00ff00ff"],[1,7,"#00ff00ff"],[2,7,"#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "ties",
+    "note": "Equal stack orders preserve numeric port order even if image10 comes first in the file.",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id":"a","type":"upload","fields":{"image":"{{data:a}}"}},
+        {"id":"b","type":"upload","fields":{"image":"{{data:b}}"}},
+        {"id":"c","type":"upload","fields":{"image":"{{data:c}}"}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer","x":0,"y":0,"z2":1,"z10":1,"scale10":25}}
+      ],
+      "links": [
+        {"from":{"node":"a","port":"image"},"to":{"node":"Out","port":"image"}},
+        {"from":{"node":"b","port":"image"},"to":{"node":"Out","port":"image10"}},
+        {"from":{"node":"c","port":"image"},"to":{"node":"Out","port":"image2"}}
+      ]
+    },
+    "assets": {"a":{"png":[8,8,"#ff0000"]},"b":{"png":[2,2,"#0000ff"]},"c":{"png":[2,2,"#00ff00"]}},
+    "expect": {
+      "outputs": {"Out":{"$media":"image/png","width":8,"height":8,"pixels":[[0,0,"#0000ffff"],[1,1,"#0000ffff"],[2,2,"#00ff00ff"],[3,3,"#00ff00ff"],[4,3,"#ff0000ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "removed-overlay",
+    "note": "A separate position on the remaining picture is kept after another overlay is removed.",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id":"a","type":"upload","fields":{"image":"{{data:a}}"}},
+        {"id":"b","type":"upload","fields":{"image":"{{data:b}}"}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer","scale7":25,"x7":100,"y7":0}}
+      ],
+      "links": [{"from":{"node":"a","port":"image"},"to":{"node":"Out","port":"image"}},{"from":{"node":"b","port":"image"},"to":{"node":"Out","port":"image7"}}]
+    },
+    "assets": {"a":{"png":[8,8,"#ff0000"]},"b":{"png":[2,2,"#0000ff"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 8,
+          "pixels": [[0,0,"#ff0000ff"],[5,0,"#ff0000ff"],[6,0,"#0000ffff"],[7,1,"#0000ffff"],[7,2,"#ff0000ff"],[4,4,"#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "whole-list",
+    "note": "A list on image7 keeps that port for both overlays. The last image in the list ends up in front.",
+    "requires": ["ffmpeg"],
+    "catalog": {"image":[{"id":"m1","supported_parameters":{"max_output_images":8}}]},
+    "assets": {"base":{"png":[8,8,"#0000ff"]},"red":{"png":[2,2,"#ff0000"]},"green":{"png":[2,2,"#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id":"base","type":"upload","fields":{"image":"{{data:base}}"}},
+        {"id":"i","type":"image","fields":{"model":"m1","prompt":"p","variations":2}},
+        {"id":"Out","type":"composite","name":"Out","fields":{"layout":"layer","scale7":25,"x7":0,"y7":0}}
+      ],
+      "links": [{"from":{"node":"base","port":"image"},"to":{"node":"Out","port":"image"}},{"from":{"node":"i","port":"images"},"to":{"node":"Out","port":"image7"}}]
+    },
+    "routes": [{"method":"POST","path":"^/v1/images/generations$","json":{"data":[{"b64_json":"{{b64:red}}"},{"b64_json":"{{b64:green}}"}],"cost":0.1}}],
+    "expect": {
+      "statuses": {"Out":"done"},
+      "outputs": {"Out":{"$media":"image/png","width":8,"height":8,"pixels":[[0,0,"#00ff00ff"],[1,1,"#00ff00ff"],[2,1,"#0000ffff"],[4,4,"#0000ffff"]]}},
+      "costUsd": 0.1,
+      "requests": [{"method":"POST","path":"/v1/images/generations","body":{"model":"m1","prompt":"p"}}]
+    }
+  }
+]

@@ -577,9 +577,11 @@ fn layer_place((width, height): (f64, f64), (w, h): (f64, f64), [scale, x, y]: [
 
 /// Lay pictures on the first one. That is the canvas, so one after the other
 /// can be drawn and let go.
-pub(super) fn layer(urls: &[&str], place: [f64; 3], background: &str) -> Result<String> {
+pub(super) fn layer(node: &Node, layers: &[(u32, f64, &str)], background: &str) -> Result<String> {
     let mut canvas: Option<Canvas> = None;
-    for url in urls {
+    for &(slot, _, url) in layers {
+        let place = ["scale", "x", "y"].map(|field| super::field_number(node, &format!("{field}{slot}"))
+            .or_else(|| super::field_number(node, field)).unwrap_or(50.0));
         let image = load_pixels(url)?;
         let size = |image: &PngImage| (f64::from(image.width), f64::from(image.height));
         let (w, h) = size(&image);

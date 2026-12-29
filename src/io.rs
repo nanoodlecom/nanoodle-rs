@@ -476,6 +476,30 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
         }
+        if node.ty == "composite" {
+            let slots: BTreeSet<_> = ports.into_iter().flatten()
+                .filter_map(|port| port_number(port, "image")).map(|n| n.max(1)).collect();
+            let many = slots.len() > 2;
+            for slot in slots.into_iter().skip(1) {
+                let mut offer = |axis: &str, label: &str, default: Value| {
+                    let field = format!("{axis}{slot}");
+                    if is_wired(&field) || (!many || is_wired(axis)) && node.fields.get(&field).is_none_or(Value::is_null) {
+                        return;
+                    }
+                    let name = format!("Image {slot} · {label}");
+                    settings.push(Setting {
+                        when: Some(("layout".to_owned(), "layer".into())),
+                        ..setting(&field, Kind::Number, &name, Some(stored(&field).unwrap_or(default)))
+                    });
+                };
+                for item in spec.settings.iter().filter(|s| s.when.is_some()) {
+                    offer(item.field, item.label, stored(item.field).unwrap_or_else(|| "50".into()));
+                }
+                if many {
+                    offer("z", "Stack order", (slot - 1).to_string().into());
+                }
+            }
+        }
         if node.ty == "vedit" {
             // Multiple saved wire names can refer to one keyframe time.
             let mut times = HashSet::new();

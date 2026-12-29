@@ -71,6 +71,14 @@ Video edit lists each keyframe time once. The ports `keyframe`, `keyframe0`
 and `keyframe1` share `keyframeTime`. Any leading zeros on later numbers
 are dropped, so `keyframe02` and `keyframe2` both use `keyframeTime2`.
 
+Composite images keeps `scale`, `x` and `y` as shared defaults. With multiple
+overlays it also lists the placement and numeric stack order for each overlay
+port, for example `scale3`, `x3`, `y3` and `z3` for `image3`. The stack
+order defaults to the port number minus one. Smaller numbers go behind
+larger ones. One overlay still uses the shared controls unless the file
+already has a separate value. A wire supplying a shared value hides inherited
+controls for that axis. See [placement and order](SPEC-engine.md#pictures-on-the-first-one).
+
 Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
 On `animate2d`, `plan`, `layout` and `clip` come from the file or a wire. The settings list includes `path`, `size` and `travel` as [fallbacks for a partial plan](SPEC-engine.md#motion-plans). A saved plan or a text wire keeps all three available. A wire into the setting itself hides it as usual.
@@ -186,6 +194,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `composite` | y | number | `50` | — (when layout is layer) |
 | `composite` | gap | number | `0` | — |
 | `composite` | background | select | `transparent` | transparent, dark, light |
+| `composite` | scale* | number | `50` | — (when the overlay has a separate size) |
+| `composite` | x* | number | `50` | — (when the overlay has a separate horizontal position) |
+| `composite` | y* | number | `50` | — (when the overlay has a separate vertical position) |
+| `composite` | z* | number | — | — (when there are multiple overlay ports) |
 | `decide` | mode | select | `pick` | pick, choose, score, yesno |
 | `decide` | question | textarea | — | — |
 | `decide` | options | textarea | — | — |

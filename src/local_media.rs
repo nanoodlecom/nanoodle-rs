@@ -228,12 +228,21 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
             )
         }
         "composite" => {
-            let (pictures, layout, background) = (inputs.numbered("image"), text(node, "layout"), text(node, "background"));
+            let (layout, background) = (text(node, "layout"), text(node, "background"));
             let picture = if layout == "layer" {
-                let place = ["scale", "x", "y"].map(|field| field_number(node, field).unwrap_or(50.0));
-                picture::layer(&pictures, place, &background)
+                // An empty optional upload must not renumber the overlays. A list keeps one slot.
+                let mut layers: Vec<_> = inputs.filled().into_iter().filter_map(|(port, url)| {
+                    let slot = port_number(port, "image")?.max(1);
+                    let rank = field_number(node, &format!("z{slot}")).unwrap_or(f64::from(slot - 1));
+                    Some((slot, rank, url))
+                }).collect();
+                layers.sort_by_key(|&(slot, _, _)| slot);
+                if let [_, overlays @ ..] = layers.as_mut_slice() {
+                    overlays.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                }
+                picture::layer(node, &layers, &background)
             } else {
-                picture::composite(&pictures, &layout, field_number(node, "gap").unwrap_or(0.0), &background)
+                picture::composite(&inputs.numbered("image"), &layout, field_number(node, "gap").unwrap_or(0.0), &background)
             };
             ("image", picture?)
         }

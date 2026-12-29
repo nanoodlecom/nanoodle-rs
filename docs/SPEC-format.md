@@ -243,7 +243,7 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
 | `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
-| `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
+| `composite` | Composite images | image, image2… | image | layout, scale, x, y, scale*, x*, y*, z*, gap, background | two pictures |
 | `mask` | Mask | image | image | from, level, grow, invert | image |
 | `qr` | QR code | image, material, background | image | text, look, codeTexture, codeColor, backTexture, backColor, place | text |
 | `lettering` | Lettering | material, background | image | text, font, finish, x, y, color, backing, backgroundColor, shape | text |

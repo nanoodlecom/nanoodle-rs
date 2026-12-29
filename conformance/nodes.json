@@ -732,6 +732,35 @@
      ],
      "default": "transparent"
     }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "scale*",
+     "label": "Image * · Size (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate size"
+    },
+    {
+     "field": "x*",
+     "label": "Image * · Left to right (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate horizontal position"
+    },
+    {
+     "field": "y*",
+     "label": "Image * · Top to bottom (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate vertical position"
+    },
+    {
+     "field": "z*",
+     "label": "Image * · Stack order",
+     "kind": "number",
+     "when": "there are multiple overlay ports"
+    }
    ]
   },
   "decide": {
