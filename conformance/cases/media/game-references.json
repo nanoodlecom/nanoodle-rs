@@ -179,5 +179,122 @@
     }
    ]
   }
+ },
+ {
+  "name": "animated-pictures",
+  "note": "GIF counts repeats after the first play. WebP counts all plays. A model-ready still does not lose the timing of either file.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "gif": {
+    "base64": "R0lGODlhAwACAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwECAAAh+QQADwAAACwAAAAAAwACAAAIBgABCBwYEAAh+QQBGQABACwAAAAAAwACAIEAgAAAAAAAAAAAAAAIBgABCBwYEAA7",
+    "mime": "image/gif"
+   },
+   "webp": {
+    "base64": "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAgAAAQAAQU5JTQYAAAAAAAAAAgBBTk1GKAAAAAAAAAAAAAIAAAEAAJYAAAJWUDhMDwAAAC8CQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAIAAAEAAPoAAABWUDhMDwAAAC8CQAAAB1DAiP4HIqL/AQA=",
+    "mime": "image/webp"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "gif",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:gif}}"
+     }
+    },
+    {
+     "id": "webp",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:webp}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "rounds": 0,
+      "prompt": "a runner with two flags"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "gif",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "webp",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image2"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "art.image: 3 × 2 px. Animated GIF, 2 frames, 0.4 s, 3 plays",
+            "art.image2: 3 × 2 px. Animated WebP, 2 frames, 0.4 s, 2 plays"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
  }
 ]
