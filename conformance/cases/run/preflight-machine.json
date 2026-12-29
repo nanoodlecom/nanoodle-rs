@@ -1,5 +1,19 @@
 [
   {
+    "name": "unusable-explicit-browser",
+    "note": "A browser chosen by the caller cannot be replaced by a different executable. Stop before paying for the words.",
+    "env": {"NANOODLE_CHROME": "{{files}}/missing"},
+    "programs": {"chromium": "#!/bin/sh\nexit 1\n"},
+    "graph": {
+      "nodes": [
+        {"id": "words", "type": "llm", "fields": {"model": "m", "prompt": "title"}},
+        {"id": "broken", "type": "lettering", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "words", "port": "text"}, "to": {"node": "broken", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "hromium"}}, "refused": "broken"}
+  },
+  {
     "name": "frames-without-ffmpeg",
     "note": "without ffmpeg, the video above a frames step is never paid for",
     "hide": ["ffmpeg"],

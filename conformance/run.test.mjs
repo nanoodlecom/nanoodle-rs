@@ -363,6 +363,7 @@ test("skips give a reason", async () => {
 test("a mistake in a case file is an error, not a pass", async () => {
   const wrong = (c) => checkCase({ ...GOOD, ...c });
   assert.deepEqual(checkCase(GOOD), []);
+  assert.deepEqual(wrong({ longTemp: "yes" }), ["longTemp: expected a boolean"]);
   assert.match(wrong({ expcet: {} })[0], /unknown key "expcet"/);
   assert.match(wrong({ expect: { status: {} } })[0], /unknown key "status"/);
   assert.match(wrong({ routes: [{ path: "x", delay: 5 }] })[0], /unknown key "delay"/);
@@ -421,7 +422,8 @@ test("test media", async () => {
   assert.match(checkMatcher({ $absent: false }, "x")[0], /only true/);
 });
 
-test("video facts", { skip: await h264Encoder() ? false : "needs ffmpeg" }, async () => {
+test("video facts", async t => {
+  if (!await h264Encoder()) return t.skip("needs ffmpeg");
   const info = await mediaInfo(await makeMp4({ audio: true }), "video/mp4");
   assert.equal(info.pixfmt, "yuv420p");
   assert.ok(Math.abs(info.lag) < 0.05);
@@ -440,6 +442,24 @@ test("command text", () => {
 
 const cli = (...args) => spawnSync(process.execPath, [join(HERE, "run.mjs"), ...args], { encoding: "utf8" });
 
+test("browser cases can use CHROME_PATH outside PATH, unless NANOODLE_CHROME overrides it", () => {
+  const cases = join(dir, "browser-cases");
+  mkdirSync(cases);
+  // The fake only checks the environment, so any executable can stand in for Chrome.
+  const expect = { ...GOOD.expect, stderr: { $contains: '"CHROME_PATH":' + JSON.stringify(process.execPath) } };
+  writeFileSync(join(cases, "one.json"), JSON.stringify({ ...GOOD, requires: ["chrome"], expect }));
+  const env = { ...process.env, PATH: "", NANOODLE_CHROME: "", CHROME_PATH: process.execPath };
+  const fake = `"${process.execPath}" --no-warnings "${FAKE}" env`;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [
+    join(HERE, "run.mjs"), "--cases", cases, "--cmd", fake, "--name", "inherited",
+    "--cmd", `NANOODLE_CHROME="${dir}" ${fake}`, "--name", "overridden", "--json",
+  ], { encoding: "utf8", env });
+  assert.equal(status, 0, stderr || stdout);
+  const { inherited, overridden } = JSON.parse(stdout).cases[0].results;
+  assert.equal(inherited.status, "pass");
+  assert.match(overridden.reason, /NANOODLE_CHROME/);
+});
+
 test("command line: matrix, JSON, list and exit codes", () => {
   const cases = join(dir, "cli-cases");
   mkdirSync(cases);
@@ -454,6 +474,13 @@ test("command line: matrix, JSON, list and exit codes", () => {
   const json = cli("--cases", cases, "--cmd", cmd("good"), "--name=A", "--json", "--filter", "one");
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(JSON.parse(json.stdout).summary, { A: { pass: 1, fail: 0, skip: 0 } });
+  const coverage = cli("--cases", cases, "--cmd", cmd("good"), "--name", "A", "--cmd", cmd("status"), "--name", "B", "--coverage", "--json");
+  assert.equal(coverage.status, 1, "one model does not cover every type");
+  const { A, B } = JSON.parse(coverage.stdout).coverage;
+  assert.equal(A.llm, "list#one");
+  assert.equal(B.llm, null, "failed cases do not count");
+  assert.equal(A.game, null);
+  assert.ok(!Object.hasOwn(A, "comment"));
   assert.match(cli("--cases", cases, "--list").stdout, /list#one\n.*list#two/s);
   assert.equal(cli("--cases", cases).status, 2);
   assert.equal(cli("--cases", cases, "--cmd", cmd("good"), "--filter", "nothing-like-this").status, 1);

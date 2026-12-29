@@ -35,6 +35,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 | `--lacks a,b` | What the `--cmd` before it cannot do. Placed before any `--cmd`, it applies to all. Those cases are reported as skipped. |
 | `--filter TEXT` | Only cases whose id contains TEXT. Repeat for more. |
 | `--jobs N`, `--cases DIR` | Cases at a time, and another case folder. |
+| `--coverage` | Fail unless every runnable type in `nodes.json` finished with `done` in a passing run of each command. Counts successful graph and graphFile cases. Use with a complete kit and all media tools. With `--json`, each type maps to a case id or null. |
 | `--slow` | Also run the cases marked `slow`, which take minutes. |
 | `--list`, `--json` | List the cases, or print one JSON object. |
 | `--show` | Print each report and every request. Useful when writing a case. |
@@ -42,7 +43,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 Exit code: 0 all passed or skipped, 1 something failed or no case matched, 2 wrong options.
 
-The cases that draw in a browser (`media/render3d`, `media/lettering`, `media/vlettering`, `media/motion`, `media/texture`, three of `media/qr` and most of `media/svg`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
+Game, Draw 2D, Build 3D and the browser rendering cases need Chromium. The kit looks for `NANOODLE_CHROME`, then `CHROME_PATH`, installed Chrome on Linux and Chromium on PATH. An explicit `NANOODLE_CHROME` must be an executable file. The kit skips browser cases if it cannot find a browser. With `--coverage`, missing node types still fail the check. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
@@ -103,6 +104,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `apiKey` | Default `"test-key"`. `null` leaves the flag out. |
 | `baseUrl` | Default `"{{base}}"`. `null` leaves the flag out. `"http://provider.example"` plays a provider that is not on this computer: its routes and requests have the `origin` `"provider.example"`. |
 | `env` | Extra environment variables. |
+| `longTemp` | `true` gives the executor a temporary directory too long for a Chromium socket on Unix. |
 | `args` | Extra arguments at the end. |
 | `argv` | All arguments after the command, replacing everything above. `{{graph}}` is the graph file. |
 | `requires` | What the case needs: `ffmpeg`, `h264` and `chrome` are looked for on this computer. `h264-fallback` is an H.264 encoder besides libx264. Any other word is a feature a command can opt out of with `--lacks`. The words are `x402` (paying an invoice), `estimate` (cost estimates), `short-links` (following a short share link) and `streams` (asking a chat model for a streamed answer). `estimate` has no case so far. |
