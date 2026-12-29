@@ -208,7 +208,7 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
     let spec = target.spec()?;
     let controls_planning = match link.to_port.as_str() {
         "branch" => target.ty == "decide",
-        "target" => target.ty == "motiondirector",
+        "target" => matches!(target.ty.as_str(), "motiondirector" | "artdirector"),
         field => is_never_wired(field),
     };
     if controls_planning {
@@ -222,8 +222,11 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
         ));
     }
     let output = source.spec()?;
-    if (crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "facerig" | "lipsync3d")) && !is_run_if(link) {
+    let design = crate::asset_design::is_step(&target.ty);
+    if (design || crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "facerig" | "lipsync3d")) && !is_run_if(link) {
         let (kind, message) = match link.to_port.as_str() {
+            "image" if design => (Kind::Image, "Connect a picture to Palette image."),
+            _ if design => (Kind::Text, "Connect text to this design setting."),
             "mesh" if target.ty == "facerig" => (Kind::Model3d, "Connect a GLB model to Face Rig."),
             "mesh" if target.ty == "lipsync3d" => (Kind::Model3d, "Connect a face rig to Lip Sync 3D."),
             "audio" if target.ty == "lipsync3d" => (Kind::Audio, "Connect a voice to Lip Sync 3D."),
@@ -422,7 +425,7 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
             }
         }
     }
-    if matches!(ty, "motiondirector" | "transitionimage") {
+    if crate::asset_design::is_step(ty) || matches!(ty, "motiondirector" | "transitionimage") {
         if let Some(plan) = fields.get_mut("plan").filter(|value| value.is_object()) {
             *plan = compact_json(plan).into();
         }

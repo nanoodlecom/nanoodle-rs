@@ -113,7 +113,7 @@ pub(crate) fn origin<'a>(link: &'a crate::Link, source: &'a Node) -> Origin<'a> 
 
 /// What is known about a step's surroundings.
 pub(crate) struct Given<'a> {
-    /// Animation wires, including those that supply a layout or a complete plan.
+    /// Animation and design wires, including those that supply a layout or a complete plan.
     pub sources: &'a [Origin<'a>],
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
@@ -144,6 +144,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let Some(spec) = node.spec() else { return Ok(()) };
     let ty = node.ty.as_str();
     let check = Check { node, given };
+    if crate::asset_design::is_step(ty) {
+        return crate::asset_design::check(node, given);
+    }
     if ty == "animated" { check.animation()?; }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {

@@ -1,4 +1,4 @@
-# The loop page of Game, Draw 2D, Build 3D, Animated, Face Rig and Lip Sync 3D
+# The loop page for Game, Draw 2D, Build 3D, Animated, Face Rig, Lip Sync 3D and game assets
 
 In Game, Draw 2D and Build 3D a chat model writes a program, the step plays it, and the model repairs it. All of that logic is in `page.html`:
 the prompts, the playtests, the repairs, the report and the finished files. nanoodle-js runs the same code directly. An executor
@@ -68,7 +68,7 @@ Several questions can be open at once. An executor may answer them one after the
 
 | Key | Value |
 | --- | --- |
-| `type` | `game`, `draw2d`, `build3d`, `animated`, `facerig` or `lipsync3d` |
+| `type` | `artdirector`, `creaturebreeder`, `spellforge`, `livingworlds`, `game`, `draw2d`, `build3d`, `animated`, `facerig` or `lipsync3d` |
 | `model` | The chat model of the step |
 | `prompt` | The wired text, else the field, without spaces around it |
 | `rounds` | The setting as a number, `null` when it is empty or no number. The page applies the default and the limits |
@@ -92,6 +92,8 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 | `{ "type": "chat", "model": "step", "effort": "low", "stream": true, "messages": […] }` | One chat request | The text of the answer |
 
 **Play.** `page.text` is a number for the page in base64. The same number is the same page: keep the two newest, so that a game travels once. Open the page as described above, wait until `window.__kit` is there, and evaluate `Promise.resolve(__kit[method](...args)).then(JSON.stringify)`, here without `allowUnsafeEvalBlockedByCSP`, as nanoodle-js does. Pass the text on as it is, and do not trust it. After 120 seconds the play has failed: close its context and answer `{ "error": { "code": null, "message": "the page stopped answering (an endless loop?)" } }`. This is the only question whose error has a `message`, because the chat model is told of it. A `code` says that the fault is not in the page, and the loop then asks for no more repairs: send `media-failed` when the browser itself has ended, also for each later play, and `null` for all that a page can do wrong. When the played page throws, the message is `exceptionDetails.exception.description`, or `exceptionDetails.text` without one. It must not hold an address or a path of yours. The page is 1100 × 700, without the bars of a full Chrome (`Emulation.setDeviceMetricsOverride`).
+
+**Game assets.** All fields are top-level job properties. Art Director sends one text-only `step` chat, no stream or repair, with low effort and temperature zero. It needs no `file`, `open` or `play` and returns only `plan`. Its target names the corresponding local maker. Local jobs never chat. Their only possible `file` is `image`. Open the rendering host once, with `three` false for Spell Forge and true for the two 3D steps. The optional `palette` method precedes `preview`. All return `image`, `sheet`, `report` and `plan`. Spell Forge also returns `layout`. The 3D steps return `model` plus `dna` for Creature Breeder or `map` for Living Worlds. The map is JSON text.
 
 **Chat.** `model` is `step` for the model of the step, and `repair` for `tencent/hy4-flash`. The bodies are in `docs/SPEC-engine.md`, "The chat requests of Game, Draw 2D, Build 3D and Animated". `effort` is what to send as `reasoning_effort`, `null` for none: the page has read the setting. For `repair` it does not count. With `stream`, ask for a streamed answer if you can, and call `hear` with all of the text and all of the model's thinking so far, at most five times a second. Call `next(false)` after it when you do one thing at a time: it brings the live reports. Without streaming, only give the answer.
 
@@ -121,13 +123,13 @@ The page is our code. It also reads what models wrote, so do not trust it either
 | --- | --- |
 | Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
-| `open` | Once, and before any play or chat. None of them follows one that failed |
-| Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview` |
-| Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `lipsync3d` permits none |
+| `open` | Except for Art Director, once before any play or chat. None of them follows one that failed |
+| Methods | Local game assets use `palette` and `preview`. `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview` |
+| Chats | None for the local assets. Art Director accepts at most one. For the other steps, one at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `lipsync3d` permits none |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |
 | Videos | A `data:` URL |
 | Long texts | At most 536,870,912 characters, more than a page can hold in one. `take` gives exactly `length` characters |
-| Outputs | `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
+| Outputs | For the four asset steps see **Game assets** above. `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
 
 ## Stills of a video
 

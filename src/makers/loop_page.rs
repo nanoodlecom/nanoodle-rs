@@ -161,7 +161,14 @@ impl Driver<'_> {
     /// Answer a question, or several plays at once.
     fn answer(&mut self, message: Value) -> Result<()> {
         let Some(id) = message["id"].as_u64() else { return refuse("something unknown") };
-        let value = match message["type"].as_str().unwrap_or_default() {
+        let kind = message["type"].as_str().unwrap_or_default();
+        match self.job.maker {
+            Maker::ArtDirector if kind != "chat" => return refuse("a file or play for Art Director"),
+            maker if maker.draws_asset() && !matches!(kind, "file" | "open" | "play") =>
+                return refuse("a request outside the local renderer"),
+            _ => {}
+        }
+        let value = match kind {
             kind @ ("file" | "picture") => self.files(kind, &message["port"])?,
             "stills" => {
                 let video = self.take(&message["video"])?;
@@ -174,6 +181,9 @@ impl Driver<'_> {
                 let (Some(solid), Some(size), None) = (message["three"].as_bool(), message["size"].as_u64(), self.plays) else {
                     return refuse("another browser");
                 };
+                if self.job.maker.draws_asset() && solid != (self.job.maker != Maker::SpellForge) {
+                    return refuse("a browser of another kind");
+                }
                 let opened = self.host.open(solid, size);
                 self.plays = Some(opened.is_ok());
                 opened.map(|()| Value::Null)
@@ -285,13 +295,22 @@ impl Driver<'_> {
         if let Some(fault) = chat_fault(&message, &self.job.effort) {
             return refuse(fault);
         }
-        if matches!(self.job.maker, Maker::Animated | Maker::FaceRig) && message["model"] != "step" {
+        if matches!(self.job.maker, Maker::Animated | Maker::FaceRig | Maker::ArtDirector) && message["model"] != "step" {
             return refuse("a chat with another model");
         }
         if another(&self.waiting) {
             return refuse("two chats at once");
         }
-        if self.plays != Some(true) {
+        if self.job.maker == Maker::ArtDirector {
+            // This step only edits a JSON document in the original sealed page.
+            // It needs no second browser and may never pay for media or repairs.
+            let text_only = message["messages"].as_array().is_some_and(|rows| rows.iter().all(|row| {
+                row["content"].as_str().is_some_and(|text| !crate::asset_design::contains_asset(text))
+            }));
+            if !text_only || message["stream"] != false || message["effort"] != "low" {
+                return refuse("a chat outside the Art Director plan");
+            }
+        } else if self.plays != Some(true) {
             return refuse("a chat before a browser");
         }
         if self.chats > most {
@@ -325,7 +344,8 @@ impl Driver<'_> {
             if !self.job.maker.outputs().contains(&port.as_str()) {
                 return refuse("other outputs");
             }
-            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues") {
+            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues" | "dna" | "plan")
+                || port == "map" && self.job.maker == Maker::LivingWorlds {
                 let Value::String(text) = value else { return refuse("an output of another kind") };
                 outputs.insert(port, self.with_words(&text, "\nstopped early: ", 240).into());
             } else if !value.is_null() {
@@ -453,6 +473,8 @@ impl Maker {
             Maker::Animated => &["survey", "animate"],
             Maker::FaceRig => &["preview"],
             Maker::LipSync3d => &["decode", "preview"],
+            Maker::CreatureBreeder | Maker::SpellForge | Maker::LivingWorlds => &["palette", "preview"],
+            Maker::ArtDirector => &[],
         }
     }
 
@@ -463,6 +485,10 @@ impl Maker {
             Maker::Build3d | Maker::Animated => &["model", "image", "sheet", "report"],
             Maker::FaceRig => &["model", "image", "sheet", "controls", "report"],
             Maker::LipSync3d => &["model", "image", "sheet", "controls", "report", "audio", "cues"],
+            Maker::CreatureBreeder => &["model", "image", "sheet", "dna", "plan", "report"],
+            Maker::SpellForge => &["image", "sheet", "layout", "plan", "report"],
+            Maker::LivingWorlds => &["model", "image", "sheet", "map", "plan", "report"],
+            Maker::ArtDirector => &["plan"],
         }
     }
 }

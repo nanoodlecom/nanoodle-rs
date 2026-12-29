@@ -28,7 +28,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
-| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector`, `artdirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `facerig` | `prompt` with optional placement notes |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
@@ -170,6 +170,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `animated` | loop | boolean | `true` | true, false |
 | `animated` | rounds | number | `2` | 0 to 6 |
 | `animated` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
+| `artdirector` | target | select | `creaturebreeder` | creaturebreeder, spellforge, livingworlds |
+| `artdirector` | plan | textarea | — | — |
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
@@ -182,6 +184,15 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `composite` | y | number | `50` | — (when layout is layer) |
 | `composite` | gap | number | `0` | — |
 | `composite` | background | select | `transparent` | transparent, dark, light |
+| `creaturebreeder` | family | select | `grove` | grove, reef, ember, frost, dusk, storm |
+| `creaturebreeder` | seed | number | `1` | 0 to 9999 |
+| `creaturebreeder` | parentA | textarea | — | — |
+| `creaturebreeder` | parentB | textarea | — | — |
+| `creaturebreeder` | blend | number | `50` | 0 to 100 |
+| `creaturebreeder` | mutation | number | `20` | 0 to 100 |
+| `creaturebreeder` | ears | number | `50` | 0 to 100 |
+| `creaturebreeder` | color | text | blank | — |
+| `creaturebreeder` | plan | textarea | — | — |
 | `decide` | mode | select | `pick` | pick, choose, score, yesno |
 | `decide` | question | textarea | — | — |
 | `decide` | options | textarea | — | — |
@@ -246,6 +257,14 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `lipsync3d` | blink | boolean | `true` | true, false |
 | `lipsync3d` | dialogue | textarea | — | — |
 | `lipsync3d` | cues | textarea | — | — |
+| `livingworlds` | biome | select | `meadow` | meadow, alpine, sakura, ember, lagoon, frost |
+| `livingworlds` | seed | number | `1` | 0 to 9999 |
+| `livingworlds` | relief | number | `55` | 0 to 100 |
+| `livingworlds` | forest | number | `55` | 0 to 100 |
+| `livingworlds` | village | number | `55` | 0 to 100 |
+| `livingworlds` | river | number | `55` | 0 to 100 |
+| `livingworlds` | color | text | blank | — |
+| `livingworlds` | plan | textarea | — | — |
 | `llm` | temperature | number | `0.8` | — |
 | `llm` | maxTokens | number | — | — |
 | `llm` | format | select | `Text` | Text, JSON |
@@ -323,6 +342,15 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `soundtrack` | keepSound | boolean | `false` | true, false |
 | `soundtrack` | videoVolume | number | `100` | — (when keepSound is true) |
 | `soundtrack` | audioVolume | number | `100` | — (when keepSound is true) |
+| `spellforge` | spell | select | `portal` | portal, fireball, lightning, bloom, frost, nova, void, tide |
+| `spellforge` | blendWith | select | `void` | portal, fireball, lightning, bloom, frost, nova, void, tide |
+| `spellforge` | blend | number | `0` | 0 to 100 |
+| `spellforge` | intensity | number | `65` | 0 to 100 |
+| `spellforge` | seed | number | `1` | 0 to 9999 |
+| `spellforge` | duration | number | `2` | 0.5 to 8 |
+| `spellforge` | frames | number | `16` | 4 to 32 |
+| `spellforge` | color | text | blank | — |
+| `spellforge` | plan | textarea | — | — |
 | `split` | missing | select | `stop` | stop, empty |
 | `sprite-stack-render` | yaw | number | `35` | — |
 | `sprite-stack-render` | pitch | number | `30` | 0 to 90 |

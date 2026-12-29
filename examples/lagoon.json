@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "nid": 4,
+  "lid": 3,
+  "nodes": [
+    {
+      "id": "n1", "name": "Coral cove", "type": "livingworlds", "x": 40, "y": 330,
+      "fields": {"biome": "lagoon", "seed": 37, "river": 80, "village": 25, "forest": 64}
+    },
+    {
+      "id": "n2", "name": "Reef keeper", "type": "creaturebreeder", "x": 530, "y": 40,
+      "fields": {"family": "reef", "seed": 48, "ears": 70}
+    },
+    {
+      "id": "n3", "name": "Tide gate", "type": "spellforge", "x": 530, "y": 900,
+      "fields": {"spell": "portal", "blendWith": "tide", "blend": 70, "frames": 16, "duration": 1.75}
+    }
+  ],
+  "links": [
+    {"id": "l1", "from": {"node": "n1", "port": "image"}, "to": {"node": "n2", "port": "image"}},
+    {"id": "l2", "from": {"node": "n1", "port": "image"}, "to": {"node": "n3", "port": "image"}}
+  ]
+}

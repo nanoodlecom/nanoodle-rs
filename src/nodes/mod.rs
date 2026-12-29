@@ -92,6 +92,10 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "facerig" => makers::run(Maker::FaceRig, node, inputs, step),
         "lipsync3d" => makers::run(Maker::LipSync3d, node, inputs, step),
         "animated" => makers::run(Maker::Animated, node, inputs, step),
+        "creaturebreeder" => makers::run(Maker::CreatureBreeder, node, inputs, step),
+        "spellforge" => makers::run(Maker::SpellForge, node, inputs, step),
+        "livingworlds" => makers::run(Maker::LivingWorlds, node, inputs, step),
+        "artdirector" => makers::run(Maker::ArtDirector, node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;
