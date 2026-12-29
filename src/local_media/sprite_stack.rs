@@ -288,9 +288,7 @@ pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
                 if let Some(sequence) = &sequence {
                     let target = if turntable {
                         let elapsed = i as f64 * duration / count as f64;
-                        ((elapsed * sequence.len() as f64 / sequence.duration_seconds()).floor()
-                            as usize)
-                            % sequence.len()
+                        sequence.pose_at(elapsed)
                     } else {
                         i as usize
                     };

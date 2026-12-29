@@ -285,6 +285,9 @@ impl Driver<'_> {
         if let Some(fault) = chat_fault(&message, &self.job.effort) {
             return refuse(fault);
         }
+        if self.job.maker == Maker::Animated && message["model"] != "step" {
+            return refuse("a chat with another model");
+        }
         if another(&self.waiting) {
             return refuse("two chats at once");
         }
@@ -441,6 +444,7 @@ impl Maker {
             Maker::Game => &["info", "basics", "view", "play", "replay", "sheet", "survey"],
             Maker::Draw2d => &["drawing"],
             Maker::Build3d => &["sculpture", "survey"],
+            Maker::Animated => &["survey", "animate"],
         }
     }
 
@@ -448,7 +452,7 @@ impl Maker {
         match self {
             Maker::Game => &["game", "image", "map", "cast", "report"],
             Maker::Draw2d => &["image", "sheet", "layout", "report"],
-            Maker::Build3d => &["model", "image", "sheet", "report"],
+            Maker::Build3d | Maker::Animated => &["model", "image", "sheet", "report"],
         }
     }
 }

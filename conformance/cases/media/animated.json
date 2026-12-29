@@ -1,0 +1,1045 @@
+[
+ {
+  "name": "build-and-bow",
+  "note": "A single Patchling edit adds a one-shot without overwriting the walk.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "bow slowly",
+      "clip": "Bow",
+      "duration": 1.25,
+      "loop": false,
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nconst look = { color: \"#cc4422\" };\nconst leg = (name, x) => ({ name, at: [x, 1, 0] });\nwindow.sculpture = {\n  build({ group, ball, tube }) {\n    return group({ name: \"walker\" }, ball(0.4, look, { name: \"body\", at: [0, 1.3, 0] }),\n      group(leg(\"legL\", -0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })),\n      group(leg(\"legR\", 0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })));\n  },\n  clips: { walk: { seconds: 1, move: { legL: { turn: [[0, [20, 0, 0]], [0.5, [-20, 0, 0]], [1, [20, 0, 0]]] } } } }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {}\n+  \"move\": {\"whole\":{\"turn\":[[0,[0,0,0]],[1,[35,0,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "c": "done"
+   },
+   "outputs": {
+    "Bow": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.02,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$contains": "Bow, 1.25 s, plays once"
+      },
+      "image": {
+       "$media": "image/png"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "loop-on-an-upload",
+  "note": "A rigid GLB gets a full turn. The duration and name come from wires. Loop defaults on.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "fields": {
+      "model": "{{data:block}}"
+     }
+    },
+    {
+     "id": "duration",
+     "type": "text",
+     "fields": {
+      "text": "0.75"
+     }
+    },
+    {
+     "id": "clip",
+     "type": "text",
+     "fields": {
+      "text": "Spin"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Block",
+     "fields": {
+      "model": "m",
+      "prompt": "Do a full turn in place",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "duration",
+     "from": {
+      "node": "duration",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "duration"
+     }
+    },
+    {
+     "id": "clip",
+     "from": {
+      "node": "clip",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "clip"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {}\n+  \"move\": {\"whole\":{\"turn\":[[0,[0,0,0]],[1,[0,360,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "duration": "done",
+    "clip": "done",
+    "c": "done"
+   },
+   "outputs": {
+    "Block": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.01,
+   "requestCount": 1,
+   "report": {
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$contains": "Spin, 0.75 s, loops"
+      },
+      "image": {
+       "$media": "image/png"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "block": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "repair-an-unknown-joint",
+  "note": "A rejected edit can be fixed on the next call. The Loop wire takes precedence.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "fields": {
+      "model": "{{data:block}}"
+     }
+    },
+    {
+     "id": "duration",
+     "type": "text",
+     "fields": {
+      "text": "0.75"
+     }
+    },
+    {
+     "id": "loop",
+     "type": "text",
+     "fields": {
+      "text": "off"
+     }
+    },
+    {
+     "id": "clip",
+     "type": "text",
+     "fields": {
+      "text": "Spin"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Block",
+     "fields": {
+      "model": "m",
+      "prompt": "Do a full turn in place",
+      "rounds": 1,
+      "loop": true
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "duration",
+     "from": {
+      "node": "duration",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "duration"
+     }
+    },
+    {
+     "id": "clip",
+     "from": {
+      "node": "clip",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "clip"
+     }
+    },
+    {
+     "id": "loop",
+     "from": {
+      "node": "loop",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "loop"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {}\n+  \"move\": {\"n777\":{\"turn\":[[0,[0,0,0]],[1,[0,90,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {}\n+  \"move\": {\"whole\":{\"turn\":[[0,[0,0,0]],[1,[0,360,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "duration": "done",
+    "clip": "done",
+    "c": "done",
+    "loop": "done"
+   },
+   "outputs": {
+    "Block": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.02,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$contains": "Spin, 0.75 s, plays once"
+      },
+      "image": {
+       "$media": "image/png"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "block": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "correct-a-still-pose-and-slice-the-whole-gesture",
+  "note": "The exporter rejects a stationary plan. Its replacement reaches the last pose on the third slice.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "fields": {
+      "model": "{{data:block}}"
+     }
+    },
+    {
+     "id": "duration",
+     "type": "text",
+     "fields": {
+      "text": "0.75"
+     }
+    },
+    {
+     "id": "loop",
+     "type": "text",
+     "fields": {
+      "text": "off"
+     }
+    },
+    {
+     "id": "clip",
+     "type": "text",
+     "fields": {
+      "text": "Slide"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Block",
+     "fields": {
+      "model": "m",
+      "prompt": "Slide right and stop",
+      "rounds": 1,
+      "loop": true
+     }
+    },
+    {
+     "id": "s",
+     "type": "slice-3d",
+     "fields": {
+      "frames": "3",
+      "resolution": "24",
+      "slices": "16",
+      "palette": "0"
+     }
+    },
+    {
+     "id": "l",
+     "name": "Timing",
+     "type": "text",
+     "fields": {}
+    },
+    {
+     "id": "r",
+     "name": "Checks",
+     "type": "text",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "duration",
+     "from": {
+      "node": "duration",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "duration"
+     }
+    },
+    {
+     "id": "clip",
+     "from": {
+      "node": "clip",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "clip"
+     }
+    },
+    {
+     "id": "loop",
+     "from": {
+      "node": "loop",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "loop"
+     }
+    },
+    {
+     "id": "slice",
+     "from": {
+      "node": "c",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "model"
+     }
+    },
+    {
+     "id": "timing",
+     "from": {
+      "node": "s",
+      "port": "layout"
+     },
+     "to": {
+      "node": "l",
+      "port": "text"
+     }
+    },
+    {
+     "id": "checks",
+     "from": {
+      "node": "c",
+      "port": "report"
+     },
+     "to": {
+      "node": "r",
+      "port": "text"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {}\n+  \"move\": {\"whole\":{\"at\":[[0,[0,0,0]],[1,[0,0,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1,3 +1,3 @@\n {\n-  \"move\": {\"whole\":{\"at\":[[0,[0,0,0]],[1,[0,0,0]]]}}\n+  \"move\": {\"whole\":{\"at\":[[0,[0,0,0]],[1,[4,0,0]]]}}\n }"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "duration": "done",
+    "clip": "done",
+    "c": "done",
+    "loop": "done",
+    "s": "done",
+    "l": "done",
+    "r": "done"
+   },
+   "outputs": {
+    "Timing": {
+     "$contains": "0.375"
+    },
+    "Checks": {
+     "$contains": "Slide, 0.75 s, plays once"
+    }
+   },
+   "costUsd": 0.02,
+   "requestCount": 2
+  },
+  "assets": {
+   "block": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "no-model-input",
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "bow slowly"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "no-motion",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": " "
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-duration-before-build",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "bow slowly",
+      "duration": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "no-silent-fallback-for-repairs",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "rounds": "one"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-loop",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "loop": "sometimes"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "broken-name",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "clip": "two\nlines"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-repair-count-list",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "rounds": []
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-duration-flag",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "duration": true
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-loop-list",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "animated",
+     "name": "Bow",
+     "fields": {
+      "model": "m",
+      "prompt": "Jump",
+      "loop": [
+       false
+      ]
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "c",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ }
+]

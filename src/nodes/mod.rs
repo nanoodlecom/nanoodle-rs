@@ -89,6 +89,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "game" => makers::run(Maker::Game, node, inputs, step),
         "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),
         "build3d" => makers::run(Maker::Build3d, node, inputs, step),
+        "animated" => makers::run(Maker::Animated, node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;

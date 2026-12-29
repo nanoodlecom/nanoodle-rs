@@ -9,13 +9,13 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | `motion.mjs` | Written for the executors. Draws the films of [animations and transitions](#animations-and-transitions) |
 | `film-out.mjs` | Written for the executors. How the pages of all these films hand over their pictures |
 | `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
-| `motion/` | Particle backdrop, Animate 2D and both Transition image effects (`card.mjs`, `director.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
+| `motion/` | Particle backdrop, Animate 2D and both Transition image effects (`card.mjs`, `director.mjs`), the Patchling edit shared with Animated (`patch.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
 | `qr/` | QR codes out of two colors, pictures, or materials that `texture/` grows: [the job](#a-qr-code). The executors draw the black and white look themselves |
 | `texture/` | The Texture maker, its recipes and its two small networks: `texture-net.json` draws recipes of `v` 1 and 2, `texture-net-2.json` those of `v` 3 |
 | `image-settings.json` | Settings of picture models that the catalog leaves out, made from `scripts/lib/image-settings.js` of the website. How to read it: "Settings that the catalog leaves out" in `docs/SPEC-engine.md` |
 
 Everything except `page.html`, `vlettering.mjs`, `motion.mjs`, `film-out.mjs`, `image-settings.json` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `79b19014`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+commit `79b19014` for lettering and `964d825e` for motion. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 

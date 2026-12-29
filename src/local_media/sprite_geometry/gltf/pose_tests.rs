@@ -13,7 +13,7 @@ fn parse_poses(
     let scene = Scene::open(raw, decode, clip, frames)?;
     Ok((
         (0..frames).map(|i| scene.pose(i)).collect::<Result<_>>()?,
-        scene.clip().map(|(n, t, d)| (n.to_owned(), t, d)),
+        scene.clip().map(|c| (c.name.clone(), c.times[0], c.duration)),
     ))
 }
 
@@ -119,6 +119,17 @@ fn sparse_morph_precedes_both_joint_sets_and_uses_instance_weights() {
     assert_eq!(frames[1][0].positions[1], [5., 1., 5.]);
     scene["nodes"][1].as_object_mut().unwrap().remove("weights");
     assert_eq!(poses(&scene, "", 1).0[0][0].positions[1], [4.25, 1., 5.]);
+}
+
+#[test]
+fn animated_one_shot_samples_the_last_pose() {
+    let mut doc = morph_scene();
+    doc["animations"][0]["extras"] = json!({"nanoodleAnimated": true, "loop": false});
+    let scene = Scene::open(&serde_json::to_vec(&doc).unwrap(), &unused_image, "", 3).unwrap();
+    let clip = scene.clip().unwrap();
+    assert!(!clip.looping);
+    assert_eq!(clip.times, [1., 2., 3.]);
+    assert_eq!(scene.pose(2).unwrap()[0].positions[1], [6.5, 1., 5.]);
 }
 
 #[test]

@@ -130,9 +130,8 @@ impl Plan {
             let start = scene["azimuth"].as_f64().unwrap_or_default();
             scene.insert("azimuth".into(), json!(start + video.turntable * part));
         }
-        if scene.contains_key("animClip") {
-            scene.insert("animTime".into(), json!(video.seconds * part));
-        }
+        scene.insert("animTime".into(), json!(video.seconds * part));
+        scene.insert("cycleTime".into(), json!(video.seconds * f64::from(index) / f64::from(video.frames)));
         if video.clip_sweep {
             scene.insert("clipPos".into(), json!(1.05 - 2.1 * part));
         }

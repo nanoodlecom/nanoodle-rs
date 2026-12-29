@@ -89,7 +89,7 @@ fn a_file_on_the_users_own_network_is_read_as_what_its_port_takes() {
     let link = "http://192.168.1.5/file";
     for (ty, port, mime) in [
         ("game", "image", "image/png"), ("game", "image2", "image/png"), ("game", "audio", "audio/mpeg"), ("game", "vid1", "video/mp4"),
-        ("game", "mesh", "model/gltf-binary"), ("game", "mesh2", "model/gltf-binary"), ("build3d", "mesh", "model/gltf-binary"), ("game", "game", "text/html"),
+        ("game", "mesh", "model/gltf-binary"), ("game", "mesh2", "model/gltf-binary"), ("build3d", "mesh", "model/gltf-binary"), ("animated", "mesh", "model/gltf-binary"), ("game", "game", "text/html"),
     ] {
         let _net = Net::new(move |_| Reply::file(mime, "file"));
         let user = &crate::materialize(&graph(&[node("u", "upload", json!({ "image": link }))], &[])).unwrap().nodes[0];
@@ -234,6 +234,7 @@ fn no_local_step_opens_it_either() {
 
 #[test]
 fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
+    let block = bytes_to_data_url(include_bytes!("../../conformance/cases/media/fixtures/block.glb"), Some("model/gltf-binary"));
     let kind = |port: &str| if port.contains("audio") { "audio" } else if port.contains("vid") || port.contains("clip") { "video" } else { "image" };
     let file = |port: &str| match kind(port) {
         "audio" => "data:audio/mpeg;base64,SUQzBAAAAAAAAA==",
@@ -261,8 +262,13 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 let mut wires = vec![format!("a.{} > s.{port}", kind(&port))];
                 for (number, other) in others.iter().enumerate() {
                     // Transition video checks the wire type of the other clip.
-                    let (source, out) = if ty == "transitionvideo" { ("vupload", "video") } else { ("text", "text") };
-                    nodes.push(node(&format!("t{number}"), source, json!({ (out): file(other) })));
+                    let (source, out, value) = match ty.as_str() {
+                        "transitionvideo" => ("vupload", "video", file(other)),
+                        "animated" if other == "mesh" => ("mupload", "model", block.as_str()),
+                        "animated" => ("upload", "image", PNG_URL),
+                        _ => ("text", "text", file(other)),
+                    };
+                    nodes.push(node(&format!("t{number}"), source, json!({ (out): value })));
                     wires.push(format!("t{number}.{out} > s.{other}"));
                 }
                 let wires: Vec<_> = wires.iter().map(String::as_str).collect();
@@ -270,7 +276,9 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 assert_eq!(opened, [""; 0], "{ty}.{port}");
                 code
             });
-            assert!(codes.contains(&REFUSED), "{ty}.{port}: {codes:?}");
+            // An endpoint has no 3D output, so Animated refuses the wire itself.
+            let refusal = if ty == "animated" && port == "mesh" { Some(ErrorCode::InvalidTargetPort) } else { REFUSED };
+            assert!(codes.contains(&refusal), "{ty}.{port}: {codes:?}");
         }
     }
 }

@@ -87,7 +87,7 @@ impl Host for Fake {
 }
 
 fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
-    let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d" };
+    let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::Animated => "animated" };
     let mut node = Node { id: "n".into(), ty: ty.into(), name: None, fields: Map::new(), unknown: false };
     node.fields.extend([("model".to_owned(), json!("some/model")), ("prompt".to_owned(), json!("walk"))]);
     node.fields.extend(fields.as_object().unwrap().clone());
@@ -261,6 +261,7 @@ fn what_a_loop_page_may_not_ask_for_ends_the_step_without_another_request() {
     }
     let most = |maker, rounds: Value| job(maker, json!({ "rounds": rounds }), json!({})).most_chats;
     assert_eq!([json!(null), json!("0"), json!("99"), json!(-4), json!("2.9"), json!("x")].map(|rounds| most(Maker::Game, rounds)), [7, 3, 17, 3, 5, 7]);
+    assert_eq!([json!(null), json!(0), json!(99)].map(|rounds| most(Maker::Animated, rounds)), [3, 1, 7]);
     for maker in [Maker::Draw2d, Maker::Build3d] {
         assert_eq!([json!(null), json!(0), json!(99)].map(|rounds| most(maker, rounds)), [5, 3, 13]);
     }

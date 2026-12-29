@@ -578,14 +578,14 @@ pub(super) fn slice_model(
         let scene = scene
             .as_ref()
             .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
-        let (name, start, duration) = scene
+        let clip = scene
             .clip()
             .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
-        let times: Vec<_> = (0..count)
-            .map(|i| start + duration * i as f64 / count as f64)
-            .collect();
-        layout["animation"] = json!({"clip":name,"frames":count,"duration":duration,"times":times});
-        let mut writer = SequenceWriter::new(count, duration)?;
+        layout["animation"] = json!({"clip":clip.name,"frames":count,"duration":clip.duration,"times":clip.times});
+        if !clip.looping {
+            layout["animation"]["loop"] = json!(false);
+        }
+        let mut writer = SequenceWriter::new(count, clip.duration, clip.looping)?;
         writer.push(&first)?;
         for i in 1..count {
             writer.push(&rasterize(

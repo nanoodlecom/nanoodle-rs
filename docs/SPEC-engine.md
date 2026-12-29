@@ -236,7 +236,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d`, `motiondirector` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `motiondirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -503,7 +503,7 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 | `llm` | `img1…` | — |
 | `decide` | `img1…` | [Refused](#decide) |
 | `edit` | `image`, `image2…`. Not with a model that has [a place for each picture](#pictures) | Left out, with the warning `input-dropped` |
-| `composite`, `game`, `draw2d`, `build3d` | `image`, `image2…` | — |
+| `composite`, `game`, `draw2d`, `build3d`, `animated` | `image`, `image2…` | — |
 | `model3d` | `image`, `image2…` when the model takes several pictures and [names no sides](#what-a-3d-model-is-given) | Left out, with the warning `input-dropped` |
 | `tvideo`, `ivideo`, `vedit` | `ref1…`, `refvideo1…`, `refaudio1…`, `middle1…` | Left out, with the warning `input-dropped` |
 | `endpoint` | every one. It always gets a list, also when that holds one picture | — |
@@ -717,7 +717,21 @@ It ends when every check holds and the model has had one look at it, or after `r
 - `reasoningEffort` is `low` when it is not set, and `default` sends none.
 - `report` starts with `finished` or `not finished`.
 
-### The chat requests of Game, Draw 2D and Build 3D
+### Animate an existing 3D model
+
+`animated` takes one self-contained GLB on `mesh` (up to 30 MiB), a motion description on `prompt` and optional reference pictures. The chat model sees a list of parts and joints with their pivots and, if it can see pictures, a small preview and the references. The mesh, its textures and any saved build script stay local.
+
+Patchling edits only `motion.json`, starting with an empty `move` object. Each target is a node ID from the scene or `whole` for the entire model. Each track is a series of [fraction, vector] keys in increasing order. Turns are in degrees relative to the rest rotation, translations are offsets and scales multiply the rest scale. The host checks the plan as data, writes glTF channels and samples the resulting poses, including skinned vertices. A missing target, a bad edit or a clip that does not move can be corrected with up to `rounds` further chat calls. No second model is used. A provider failure or cancellation ends the attempt.
+
+The new clip comes first. Earlier clips, geometry, materials and skeletons stay in the GLB. If its name is taken, a number is appended, starting at 2. The step controls the name, length and looping. A loop returns smoothly to its first pose, allowing full turns. A one-shot plays through its final key. The GLB stores the preference in the animation's `extras.loop`. Other viewers can choose their own playback behaviour.
+
+The main output is the animated GLB on `model`. The step also gives a PNG preview on `image`, a JPEG pose sheet on `sheet` and a text `report` with the clip name and checks. A model without separate parts or joints can move as one object. This step does not add bones or skin weights.
+
+Render 3D selects the new clip for video unless a different clip is specified. A loop skips the duplicate end frame. A one-shot reaches the last pose and holds it if the movie continues. The preview can replay it from the start.
+
+With two or more frames, Slice 3D also takes the new clip by default. For a one-shot from Animated it samples both endpoints, writes `loop: false` in `layout.animation` and sets the APNG play count to 1. Sprite stack render holds that last pose through any remaining turntable time. A looping clip keeps the usual evenly spaced samples without a repeated end pose and a play count of 0.
+
+### The chat requests of Game, Draw 2D, Build 3D and Animated
 
 The prompts, the checks and the repairs are the same code in every executor. nanoodle-js runs it directly. The others run it in a page of their own, `src/page-assets/makers`, which asks the executor for files, plays and chat answers. The README there has the protocol, and what the executor refuses.
 
@@ -725,11 +739,12 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 | --- | --- | --- |
 | Build | the step's | `system`, then `user` with the brief. With pictures, `content` is a list: the text, then the pictures |
 | Repair, improvement or change | the step's | the same form, with the file, the report and a picture of the last play |
+| Animated, including a correction | the step's | an edit of `motion.json`, the list of controls, the direction and optional pictures |
 | The parts of a diff that did not fit | `tencent/hy4-flash` | one `user` message with the file and those parts |
 
 - The requests of the step's model have the body of an `llm` step with the same fields: `temperature` 0.8 unless set, and `max_tokens` only when set. `reasoning_effort` is the setting. Where that is empty or `default`, it is as described above for each step.
 - The small model always gets `temperature` 0 and `reasoning_effort` `none`, is never streamed, and gets none of the step's settings. When it fails, the step goes on.
-- Requests go out one after another. There is one build and, for each round, at most one repair and one request to the small model. A step that changes a finished file has no build.
+- Requests go out one after another. Animated makes one initial request and at most one more to the same model per repair. For the other three steps there is one build and, for each round, at most one repair and one request to the small model. A step that changes a finished file has no build.
 - An executor may ask the step's model for a streamed answer, with `"stream": true` and `"stream_options": { "include_usage": true }`. The answer then comes as server-sent events, or as plain JSON from a provider that does not stream. Its price is in one of the last pieces. An answer that breaks off is `network`, and an error in the middle is that error. A price that came before it counts. Requests that are paid one by one (x402) are not streamed.
 - Pictures are named `image`, `image2`… in the order of the port numbers, without gaps, whatever the numbers are. 3D models are `model`, `model2`… and videos `video`, `video2`… in the same way, and the sound is `audio`. In a game or drawing that is changed, a new file takes the next name that is free. Only `audio` replaces the old one.
 - Each wired picture is made smaller by itself, [as if it were the only one](#size). The page of the game holds the picture that was sent.
@@ -840,7 +855,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `animated`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1319,7 +1334,7 @@ These are refused before anything is paid, because the result would lack a pictu
 
 A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
 
-**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game` or `build3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game`, `build3d` or `animated`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
 
 Some models make one kind of file whatever they are asked for: `meshy/print/multi-color` a 3MF, `tripo3d/splat` a SPLAT, `speridlabs/idol` a PLY, and `tripo3d/v2.5`, `tripo3d/h3.0`, `tripo3d/p2` and `tripo3d/convert` an FBX when `quad` in `modelOpts` is on. Their format is left as it is. When a next step cannot open that kind, the step runs all the same, because the file is still good to save, and gives the warning `file-not-opened` with the name of the first such step: `Quads make this an FBX file, which {step} can’t open. Turn quads off.` or `This model makes a 3MF file, which {step} can’t open. Pick another model.` `slice-3d` opens a PLY.
 
@@ -1564,7 +1579,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `particles`, `animate2d`, `transitionimage` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
-| `game`, `draw2d`, `build3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
+| `game`, `draw2d`, `build3d`, `animated` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
@@ -1587,7 +1602,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
   | --- | --- |
   | `render3d` | GLB, glTF |
   | `slice-3d` | GLB, glTF, PLY |
-  | `game`, `build3d` | GLB |
+  | `game`, `build3d`, `animated` | GLB |
   | `model3d` with `tripo3d/smart-segment/model` | GLB |
   | `model3d` with `tripo3d/smart-uv` | GLB, glTF, OBJ, STL |
   | `model3d` with `tripo3d/texture`, `tripo3d/convert`, `tripo3d/rig` or any `meshy/…` | GLB, glTF, FBX, OBJ, STL |

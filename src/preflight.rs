@@ -175,6 +175,11 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                     let target = crate::motion_director::read_target(value).map_err(|error| error.at_node(&node.id))?;
                     (value != target).then(|| Some(target.into()))
                 }
+                // An unreadable repair count must not default to more paid calls.
+                Some(value) if node.ty == "animated" && matches!(field, "duration" | "rounds")
+                    && (value.is_array() || !is_blank(Some(value))) && number(value).is_none() => {
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Animated needs a number for {field}.")).at_node(&node.id));
+                }
                 Some(value) => normal_field(&node.id, field, reading, value)?,
                 None => None,
             };

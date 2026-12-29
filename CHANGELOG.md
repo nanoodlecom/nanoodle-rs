@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (2026-12-29)
+
+- **Animated** (`animated`) adds a motion clip to an existing GLB. Describe the move, name the clip and choose its duration. A chat model edits keyframes with Patchling. The step checks the resulting motion and outputs the model, a preview, a pose sheet and a report. It preserves the mesh, materials, skin and existing clips.
+- `loop` defaults to true. Turn it off for a motion that ends in a held pose. Render 3D videos play the newest Animated clip by default and honor its loop setting.
+
 ## 0.10.1 (2026-12-29)
 
 - Game, Lettering and other Chromium steps can start even when the system temporary directory is too long for a Unix socket. The runner uses a short, private directory and removes it when the browser closes.

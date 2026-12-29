@@ -58,6 +58,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "trim" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
+        "animated" => &[("mesh", "Connect a GLB model to Animated.")],
         "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
         "slice-3d" => &[("model", "Wire a 3D model into Slice 3D.")],
         "sprite-stack-render" => &[("sheet", "Wire the Slice 3D sheet into Sprite stack render.")],
@@ -141,6 +142,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let Some(spec) = node.spec() else { return Ok(()) };
     let ty = node.ty.as_str();
     let check = Check { node, given };
+    if ty == "animated" { check.animation()?; }
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));
     }
@@ -270,13 +272,14 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "game" => "no game idea — describe the game to build, or the change to make",
         "draw2d" => "nothing to draw — describe the drawing, or the change to make",
         "build3d" => "nothing to build — describe the 3D model, or the change to make",
+        "animated" => "Describe how the 3D model should move.",
         _ => "",
     };
     let works_alone = check.has_shots() || ty == "inpaint" && check.known("model") && takes_no_prompt(given.catalog, &check.model());
     if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
-    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d") && check.known("model") {
+    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d" | "animated") && check.known("model") {
         check.chat_model()?;
     }
     check.request_settings()?;
@@ -354,6 +357,27 @@ struct Check<'a> {
 }
 
 impl Check<'_> {
+    fn animation(&self) -> Result<()> {
+        let text = |field| self.node.field_str(field).filter(|_| self.known(field)).unwrap_or_default();
+        let bad = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);
+        let clip = text("clip");
+        let name = js_trim(&clip);
+        if name.chars().count() > 64 || name.chars().any(|ch| ch.is_ascii_control() || matches!(ch, '\u{2028}' | '\u{2029}')) {
+            return Err(bad("Use a single line of up to 64 characters for the clip name."));
+        }
+        if (self.known("loop") && self.node.fields.get("loop").is_some_and(|v| v.is_array() || v.is_object()))
+            || !matches!(js_trim(&text("loop")).to_ascii_lowercase().as_str(), "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0") {
+            return Err(bad("Set Loop to true or false."));
+        }
+        if self.known("rounds") && self.node.fields.get("rounds").and_then(number).is_some_and(|n| n.fract() != 0.0) {
+            return Err(bad("Animated takes 0 to 6 repairs."));
+        }
+        if ["prompt", "model", "clip"].iter().any(|field| crate::motion_director::inline_file(&text(field))) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Animated takes text here. Connect the GLB to the mesh input."));
+        }
+        Ok(())
+    }
+
     fn known(&self, field: &str) -> bool {
         !self.given.pending.contains(&field)
     }

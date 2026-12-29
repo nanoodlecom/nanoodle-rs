@@ -32,6 +32,7 @@ fn check_sheet(width: u32, height: u32) -> Result<()> {
 }
 
 pub(super) struct SequenceWriter {
+    looping: bool,
     count: usize,
     written: usize,
     delay: [u8; 4],
@@ -40,7 +41,7 @@ pub(super) struct SequenceWriter {
 }
 
 impl SequenceWriter {
-    pub(super) fn new(count: usize, duration_seconds: f64) -> Result<Self> {
+    pub(super) fn new(count: usize, duration_seconds: f64, looping: bool) -> Result<Self> {
         valid_count(count)?;
         let seconds = duration_seconds / count as f64;
         if !seconds.is_finite() || seconds <= 0.0 || seconds > 65_535.0 {
@@ -52,6 +53,7 @@ impl SequenceWriter {
         let [c, d] = den.to_be_bytes();
         Ok(Self {
             count,
+            looping,
             written: 0,
             delay: [a, b, c, d],
             size: None,
@@ -78,6 +80,7 @@ impl SequenceWriter {
             png_chunk(&mut self.output, b"nsTA", &[1]);
             let mut control = [0u8; 8]; // plays=0 loops indefinitely
             control[..4].copy_from_slice(&(self.count as u32).to_be_bytes());
+            control[7] = u8::from(!self.looping);
             png_chunk(&mut self.output, b"acTL", &control);
             self.size = Some(size);
         }
@@ -166,6 +169,7 @@ struct Frame<'a> {
 }
 
 pub(super) struct SpriteSequence<'a> {
+    looping: bool,
     header: &'a [u8],
     frames: Vec<Frame<'a>>,
     seconds_per_frame: f64,
@@ -178,6 +182,15 @@ impl SpriteSequence<'_> {
 
     pub(super) fn duration_seconds(&self) -> f64 {
         self.seconds_per_frame * self.len() as f64
+    }
+
+    pub(super) fn pose_at(&self, elapsed: f64) -> usize {
+        let index = (elapsed * self.len() as f64 / self.duration_seconds()).floor() as usize;
+        if self.looping {
+            index % self.len()
+        } else {
+            index.min(self.len() - 1)
+        }
     }
 
     pub(super) fn frame(&self, index: usize) -> Result<PngImage> {
@@ -229,6 +242,7 @@ pub(super) fn read_sequence(raw: &[u8]) -> Result<Option<SpriteSequence<'_>>> {
     check_sheet(width, height)?;
     let max_compressed = (4 * width as usize + 1) * height as usize + 65_536;
     let mut marked = false;
+    let mut looping = true;
     let mut count = 0;
     let mut seq = 0;
     let mut delay = None;
@@ -245,7 +259,8 @@ pub(super) fn read_sequence(raw: &[u8]) -> Result<Option<SpriteSequence<'_>>> {
         let data = chunk.body;
         match chunk.kind {
             b"nsTA" if !marked && count == 0 && data == [1] => marked = true,
-            b"acTL" if marked && count == 0 && data.len() == 8 && word(&data[4..]) == 0 => {
+            b"acTL" if marked && count == 0 && data.len() == 8 && word(&data[4..]) <= 1 => {
+                looping = word(&data[4..]) == 0;
                 count = word(data) as usize;
                 valid_count(count)?;
             }
@@ -296,6 +311,7 @@ pub(super) fn read_sequence(raw: &[u8]) -> Result<Option<SpriteSequence<'_>>> {
                 }
                 let (num, den) = delay.unwrap();
                 return Ok(Some(SpriteSequence {
+                    looping,
                     frames,
                     header,
                     seconds_per_frame: f64::from(num) / f64::from(den),
@@ -326,7 +342,7 @@ mod tests {
         assert_eq!(src.len(), 3);
         assert_eq!(src.duration_seconds(), 0.375);
         assert!(src.frame(3).is_err());
-        let mut writer = SequenceWriter::new(3, 0.375).unwrap();
+        let mut writer = SequenceWriter::new(3, 0.375, true).unwrap();
         for (i, expected) in [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]]
             .into_iter()
             .enumerate()
@@ -344,6 +360,21 @@ mod tests {
         for i in 0..src.len() {
             assert_eq!(decoded.frame(i).unwrap().rgba, src.frame(i).unwrap().rgba);
         }
+    }
+
+    #[test]
+    fn a_one_shot_stays_on_the_last_pose() {
+        let src = read_sequence(SAMPLE).unwrap().unwrap();
+        assert_eq!(src.pose_at(0.375), 0);
+        let mut writer = SequenceWriter::new(3, 0.375, false).unwrap();
+        for i in 0..src.len() {
+            writer.push(&src.frame(i).unwrap()).unwrap();
+        }
+        let output = writer.finish().unwrap();
+        let once = read_sequence(&output).unwrap().unwrap();
+        assert_eq!(once.pose_at(0.125), 1);
+        assert_eq!(once.pose_at(0.375), 2);
+        assert_eq!(once.pose_at(1.5), 2);
     }
 
     // Rewrite a selected chunk with a new CRC so that structural tests do
@@ -387,6 +418,7 @@ mod tests {
         for malformed in [
             edit(b"nsTA", 0, |b| b[0] = 2),
             edit(b"acTL", 0, |b| b[3] = 65),
+            edit(b"acTL", 0, |b| b[7] = 2),
             edit(b"acTL", 0, |b| b[3] = 2),
             edit(b"fcTL", 1, |b| b[3] += 1),
             edit(b"fdAT", 0, |b| b[3] += 1),
@@ -413,13 +445,13 @@ mod tests {
 
     #[test]
     fn encoder_checks_inputs_before_accepting_a_frame() {
-        assert!(SequenceWriter::new(1, 1.0).is_err());
-        assert!(SequenceWriter::new(65, 1.0).is_err());
+        assert!(SequenceWriter::new(1, 1.0, true).is_err());
+        assert!(SequenceWriter::new(65, 1.0, true).is_err());
         for invalid in [f64::NAN, 0.0, -1.0, f64::INFINITY, 131_071.0] {
-            assert!(SequenceWriter::new(2, invalid).is_err());
+            assert!(SequenceWriter::new(2, invalid, true).is_err());
         }
         let frame = read_sequence(SAMPLE).unwrap().unwrap().frame(0).unwrap();
-        let mut writer = SequenceWriter::new(2, 2.0 / 24.0).unwrap();
+        let mut writer = SequenceWriter::new(2, 2.0 / 24.0, true).unwrap();
         writer.push(&frame).unwrap();
         assert!(writer
             .push(&PngImage {
@@ -440,6 +472,6 @@ mod tests {
         let output = writer.finish().unwrap();
         let seq = read_sequence(&output).unwrap().unwrap();
         assert_eq!(seq.duration_seconds(), 2.0 / 24.0);
-        assert!(SequenceWriter::new(2, 1.0).unwrap().finish().is_err());
+        assert!(SequenceWriter::new(2, 1.0, true).unwrap().finish().is_err());
     }
 }
