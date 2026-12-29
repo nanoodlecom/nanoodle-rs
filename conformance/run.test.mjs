@@ -363,6 +363,7 @@ test("skips give a reason", async () => {
 test("a mistake in a case file is an error, not a pass", async () => {
   const wrong = (c) => checkCase({ ...GOOD, ...c });
   assert.deepEqual(checkCase(GOOD), []);
+  assert.deepEqual(wrong({ longTemp: "yes" }), ["longTemp: expected a boolean"]);
   assert.match(wrong({ expcet: {} })[0], /unknown key "expcet"/);
   assert.match(wrong({ expect: { status: {} } })[0], /unknown key "status"/);
   assert.match(wrong({ routes: [{ path: "x", delay: 5 }] })[0], /unknown key "delay"/);
@@ -454,6 +455,13 @@ test("command line: matrix, JSON, list and exit codes", () => {
   const json = cli("--cases", cases, "--cmd", cmd("good"), "--name=A", "--json", "--filter", "one");
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(JSON.parse(json.stdout).summary, { A: { pass: 1, fail: 0, skip: 0 } });
+  const coverage = cli("--cases", cases, "--cmd", cmd("good"), "--name", "A", "--cmd", cmd("status"), "--name", "B", "--coverage", "--json");
+  assert.equal(coverage.status, 1, "one model does not cover every type");
+  const { A, B } = JSON.parse(coverage.stdout).coverage;
+  assert.equal(A.llm, "list#one");
+  assert.equal(B.llm, null, "failed cases do not count");
+  assert.equal(A.game, null);
+  assert.ok(!Object.hasOwn(A, "comment"));
   assert.match(cli("--cases", cases, "--list").stdout, /list#one\n.*list#two/s);
   assert.equal(cli("--cases", cases).status, 2);
   assert.equal(cli("--cases", cases, "--cmd", cmd("good"), "--filter", "nothing-like-this").status, 1);

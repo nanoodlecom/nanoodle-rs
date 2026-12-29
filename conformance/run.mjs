@@ -25,6 +25,7 @@ const HELP = `usage: node conformance/run.mjs --cmd "<executor command>" [option
   --cases DIR      case folder (default: cases next to this file)
   --jobs N         cases at a time
   --slow           also run the cases that take minutes
+  --coverage       require a successful run of every executable node type for each command
   --json           print one JSON object instead of text
   --list           print the case ids and stop
   --show           print the report and requests of every case (for writing cases)
@@ -75,7 +76,7 @@ function parseArgs(argv) {
     else if (a === "--filter") o.filters.push(value());
     else if (a === "--cases") o.cases = resolve(value());
     else if (a === "--jobs") { o.jobs = Number(value()); if (!(Number.isInteger(o.jobs) && o.jobs > 0)) throw new Error("--jobs needs a whole number above 0"); }
-    else if (["--json", "--list", "--show", "--keep", "--slow", "--help"].includes(a)) o[a.slice(2)] = true;
+    else if (["--json", "--list", "--show", "--keep", "--slow", "--coverage", "--help"].includes(a)) o[a.slice(2)] = true;
     else throw new Error(`unknown option ${a}`);
   }
   const seen = new Map();
@@ -92,7 +93,7 @@ function parseArgs(argv) {
 
 const CASE_KEYS = ["name", "note", "command", "graph", "graphFile", "graphText", "graphArg", "inputs", "settings", "timeoutMs", "submitTimeoutMs",
   "maxConcurrency", "pollIntervalMs", "catalog", "saveSteps", "apiKey", "baseUrl", "args", "argv", "env", "assets", "routes",
-  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "slow", "again", "then", "expect"];
+  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "longTemp", "slow", "again", "then", "expect"];
 const ROUTE_KEYS = ["note", "path", "method", "origin", "match", "body", "header", "times", "holdFor", "delayMs", "hang", "reset", "status", "headers",
   "json", "text", "base64", "asset", "redirect", "slice", "truncate", "stall", "drip", "record", "turns", "say", "reasoning", "cost", "stream", "events"];
 const EXPECT_KEYS = ["exit", "stdout", "stdoutText", "stderr", "clean", "statuses", "nodes", "outputs", "outputKeys", "costUsd", "costTolerance", "costExact",
@@ -116,6 +117,7 @@ export function checkCase(c) {
   };
   const regex = (s, at) => { try { new RegExp(s); } catch (e) { bad.push(`${at}: ${e.message}`); } };
   if (!keys(c, CASE_KEYS, "case")) return bad;
+  if ("longTemp" in c && typeof c.longTemp !== "boolean") bad.push("longTemp: expected a boolean");
   if (c.command && !["run", "inspect"].includes(c.command)) bad.push('command: use "run" or "inspect"');
   const sources = ["graph", "graphFile", "graphText", "graphArg"].filter((k) => k in c);
   if (sources.length !== 1 && !(c.argv && !sources.length)) bad.push("give exactly one of graph, graphFile, graphText, graphArg");
@@ -345,11 +347,12 @@ async function execute(argv, { cwd, env, killAfterMs, interrupt, ignoreHangup, s
   return { ...result, timedOut, left: left.length, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") };
 }
 
-async function runCase(entry, cmd, root, keep) {
+async function runCase(entry, cmd, root, keep, coverage) {
   const c = entry.case, dir = await mkdtemp(join(root, "case-"));
   const mock = await startMock();
   try {
-    const cwd = join(dir, "work"), home = join(dir, "home"), files = join(dir, "files"), temp = join(dir, "tmp"), outDir = join(cwd, "out");
+    const cwd = join(dir, "work"), home = join(dir, "home"), files = join(dir, "files"), outDir = join(cwd, "out");
+    const temp = join(dir, c.longTemp ? "tmp-" + "deep-".repeat(15) : "tmp");
     await Promise.all([cwd, home, files, temp].map((d) => mkdir(d)));
     const vars = { ...mock.vars, out: outDir, graph: join(files, "graph.json"), files, cwd };
     const assets = {};
@@ -360,12 +363,14 @@ async function runCase(entry, cmd, root, keep) {
     const expand = expander(vars, assets, files);
     mock.serve(c.routes || [], expand, assets);
 
-    let graph = vars.graph;
+    let graph = vars.graph, steps;
     if (c.graphArg != null) graph = expand(c.graphArg);
     else if (c.graphText != null) await writeFile(graph, expand(c.graphText));
     else if (c.graph !== undefined || c.graphFile) {
       const data = c.graphFile ? JSON.parse(await readFile(resolve(dirname(entry.path), c.graphFile), "utf8")) : c.graph;
-      await writeFile(graph, JSON.stringify(expand(unroll(data))));
+      const expanded = expand(unroll(data));
+      if (coverage && !c.argv && Array.isArray(expanded?.nodes)) steps = expanded.nodes;
+      await writeFile(graph, JSON.stringify(expanded));
     }
 
     const command = c.command || "run", key = c.apiKey === undefined ? "test-key" : c.apiKey;
@@ -397,7 +402,8 @@ async function runCase(entry, cmd, root, keep) {
     if (c.hide) {
       delete env.Path;
       env.PATH = await pathWithout(c.hide, root);
-      if (c.hide.includes("chrome")) delete env.NANOODLE_CHROME;
+      // An installed browser can live outside PATH and the empty test home.
+      if (c.hide.includes("chrome")) env.NANOODLE_CHROME = join(dir, "no-browser");
     }
     if (c.programs) {
       const bin = join(dir, "bin");
@@ -436,6 +442,12 @@ async function runCase(entry, cmd, root, keep) {
       failures.push(...later.failures.map((f) => ({ ...f, at: `then.${f.at}` })));
     }
 
+    // A registry entry, an inspect result or a skipped branch is not proof of execution.
+    if (steps && command === "run" && !failures.length && run.code === 0) {
+      for (const n of steps) if (n && Object.hasOwn(coverage, n.type) && report?.nodes?.[n.id]?.status === "done") {
+        if (!coverage[n.type] || entry.id < coverage[n.type]) coverage[n.type] = entry.id;
+      }
+    }
     const hideNames = (text) => text.replaceAll(mock.vars.base, "{{base}}").replaceAll(mock.vars.other, "{{other}}")
       .replaceAll(mock.vars.closed, "{{closed}}").replaceAll(outDir, "{{out}}").replaceAll(files, "{{files}}");
     const show = (v) => v === undefined ? "nothing" : hideNames(clip(v));
@@ -678,10 +690,17 @@ async function pool(tasks, size) {
   await Promise.all(Array.from({ length: Math.min(size, tasks.length) }, async () => { while (next < tasks.length) await tasks[next++](); }));
 }
 
+// The first passing example for each type, kept separately for each executor.
+function coverageFor(cmds) {
+  const { nodes } = JSON.parse(readFileSync(join(HERE, "nodes.json"), "utf8"));
+  const runnable = Object.keys(nodes).filter(type => nodes[type].runs !== "never");
+  return Object.fromEntries(cmds.map(cmd => [cmd.name, Object.fromEntries(runnable.map(type => [type, null]))]));
+}
+
 /** Run every case against every command. Returns the object that --json prints. */
-export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = false, show = false, slow = false }, onResult = () => {}) {
+export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = false, show = false, slow = false, coverage = false }, onResult = () => {}) {
   const cases = loadCases(dir).filter((c) => !filters.length || filters.some((f) => c.id.includes(f)));
-  // Short, because Chrome does not start when a path in its temporary folder is over 107 characters.
+  const examples = coverage ? coverageFor(cmds) : null;
   const root = await realpath(await mkdtemp(join(tmpdir(), "noodle-kit-")));
   const rows = cases.map((c) => ({ id: c.id, note: c.case?.note, results: {} }));
   try {
@@ -693,7 +712,7 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
           const why = entry.problems.length ? null : await skipReason(entry.case, cmd, slow);
           if (entry.problems.length) r = { status: "fail", ms: 0, failures: entry.problems.map((p) => ({ at: "case file", expected: "a valid case", actual: p })) };
           else if (why) r = { status: "skip", ms: 0, reason: why, failures: [] };
-          else r = await runCase(entry, cmd, root, keep);
+          else r = await runCase(entry, cmd, root, keep, examples?.[cmd.name]);
         } catch (e) { r = { status: "fail", ms: 0, failures: [{ at: "runner", expected: "the case can be run", actual: e.message }] }; }
         const { detail, ...plain } = r;
         rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail() } : plain;
@@ -708,7 +727,8 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
     const s = summary[cmd.name] = { pass: 0, fail: 0, skip: 0 };
     for (const row of rows) s[row.results[cmd.name].status]++;
   }
-  return { ok: rows.length > 0 && Object.values(summary).every((s) => !s.fail), commands: cmds.map((c) => ({ name: c.name, cmd: c.text, lacks: [...c.lacks] })), summary, cases: rows };
+  const complete = !examples || Object.values(examples).every(types => Object.values(types).every(Boolean));
+  return { ok: complete && rows.length > 0 && Object.values(summary).every((s) => !s.fail), ...(coverage && { coverage: examples }), commands: cmds.map((c) => ({ name: c.name, cmd: c.text, lacks: [...c.lacks] })), summary, cases: rows };
 }
 
 function printText(result, cmds, show) {
@@ -732,6 +752,10 @@ function printText(result, cmds, show) {
   }
   line("");
   for (const cmd of cmds) { const s = result.summary[cmd.name]; line(`${cmd.name}: ${s.pass} passed, ${s.fail} failed, ${s.skip} skipped`); }
+  for (const [name, runs] of Object.entries(result.coverage ?? {})) {
+    const types = Object.keys(runs), missing = types.filter(type => !runs[type]);
+    line(`${name}: executed ${types.length - missing.length}/${types.length} node types` + (missing.length ? ` (missing: ${missing.join(", ")})` : ""));
+  }
   if (!result.cases.length) line("no case matched");
 }
 

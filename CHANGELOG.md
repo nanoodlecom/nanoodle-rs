@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1 (2026-12-29)
+
+- Game, Lettering and other Chromium steps can start even when the system temporary directory is too long for a Unix socket. The runner uses a short, private directory and removes it when the browser closes.
+- On Linux the runner prefers the installed Chrome over a Playwright download so Game can use its sandbox. An explicit `NANOODLE_CHROME` path still wins and is checked before model calls.
+
 ## 0.10.0 (2026-12-28)
 
 - **Transition image** (`transitionimage`) offers Particle morph and Ink transition under one `effect` setting. Existing `particlemorph` and `inktransition` workflows keep their effect, connections and output names. Motion director targets the selected effect.
