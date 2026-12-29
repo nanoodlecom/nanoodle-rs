@@ -5,6 +5,8 @@
 ### Added
 - **Game** gives the model named references, clip timing and compact previews. Large images keep their resolution in the playable file when space allows. Edits send the new art and a playtest, and repairs reuse the file descriptions. Inline media are restored locally after each patch.
 - **Draw 2D** sprite sheets carry their clip layout. Wire a sheet to Game to use the animations by name, including in saved games.
+- **Game** exposes local measurements in `window.artInfo`, including visible image bounds and colors, 3D bounds and clip times, audio markers and estimated activity, and changes between sampled video frames.
+- **Draw 2D, Build 3D and Animated** share compact reference previews. Repairs keep the current result and the measurements they need. Inline media in editable drawing and model programs stay local.
 
 ## 0.12.0 (2026-12-29)
 

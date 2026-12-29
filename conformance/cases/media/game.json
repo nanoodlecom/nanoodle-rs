@@ -1190,7 +1190,7 @@
          {
           "type": "text",
           "text": {
-           "$re": "^(?![\\s\\S]*(?:data:model|window\\.sculpture))[\\s\\S]*3D MODELS[\\s\\S]*art\\.model: .*\"nod\" \\(2 s, once\\).*\"body\""
+           "$re": "^(?![\\s\\S]*(?:data:model|window\\.sculpture))[\\s\\S]*3D MODELS[\\s\\S]*art\\.model: .*Rest bounds XYZ min .*max .*\"nod\" \\(2 s, once\\).*\"body\""
           }
          },
          {

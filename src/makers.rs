@@ -168,7 +168,7 @@ impl Host for StepHost<'_> {
         self.inline(port).map(|file| {
             let file = file?;
             let picture = picture_for_model(self.step, self.node, &file, what)?;
-            Ok(if self.maker == Maker::Game && file != picture {
+            Ok(if file != picture {
                 json!({ "file": file, "picture": picture })
             } else {
                 json!(picture)
