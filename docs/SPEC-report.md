@@ -545,7 +545,7 @@ This is the only list. Anything else that differs is a bug.
 | Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
 | `outputs` of a refused run | empty | every key with `null` | empty |
 | `--timeout N` | milliseconds, the same as `--timeout-ms` | seconds. `0` starts no work | not there. Use `--timeout-ms` |
-| `--env-file` | Node.js reads this flag too, and stops with exit code 9 when the file is missing. `node -- bin/nanoodle.mjs` avoids that. | the other variables of the file are used as well | — |
+| `--env-file` | Use `nanoodle -- run`, `nanoodle -- inspect` or `node -- bin/nanoodle.mjs`. Without the separator Node.js also reads the file and can exit 9 before the CLI prints a report. | the other variables of the file are used as well | — |
 | Pay per run without an account (x402, `--pay`) | yes, with a QR code | yes | no |
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |

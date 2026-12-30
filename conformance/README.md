@@ -48,7 +48,10 @@ Game, Draw 2D, Build 3D and the browser rendering cases need Chromium. The kit l
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
-Write `node --` for the JavaScript one. Node reads `--env-file` itself otherwise, and two cases fail.
+Use `--cmd "node -- bin/nanoodle.mjs"` for the JavaScript source or
+`--cmd "nanoodle --"` for the installed CLI from version 0.34.1.
+The separator stops Node from handling `--env-file` before Nanoodle starts.
+Without it two file error cases can exit 9 without a JSON report.
 
 When using `runAll` from JavaScript, pass `show: "contract"` to compare a
 small set of cases across executors. This keeps full reports, the request
