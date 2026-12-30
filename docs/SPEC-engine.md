@@ -835,7 +835,12 @@ in the standing pose share weights across material boundaries and mesh nodes. Th
 texture coordinates and normals stay separate. It repairs invalid lengths in
 floating-point normals and reconstructs zero-length tangents from those normals. Valid directions
 are preserved across changes of coordinates. It reports repairs. Check the overlay before reuse.
-Moveset follows both the corners of flat soles and the curved edges as each boot rolls.
+For Build 3D solids with positive transforms, the binder can bake the transforms
+into vertex positions and normals so that all parts use one skeleton palette.
+It reuses dedicated position and normal views in the output when each belongs
+to exactly one solid. Repeated meshes keep separate transformed arrays.
+The standing input stays available for refitting. Moveset follows both the
+corners of flat soles and the curved edges as each boot rolls.
 
 **Local Skeleton** (`localskeleton`) accepts the same static mesh as Skeleton and
 writes the same kind of rig, joint overlay and report. The compact transformer
