@@ -804,6 +804,14 @@ with Y up, feet apart, no pedestal and arms clear of the waist. The mesh must ha
 joints. Avoid props, overlapping limbs and long skirts. Existing skins, clips, morphs and sparse accessors
 are refused. A fit can process up to 750,000 vertices and one million triangles.
 
+For a **Build 3D** input, request a standing character alone, with separate feet,
+no ground and an empty `clips: {}`. The fitted character keeps the parts and their
+materials. Static solids made by Build 3D can share one skin to reduce the cost
+of previewing and playing the result. The fitter appends transformed positions
+and normals in a common coordinate system. It keeps the separate inverse binds
+for reflections, near singular transforms, tangent frames and large inputs.
+Embedded Build 3D code is discarded when writing the rig.
+
 The step measures horizontal sections of the mesh, checks the stance for a turn and renders
 four aligned views. The shoulder estimate follows the arms up from the hands, ignoring disconnected
 strips of clothing or ears higher up. If a pouch hides part of a forearm the fit can use
@@ -825,8 +833,9 @@ remain separate from the body. Patchling still supplies the final landmarks.
 On long boots the weight transition rises toward the toes. Vertices at the same position
 in the standing pose share weights across material boundaries and mesh nodes. Their original
 texture coordinates and normals stay separate. It repairs invalid lengths in
-floating-point normals and reconstructs zero-length tangents from those normals. Existing valid
-vectors are preserved. It reports any repairs. Check the overlay before reuse.
+floating-point normals and reconstructs zero-length tangents from those normals. Valid directions
+are preserved across changes of coordinates. It reports repairs. Check the overlay before reuse.
+Moveset follows both the corners of flat soles and the curved edges as each boot rolls.
 
 **Local Skeleton** (`localskeleton`) accepts the same static mesh as Skeleton and
 writes the same kind of rig, joint overlay and report. The compact transformer

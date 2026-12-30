@@ -6,6 +6,7 @@
 - **Local Skeleton** uses a compact model and Patchling in your browser. No key is required.
 - **Skeleton** fits a standing GLB with one Patchling edit and shows the joints from two angles.
 - Follow long gloves past the wrist, keep material seams together and repair damaged normals on generated meshes.
+- Share one skin across compatible Build 3D solids and track the corners of flat boot soles as they roll.
 - **Moveset** runs locally. It gives a fitted character 24 moves with eight variations each. Choose one take or export all 192 clips in one model. Wire the resulting GLB to Game.
 - Game can blend Moveset clips locally, keeping boots above the floor and guiding arms around the character.
 - One-shot clips from Moveset reach the last pose in Render 3D and Slice 3D. Game can select a few moves from a large library.

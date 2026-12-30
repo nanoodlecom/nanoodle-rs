@@ -210,7 +210,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8X6CZIwibg6/kNTjTr4nIxI1+ov7Paf1O5Ww636UGFk='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-U7eOmF7zRz1yktlY2we/HLsdNne1Vn2imyS4B8J8O4E='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -8080,6 +8080,32 @@ function editSkeleton(messages, signal, progress) {
 return { get editSkeleton() { return editSkeleton; } };
 })();
 
+// ---------- humanoid/rotation.mjs
+modules["humanoid/rotation.mjs"] = (() => {
+// Vectors in character space. Quaternions use xyzw throughout.
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const unit = (a) => {
+  const n = Math.hypot(...a);
+  if (!(n > 1e-7)) throw new Error("A motion axis collapsed.");
+  return a.map((v) => v / n);
+};
+const add = (a, b) => a.map((v, i) => v + b[i]);
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const scale = (a, s) => a.map((v) => v * s);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const inv = ([x, y, z, w]) => [-x, -y, -z, w];
+const mul = ([a, b, c, d], [x, y, z, w]) => [
+  d * x + a * w + b * z - c * y,
+  d * y + b * w + c * x - a * z,
+  d * z + c * w + a * y - b * x,
+  d * w - a * x - b * y - c * z,
+];
+const rotate = (q, p) => mul(mul(q, [...p, 0]), inv(q)).slice(0, 3);
+const id = [0, 0, 0, 1];
+const mix = (a, b, u) => unit(add(scale(a, 1 - u), scale(b, dot(a, b) < 0 ? -u : u)));
+return { get dot() { return dot; }, get unit() { return unit; }, get add() { return add; }, get sub() { return sub; }, get scale() { return scale; }, get cross() { return cross; }, get inv() { return inv; }, get mul() { return mul; }, get rotate() { return rotate; }, get id() { return id; }, get mix() { return mix; } };
+})();
+
 // ---------- humanoid/stance.mjs
 modules["humanoid/stance.mjs"] = (() => {
 // Find the line between the shins in horizontal slices. Projecting on the two
@@ -8792,6 +8818,8 @@ modules["humanoid/bind.mjs"] = (() => {
 /** Fit anatomical envelopes in the standing pose. Smooth weights over the
  * surface, so a hand close to a leg cannot pull it around by proximity alone. */
 const { ident, mul } = modules["gltf-scene.mjs"];
+const { LIMIT } = modules["humanoid/file.mjs"];
+const { cross, dot } = modules["humanoid/rotation.mjs"];
 const { bootRise, landmarks, NAMES, PARENTS } = modules["humanoid/fit.mjs"];
 
 const joints = NAMES.length;
@@ -9119,8 +9147,7 @@ function joinedThighs(pos, links, fit) {
   for (let i = 0; i < links.length; i++) {
     const a = links[i],
       b = links[i % 3 === 2 ? i - 2 : i + 1];
-    if (side[a] && side[b] && belt[a] && belt[b])
-      spacing = Math.max(spacing, Math.abs(pos[3 * a + 1] - pos[3 * b + 1]));
+    if (side[a] && side[b] && belt[a] && belt[b]) spacing = Math.max(spacing, Math.abs(pos[3 * a + 1] - pos[3 * b + 1]));
   }
   return { side, belt, spacing };
 }
@@ -9303,12 +9330,58 @@ function repairNormals({ idx, p }, file, normals) {
   return fixed;
 }
 
-// Reuse the original buffers unless we found invalid directions. A
+// Build 3D draws a character as independently placed solids. One skin per
+// solid makes the player compute thousands of joint matrices for each pose.
+// Here the reader has already transformed the vertices into world space.
+// Store the matching normals there as well, so every solid can use one skin.
+function commonSpace({ g, pieces, vertices }) {
+  if (g.asset.generator !== "nanoodle" || typeof g.asset.extras?.nanoodle?.code !== "string" || pieces.length < 2) return false;
+  // Each vertex would need 24 bytes for position and normal plus 12 for
+  // joints and weights. Leave room for the JSON and subsequent clips.
+  if (g.buffers[0].byteLength + vertices * 36 > LIMIT * 0.8) return false;
+  return pieces.every(({ parts, world }) => {
+    // Keep the original inverse binds for reflections and ill-conditioned bases.
+    const det = dot(world.slice(0, 3), normalBasis(world)[0]);
+    const s = Math.max(...world.slice(0, 12).map(Math.abs));
+    if (!Number.isFinite(det) || det <= 1e-12 * s ** 3) return false;
+    return parts.every(({ p }) => {
+      const { NORMAL, TANGENT } = p.attributes;
+      return TANGENT == null && g.accessors[NORMAL]?.componentType === 5126;
+    });
+  });
+}
+
+function normalBasis(m) {
+  // For positive determinants these cofactors differ from the inverse
+  // transpose by a common scale, which drops out when normalizing.
+  const x = m.slice(0, 3),
+    y = m.slice(4, 7),
+    z = m.slice(8, 11);
+  return [cross(y, z), cross(z, x), cross(x, y)];
+}
+
+function inWorld({ pos }, file, normals, world) {
+  const min = [Infinity, Infinity, Infinity],
+    max = [-Infinity, -Infinity, -Infinity];
+  const [x, y, z] = normalBasis(world);
+  for (let i = 0; i < pos.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], pos[i + k]);
+      max[k] = Math.max(max[k], pos[i + k]);
+    }
+    const n = [0, 1, 2].map((k) => x[k] * normals[i] + y[k] * normals[i + 1] + z[k] * normals[i + 2]);
+    const length = Math.hypot(...n);
+    for (let k = 0; k < 3; k++) normals[i + k] = n[k] / length;
+  }
+  return { POSITION: file.append(pos, "VEC3", { min, max }, 34962), NORMAL: file.append(normals, "VEC3", {}, 34962) };
+}
+
+// Retain the original attributes when the skin carries the transform. A
 // zero-length UV tangent needs a new perpendicular to the repaired normal.
-function surface(part, file, cache) {
+function surface(part, file, cache, world) {
   const { POSITION, NORMAL, TANGENT } = part.p.attributes;
   if (NORMAL == null) return {};
-  const key = [POSITION, NORMAL, TANGENT, part.p.indices].join("/");
+  const key = [POSITION, NORMAL, TANGENT, part.p.indices, world].join("/");
   if (cache.has(key)) return cache.get(key).attributes;
   const floats = (i) => file.g.accessors[i]?.componentType === 5126;
   const attributes = {};
@@ -9318,7 +9391,8 @@ function surface(part, file, cache) {
   if (floats(NORMAL)) {
     normals = file.read(NORMAL, "VEC3");
     normalFixes = repairNormals(part, file, normals);
-    if (normalFixes) attributes.NORMAL = file.append(normals, "VEC3", {}, 34962);
+    if (world) Object.assign(attributes, inWorld(part, file, normals, world));
+    else if (normalFixes) attributes.NORMAL = file.append(normals, "VEC3", {}, 34962);
   }
   if (floats(TANGENT)) {
     const tangents = file.read(TANGENT, "VEC4");
@@ -9352,9 +9426,8 @@ function bind(file, plan) {
     translation: p.map((v, k) => v - (pivots[PARENTS[i]]?.[k] ?? 0)),
   }));
   for (let i = 1; i < joints; i++) (nodes[PARENTS[i]].children ??= []).push(i);
-  // The standing character is centered at floor level, facing +Z. Bake each
-  // original mesh's transform into its inverse binds, keeping vertex buffers,
-  // valid normals, texture coordinates and images byte for byte.
+  // Center the standing character at floor level, facing +Z. Apply this
+  // transform in the inverse binds. Texture coordinates and images stay intact.
   const facing = ident();
   const { c, sn } = fit,
     depth = 2 - axis;
@@ -9373,8 +9446,9 @@ function bind(file, plan) {
     used = new Float64Array(joints),
     known = new Map();
   const skinsByPart = skinParts(pieces, fit, used);
+  const shared = commonSpace(file);
   for (const { mesh, world, parts, node } of pieces) {
-    const matrix = mul(facing, world),
+    const matrix = shared ? facing : mul(facing, world),
       key = matrix.join(",");
     if (!known.has(key)) {
       const inv = pivots.flatMap((p) => {
@@ -9409,7 +9483,7 @@ function bind(file, plan) {
         ...part.p,
         attributes: {
           ...part.p.attributes,
-          ...surface(part, file, surfaces),
+          ...surface(part, file, surfaces, shared ? world : null),
           JOINTS_0: append(ids, "VEC4", {}, 34962),
           WEIGHTS_0: append(weights, "VEC4", { normalized: true }, 34962),
         },
@@ -9809,6 +9883,18 @@ function sole(points, pivots, foot) {
       chosen.add(pick);
     }
   }
+  // At zero pitch the first minimum can be any point on a flat sole.
+  // Keep the contact patch's corners too. With a rounded rim the next
+  // angular sample may already be partway up the side of the boot.
+  let bottom = Infinity;
+  for (const p of chosen) bottom = Math.min(bottom, p[1]);
+  const flat = points.filter((p) => p[1] <= bottom + 1e-7);
+  if (flat.length >= 3) {
+    for (const x of [-1, 0, 1])
+      for (const z of [-1, 0, 1]) {
+        if (x || z) chosen.add(flat.reduce((a, b) => ((b[0] - a[0]) * x + (b[2] - a[2]) * z > 0 ? b : a)));
+      }
+  }
   return Array.from(chosen, (p) => p.map((v, i) => v - ankle[i]));
 }
 
@@ -9938,32 +10024,6 @@ function readRig(file) {
   return { bounds: shape, ids, height, pivots, offsets, soles: feet.map((p, i) => sole(p, pivots, 10 + 7 * i)) };
 }
 return { get readRig() { return readRig; } };
-})();
-
-// ---------- humanoid/rotation.mjs
-modules["humanoid/rotation.mjs"] = (() => {
-// Vectors in character space. Quaternions use xyzw throughout.
-const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
-const unit = (a) => {
-  const n = Math.hypot(...a);
-  if (!(n > 1e-7)) throw new Error("A motion axis collapsed.");
-  return a.map((v) => v / n);
-};
-const add = (a, b) => a.map((v, i) => v + b[i]);
-const sub = (a, b) => a.map((v, i) => v - b[i]);
-const scale = (a, s) => a.map((v) => v * s);
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const inv = ([x, y, z, w]) => [-x, -y, -z, w];
-const mul = ([a, b, c, d], [x, y, z, w]) => [
-  d * x + a * w + b * z - c * y,
-  d * y + b * w + c * x - a * z,
-  d * z + c * w + a * y - b * x,
-  d * w - a * x - b * y - c * z,
-];
-const rotate = (q, p) => mul(mul(q, [...p, 0]), inv(q)).slice(0, 3);
-const id = [0, 0, 0, 1];
-const mix = (a, b, u) => unit(add(scale(a, 1 - u), scale(b, dot(a, b) < 0 ? -u : u)));
-return { get dot() { return dot; }, get unit() { return unit; }, get add() { return add; }, get sub() { return sub; }, get scale() { return scale; }, get cross() { return cross; }, get inv() { return inv; }, get mul() { return mul; }, get rotate() { return rotate; }, get id() { return id; }, get mix() { return mix; } };
 })();
 
 // ---------- humanoid/arms.mjs
