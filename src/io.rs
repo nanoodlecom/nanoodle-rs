@@ -403,7 +403,7 @@ fn in_order<'p>(ports: impl Iterator<Item = &'p str>, family: &str) -> impl Iter
 /// fills the whole plan. A Choice of path names replaces just the path.
 fn plan_sets(graph: &Graph, wiring: &Wiring, index: usize, control: &FieldSpec) -> bool {
     if crate::asset_design::is_local(&graph.nodes[index].ty) {
-        if matches!(control.field, "parentA" | "parentB" | "plan") {
+        if control.field == "plan" {
             return false;
         }
         let sources = |port| wiring.inbound[index].iter().map(|&i| &graph.links[i]).filter(move |link| link.to_port == port);

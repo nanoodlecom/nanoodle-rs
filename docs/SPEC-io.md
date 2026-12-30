@@ -182,7 +182,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `animated` | loop | boolean | `true` | true, false |
 | `animated` | rounds | number | `2` | 0 to 6 |
 | `animated` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
-| `artdirector` | target | select | `creaturebreeder` | creaturebreeder, spellforge, livingworlds |
+| `artdirector` | target | select | `spellforge` | spellforge, livingworlds |
 | `artdirector` | plan | textarea | — | — |
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
@@ -200,15 +200,6 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `composite` | x* | number | `50` | — (when the overlay has a separate horizontal position) |
 | `composite` | y* | number | `50` | — (when the overlay has a separate vertical position) |
 | `composite` | z* | number | — | — (when there are multiple overlay ports) |
-| `creaturebreeder` | family | select | `grove` | grove, reef, ember, frost, dusk, storm |
-| `creaturebreeder` | seed | number | `1` | 0 to 9999 |
-| `creaturebreeder` | parentA | textarea | — | — |
-| `creaturebreeder` | parentB | textarea | — | — |
-| `creaturebreeder` | blend | number | `50` | 0 to 100 |
-| `creaturebreeder` | mutation | number | `20` | 0 to 100 |
-| `creaturebreeder` | ears | number | `50` | 0 to 100 |
-| `creaturebreeder` | color | text | blank | — |
-| `creaturebreeder` | plan | textarea | — | — |
 | `decide` | mode | select | `pick` | pick, choose, score, yesno |
 | `decide` | question | textarea | — | — |
 | `decide` | options | textarea | — | — |

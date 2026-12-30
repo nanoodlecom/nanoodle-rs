@@ -152,7 +152,7 @@ pub(crate) fn needed_tools(
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         "game" if has("vid") => &[Sandbox, Ffmpeg, Ffprobe],
         "game" | "draw2d" | "build3d" | "animated" | "facerig" | "lipsync3d"
-        | "creaturebreeder" | "spellforge" | "livingworlds" | "artdirector" => &[Sandbox],
+        | "spellforge" | "livingworlds" | "artdirector" => &[Sandbox],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
         "tts" if known("model") && sound.is_some_and(|sound| needs_converting(node, sound, catalog)) => &[Ffmpeg],

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.1 (2026-12-29)
+## 0.15.1 (2026-12-30)
 
 - Resize / crop now keeps the position chosen in the editor with `focusX` and `focusY`. Older workflows still crop the center.
 - Overlay video honors `fitInside` when a clip would extend beyond the frame. The default still allows clipping.
@@ -9,6 +9,12 @@
 - Video edit lists a keyframe time once even when several saved wire names refer to it.
 - Choice no longer asks callers for a selection that a wire already supplies.
 - Video edit and Avatar accept `size`, `aspect` and `duration` through `--set`. Omitting them still leaves the choice to the source and model.
+
+## 0.15.0 (2026-12-30)
+
+### Changed
+- **Build 3D** now creates the reef dragon in `directed-trio.json`. It takes its own prompt and model. The free `lagoon.json` example runs Spell Forge and Living Worlds locally.
+- **Art Director** edits plans for Spell Forge (the default) and Living Worlds. Saved workflows with a retired step or target stop before a paid request. Add Build 3D explicitly to generate a custom model.
 
 ## 0.14.0 (2026-12-29)
 

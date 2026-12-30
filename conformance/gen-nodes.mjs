@@ -86,7 +86,7 @@ const REQUIRED = {
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
 const NEEDS = {
   vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], transitionvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
-  artdirector: ["chrome"], creaturebreeder: ["chrome"], spellforge: ["chrome"], livingworlds: ["chrome"],
+  artdirector: ["chrome"], spellforge: ["chrome"], livingworlds: ["chrome"],
   render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], animated: ["chrome"], facerig: ["chrome"], lipsync3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
   particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
   transitionimage: ["chrome", "ffmpeg"],

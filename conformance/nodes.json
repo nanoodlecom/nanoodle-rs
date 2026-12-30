@@ -341,11 +341,10 @@
      "label": "Design for",
      "kind": "select",
      "options": [
-      "creaturebreeder",
       "spellforge",
       "livingworlds"
      ],
-     "default": "creaturebreeder"
+     "default": "spellforge"
     },
     {
      "field": "plan",
@@ -827,132 +826,6 @@
      "label": "Image * · Stack order",
      "kind": "number",
      "when": "there are multiple overlay ports"
-    }
-   ]
-  },
-  "creaturebreeder": {
-   "title": "Creature Breeder",
-   "runs": "local",
-   "aliases": [],
-   "portAliases": {},
-   "inputPorts": [
-    "image"
-   ],
-   "inputPortFamilies": [],
-   "unsupportedInputPorts": [],
-   "wireableFields": [
-    "blend",
-    "color",
-    "ears",
-    "family",
-    "mutation",
-    "parentA",
-    "parentB",
-    "plan",
-    "seed",
-    "timeoutMs"
-   ],
-   "runIf": true,
-   "outputs": [
-    {
-     "name": "model",
-     "type": "model3d"
-    },
-    {
-     "name": "image",
-     "type": "image"
-    },
-    {
-     "name": "sheet",
-     "type": "image"
-    },
-    {
-     "name": "dna",
-     "type": "text"
-    },
-    {
-     "name": "plan",
-     "type": "text"
-    },
-    {
-     "name": "report",
-     "type": "text"
-    }
-   ],
-   "extraOutputPorts": [],
-   "outputPortFamilies": [],
-   "required": [],
-   "needs": [
-    "chrome"
-   ],
-   "inputs": [],
-   "settings": [
-    {
-     "field": "family",
-     "label": "Family",
-     "kind": "select",
-     "options": [
-      "grove",
-      "reef",
-      "ember",
-      "frost",
-      "dusk",
-      "storm"
-     ],
-     "default": "grove"
-    },
-    {
-     "field": "seed",
-     "label": "Seed",
-     "kind": "number",
-     "min": 0,
-     "max": 9999,
-     "default": "1"
-    },
-    {
-     "field": "parentA",
-     "label": "Parent A DNA",
-     "kind": "textarea"
-    },
-    {
-     "field": "parentB",
-     "label": "Parent B DNA",
-     "kind": "textarea"
-    },
-    {
-     "field": "blend",
-     "label": "Parent B (%)",
-     "kind": "number",
-     "min": 0,
-     "max": 100,
-     "default": "50"
-    },
-    {
-     "field": "mutation",
-     "label": "Mutation (%)",
-     "kind": "number",
-     "min": 0,
-     "max": 100,
-     "default": "20"
-    },
-    {
-     "field": "ears",
-     "label": "Ear length (%)",
-     "kind": "number",
-     "min": 0,
-     "max": 100,
-     "default": "50"
-    },
-    {
-     "field": "color",
-     "label": "Accent color",
-     "kind": "text",
-     "default": ""
-    },
-    {
-     "field": "plan",
-     "label": "Design plan",
-     "kind": "textarea"
     }
    ]
   },
