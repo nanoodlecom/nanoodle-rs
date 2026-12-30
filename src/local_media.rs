@@ -149,7 +149,7 @@ pub(crate) fn needed_tools(
         "qr" if known("look") && !qr_code::is_plain(node) || qr_code::has_own_sides(node, &has) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         "game" if has("vid") => &[Sandbox, Ffmpeg, Ffprobe],
-        "game" | "draw2d" | "build3d" | "animated" | "facerig" | "lipsync3d"
+        "game" | "draw2d" | "skeleton" | "localskeleton" | "moveset" | "build3d" | "animated" | "facerig" | "lipsync3d"
         | "spellforge" | "livingworlds" | "artdirector" => &[Sandbox],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],

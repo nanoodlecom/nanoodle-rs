@@ -2482,6 +2482,61 @@
     }
    ]
   },
+  "localskeleton": {
+   "title": "Local Skeleton",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Fitting notes",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": []
+  },
   "mask": {
    "title": "Mask",
    "runs": "local",
@@ -2766,6 +2821,112 @@
      "field": "plan",
      "label": "Starting plan",
      "kind": "textarea"
+    }
+   ]
+  },
+  "moveset": {
+   "title": "Moveset",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "moves",
+    "speed",
+    "take",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "moves",
+     "label": "Clips",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "All",
+      "Starter",
+      "Travel",
+      "Combat",
+      "Reactions",
+      "Gestures",
+      "Idle",
+      "Walk",
+      "Run",
+      "Jump",
+      "Punch",
+      "Kick",
+      "Slash",
+      "Block",
+      "Dodge",
+      "Flinch",
+      "Jab",
+      "Duck",
+      "Sneak",
+      "Limp",
+      "Backpedal",
+      "Sidestep",
+      "Look",
+      "Wave",
+      "Recoil",
+      "Stagger",
+      "Throw",
+      "Taunt",
+      "Laugh",
+      "Bow"
+     ],
+     "default": "All"
+    },
+    {
+     "field": "take",
+     "label": "Take",
+     "kind": "number",
+     "min": 0,
+     "max": 8,
+     "default": "1"
+    },
+    {
+     "field": "speed",
+     "label": "Playback speed",
+     "kind": "number",
+     "min": 0.25,
+     "max": 3,
+     "default": "1"
     }
    ]
   },
@@ -3594,6 +3755,68 @@
      "field": "height",
      "label": "Height",
      "kind": "number"
+    }
+   ]
+  },
+  "skeleton": {
+   "title": "Skeleton",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Fitting notes",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
     }
    ]
   },

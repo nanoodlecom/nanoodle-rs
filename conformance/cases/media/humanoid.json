@@ -1,0 +1,2907 @@
+[
+ {
+  "name": "fit-and-generate",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Idle, Walk,Run, walk",
+      "take": 3
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 1,
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": "Idle, Walk, Run"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"+Z\",\"hips\":48,\"shoulders\":74,\"neck\":82,\"wrists\":49,\"reach\":15}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "A single Patchling edit fits a static model. Three clips run locally. Fitting notes are optional.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "local-only",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Reactions"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": "7 clips · take 1 · 1.5×"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "A saved Skeleton can be reused with no key or requests.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "eight-takes",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "All",
+      "take": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": [
+        "192 clips · all 8 takes · 1.5×",
+        "Arm motion fitted to this body.",
+        "Idle, Walk, Run",
+        "Idle 2, Walk 2, Run 2",
+        "Throw 8, Taunt 8, Laugh 8, Bow 8"
+       ]
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "One local run carries the whole collection with names in take order. Speed is wired.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "invalid-take-negative",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "take": "-1"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "missing-model-skeleton",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "missing-model-moveset",
+  "graph": {
+   "nodes": [
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Idle, Walk,Run, walk",
+      "take": 3
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-speed-0",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "speed": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-take-2-5",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "take": 2.5
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-moves-walk",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Walk, unknown"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-speed-fast",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "speed": "fast"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "wrong-wire",
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "name": "T",
+     "fields": {
+      "text": "pretend"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "t-mesh",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": true,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-prompt",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "data:model/gltf-binary;base64,AAAA"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "bad-edit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "fit",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"+Z\",\"hips\":48,\"shoulders\":74,\"neck\":20,\"wrists\":49,\"reach\":15}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "A bad fit stops at one call, records its cost and cannot silently rig with the candidate.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "already-rigged",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "fit",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0.0,
+   "costExact": true,
+   "requestCount": 0
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "A rigged input fails before making a new fit request.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "needs-bones",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Reactions"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "library",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0.0,
+   "costExact": true,
+   "requestCount": 0
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "Raw meshes have to go through Skeleton before the first moves.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "embedded-data-url",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "Try this data:model/gltf-binary;base64,AAAA"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "whole-catalog",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "All",
+      "take": "8"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": "24 clips · take 8 · 1.5×"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "All three local generators can run together on the last take.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "game-receives-the-catalog",
+  "note": "Game receives the in-place library, timings and support-foot stride estimates for take 8 at speed 1.5. The fixture page ignores its hero, so the playtest must flag that too.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "All",
+      "take": "8"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    },
+    {
+     "id": "hero",
+     "from": {
+      "node": "library",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done",
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$contains": "art.model is there and no playtest saw it"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": [
+        {
+         "role": "user",
+         "content": [
+          {
+           "type": "text",
+           "text": {
+            "$contains": [
+             "\"Idle\" (1.7333 s, loop)",
+             "\"Walk\" (0.72 s, loop, travel [0.4358,0,56.3628])",
+             "\"Run\" (0.4733 s, loop, travel [-4.3196,0,75.2848])",
+             "\"Sidestep\" (0.52 s, loop, travel [19.6422,0,-4.2585])",
+             "\"Kick\" (0.6267 s, once)",
+             "\"Bow\" (1.3867 s, once)",
+             "Choose only the clips",
+             "Read artInfo[modelName].clips for every numbered take",
+             "travel is estimated XYZ displacement per cycle in model units"
+            ]
+           }
+          },
+          {
+           "type": "image_url",
+           "image_url": {
+            "url": {
+             "$media": "image/jpeg"
+            }
+           }
+          }
+         ]
+        },
+        {
+         "role": "system",
+         "content": {
+          "$contains": [
+           "window.kit3d",
+           "k.model(window.art.model)",
+           "k.view(960,540,{antialias:false})",
+           "Every model in things must come from k.make or k.model",
+           "a few representative poses",
+           "Check displacement in metres",
+           "from: previous",
+           "blend: Math.min(1, seconds / 0.13)",
+           "Restart the clip clock",
+           "Never pass a finished model into group"
+          ]
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "fit-below-the-collar",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 1,
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": [
+        "Repaired 3 surface normals",
+        "shoulders 58"
+       ]
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/v1/chat/completions",
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "\"shoulders\":58",
+            "\"wrists\":34"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-collar.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"+Z\",\"hips\":36,\"shoulders\":58,\"neck\":65,\"wrists\":34,\"reach\":19}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "Ignore isolated strips above the arms and follow the hands below a belt pouch. Repair the three zero normals on the generated surface.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "slice-the-full-impact",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.58"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Block"
+     }
+    },
+    {
+     "id": "s",
+     "type": "slice-3d",
+     "fields": {
+      "frames": "3",
+      "resolution": "24",
+      "slices": "16",
+      "palette": "0"
+     }
+    },
+    {
+     "id": "l",
+     "name": "Timing",
+     "type": "text",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    },
+    {
+     "id": "r-s",
+     "from": {
+      "node": "library",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "model"
+     }
+    },
+    {
+     "id": "s-l",
+     "from": {
+      "node": "s",
+      "port": "layout"
+     },
+     "to": {
+      "node": "l",
+      "port": "text"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done",
+    "s": "done",
+    "l": "done"
+   },
+   "outputs": {
+    "Timing": {
+     "$contains": [
+      "0.25",
+      "0.5",
+      "Block"
+     ],
+     "$re": "\"loop\":\\s*false"
+    }
+   },
+   "costUsd": 0,
+   "requestCount": 0
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "A Moveset one-shot includes its final pose and plays once when it reaches Slice 3D, just like an Animated one-shot.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "shared-material-seams",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary",
+     "same": "{{data:rig}}"
+    }
+   },
+   "requestCount": 1,
+   "costUsd": 0.01
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-seam.glb",
+    "mime": "model/gltf-binary"
+   },
+   "rig": {
+    "fixture": "fixtures/standing-seam-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"+Z\",\"hips\":49,\"shoulders\":77,\"neck\":84,\"wrists\":49,\"reach\":15}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "Two materials meet along the spine. Keep separate vertex buffers and texture coordinates, with matching joints and weights at the shared boundary.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "sleeves-and-boots",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 1,
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": [
+        "Repaired 3 surface normals",
+        "shoulders 58"
+       ]
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/v1/chat/completions",
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "\"shoulders\":57",
+            "\"wrists\":36"
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-broad.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"+Z\",\"hips\":36,\"shoulders\":58,\"neck\":65,\"wrists\":36,\"reach\":25.5}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "The measured plan follows the taper above a deep armpit. Patchling lifts the shoulders one more point and sets the final joint positions.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "front-from-fitting-notes",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "The face is in panel 4. Use -X."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 1,
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": [
+        "Facing -X → +Z"
+       ]
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/v1/chat/completions",
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": [
+            "\"facing\":\"+X\"",
+            "2 (+X) and 4 (-X)",
+            "The face is in panel 4. Use -X."
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-side.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "--- a/motion.json\n+++ b/motion.json\n@@ -1 +1 @@\n-{\"fit\":null}\n+{\"fit\":{\"facing\":\"-X\",\"hips\":49,\"shoulders\":77,\"neck\":84,\"wrists\":49,\"reach\":15}}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "note": "The feet suggest +X. Show both possible views and honor a Patchling edit that points the other way.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "compact-fit-and-generate",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {}
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Idle, Walk,Run, walk",
+      "take": 3
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": "Idle, Walk, Run"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   },
+   "costExact": true
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "A compact transformer writes the Patchling edit locally. The resulting skin runs through the same motion generator.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 360000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "compact-pin",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {
+      "prompt": "neck=81"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": "neck 81"
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "A fitting note changes an exact joint height without a key or a hosted request.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 360000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "compact-refuse-binary",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {
+      "prompt": "data:model/gltf-binary;base64,AAAA"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "compact-requires-mesh",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {}
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "compact-duplicate",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {
+      "prompt": "neck=74, neck=77"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "fit",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requestCount": 0
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "Duplicate exact pins stop a local fit.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "compact-long-gloves",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": [
+        "Patchling fit from measurements",
+        "shoulders 67",
+        "wrists 38",
+        "19 joints"
+       ]
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-gloves.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "With no notes or remote request, fit the collar and wrists above long gloves where the sleeves meet the vest.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 360000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "compact-separate-cuffs",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "fit": "done"
+   },
+   "outputs": {
+    "Fit": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "fit": {
+      "report": {
+       "$contains": [
+        "Patchling fit from measurements",
+        "shoulders 71",
+        "wrists 46",
+        "19 joints"
+       ]
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-trousers.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "Fit a standing goblin with separate cuffs very close to the trousers, using the compact model on device.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 360000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "individual-pins",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "1.5"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "All, Kick@7, Idle@5, walk@3, Jump@7, punch@4, Kick, WALK@3",
+      "take": "1"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": [
+        "24 clips · default take 1 · 1.5×",
+        "Idle, Walk, Run, Jump, Punch, Kick",
+        "Selected takes · Idle@5, Walk@3, Jump@7, Punch@4, Kick@7"
+       ]
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "Individual take choices keep the first position and use the card take elsewhere.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "individual-pin-wired",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "speed",
+     "type": "text",
+     "name": "Speed",
+     "fields": {
+      "text": "4"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Walk@3, Jump, WALK, Run@1",
+      "take": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "speed-speed",
+     "from": {
+      "node": "speed",
+      "port": "text"
+     },
+     "to": {
+      "node": "library",
+      "port": "take"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "mesh": "done",
+    "speed": "done",
+    "library": "done"
+   },
+   "outputs": {
+    "Library": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "requestCount": 0,
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "library": {
+      "report": {
+       "$contains": [
+        "3 clips · default take 4 · 1×",
+        "Walk, Jump, Run",
+        "Selected takes · Walk@3, Run@1"
+       ]
+      },
+      "sheet": {
+       "$media": "image/jpeg"
+      },
+      "image": {
+       "$media": "image/png"
+      }
+     }
+    }
+   }
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing-rig.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "note": "Individual take choices keep the first position and use the card take elsewhere.",
+  "requires": [
+   "chrome"
+  ],
+  "serial": true,
+  "killAfterMs": 180000,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  }
+ },
+ {
+  "name": "individual-invalid-pack",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Travel@3",
+      "take": "1"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "individual-invalid-conflict",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Jump@2, All, jump@4",
+      "take": "2"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "individual-invalid-range",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "Jump@9",
+      "take": "1"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "individual-invalid-all",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": "All, Punch@5",
+      "take": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ }
+]

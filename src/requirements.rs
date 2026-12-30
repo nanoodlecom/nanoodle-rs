@@ -48,6 +48,8 @@ const AUDIO: &str = "no audio input";
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
+        "skeleton" | "localskeleton" => &[("mesh", "Connect a standing character GLB to Skeleton.")],
+        "moveset" => &[("mesh", "Connect the model from Skeleton to Moveset.")],
         "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
         "transitionvideo" => &[("video", "Connect the first clip."), ("video2", "Connect the second clip.")],
@@ -148,6 +150,53 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return crate::asset_design::check(node, given);
     }
     if ty == "animated" { check.animation()?; }
+    let invalid = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);
+    if matches!(ty, "skeleton" | "localskeleton") {
+        for key in ["model", "prompt"] {
+            if let Some(value) = node.fields.get(key).filter(|v| check.known(key) && !v.is_null()) {
+                if value.as_str().is_none_or(|s| {
+                    let text = s.to_ascii_lowercase();
+                    let at_word = |i| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+                    js_trim(&text).starts_with("data:") || text.match_indices("blob:").any(|(i, _)| at_word(i))
+                        || text.match_indices("data:").any(|(i, _)| {
+                            at_word(i) && text[i..].split_whitespace().next().is_some_and(|part| part.contains(','))
+                        })
+                }) {
+                    return Err(invalid("Use text for Skeleton’s model and fitting notes."));
+                }
+            }
+        }
+    }
+    if ty == "moveset" {
+        let take = node.fields.get("take").and_then(number).filter(|_| check.known("take"));
+        if take.is_some_and(|x| x.fract() != 0.0) {
+            return Err(invalid("Choose take 1 to 8 or use 0 for all takes."));
+        }
+        if check.known("moves") && !check.is_empty("moves") {
+            let options = &spec.settings.iter().find(|s| s.field == "moves").unwrap().options;
+            let list = node.fields.get("moves").and_then(Value::as_str).unwrap_or_default();
+            let mut choices = BTreeMap::new();
+            for part in list.split(',') {
+                let mut parts = js_trim(part).splitn(2, '@');
+                let label = parts.next().unwrap_or_default().to_lowercase();
+                let Some(&name) = options.iter().find(|name| name.eq_ignore_ascii_case(&label)) else {
+                    return Err(invalid("Select a Moveset pack or use comma-separated clip names."));
+                };
+                if let Some(pin) = parts.next() {
+                    if matches!(name, "All" | "Starter" | "Travel" | "Combat" | "Reactions" | "Gestures")
+                        || !matches!(pin.as_bytes(), [b'1'..=b'8']) {
+                        return Err(invalid("Choose a take for a single clip, such as Walk@3."));
+                    }
+                    if take == Some(0.0) {
+                        return Err(invalid("Use a default take from 1 to 8 when choosing individual takes."));
+                    }
+                    if choices.insert(name, pin).is_some_and(|old| old != pin) {
+                        return Err(invalid("Choose just one take for each clip."));
+                    }
+                }
+            }
+        }
+    }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));

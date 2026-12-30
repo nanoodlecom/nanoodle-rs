@@ -28,6 +28,8 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
+| `skeleton` | `prompt` (optional fitting notes) |
+| `localskeleton` | `prompt` (optional short fitting notes or exact joint values) |
 | `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector`, `artdirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `facerig` | `prompt` with optional placement notes |
@@ -107,6 +109,10 @@ What happens to a value that cannot be used:
 | A wire | A number, a color, `modelOpts` or `loras` fails the step with `invalid-setting` before it sends anything. A yes/no or a choice is treated as if it were saved. | The same |
 
 A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d`, `upAxis` of `slice-3d` and `output` of `transcribe` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
+
+For `moveset`, the `moves` choice also accepts a comma-separated list of packs and clips.
+A clip can carry its own take as in `Starter, Walk@3, Kick@7` when the card's `take` is
+1 through 8. See [Skeleton and Moveset](SPEC-engine.md#skeleton-and-moveset) for ordering and conflicts.
 
 Any other wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 
@@ -270,6 +276,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `mixaudio` | start* | number | `0` | — (when the audio port with that number is wired, and listed with when: [mode, together]) |
 | `motiondirector` | target | select | `animate2d` | animate2d, particlemorph, inktransition |
 | `motiondirector` | plan | textarea | — | — |
+| `moveset` | moves | select | `All` | suggested: All, Starter, Travel, Combat, Reactions, Gestures, Idle, Walk, Run, Jump, Punch, Kick, Slash, Block, Dodge, Flinch, Jab, Duck, Sneak, Limp, Backpedal, Sidestep, Look, Wave, Recoil, Stagger, Throw, Taunt, Laugh, Bow |
+| `moveset` | take | number | `1` | 0 to 8 |
+| `moveset` | speed | number | `1` | 0.25 to 3 |
 | `music` | lyrics | textarea | — | — |
 | `music` | instrumental | boolean | — | true, false |
 | `music` | duration | number | — | — |

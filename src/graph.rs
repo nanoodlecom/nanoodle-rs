@@ -177,7 +177,7 @@ fn motion_output(source: &Node, spec: &NodeSpec, port: &str) -> Option<Kind> {
     match port {
         "video" if source.ty == "endpoint" => Some(Kind::Video),
         "audio" if source.ty == "endpoint" => Some(Kind::Audio),
-        _ if source.ty == "model3d" && port.starts_with("model") => Some(Kind::Model3d),
+        _ if source.ty == "model3d" && crate::spec::port_number(port, "model").is_some() => Some(Kind::Model3d),
         "decision" | "yes" | "no" => Some(Kind::Text),
         "image" | "images" | "layers" => Some(Kind::Image),
         _ if port.starts_with("picture") || port.starts_with("frame") => Some(Kind::Image),
@@ -223,7 +223,7 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
     }
     let output = source.spec()?;
     let design = crate::asset_design::is_step(&target.ty);
-    if (design || crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "facerig" | "lipsync3d")) && !is_run_if(link) {
+    if (design || crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "skeleton" | "localskeleton" | "moveset" | "facerig" | "lipsync3d")) && !is_run_if(link) {
         let (kind, message) = match link.to_port.as_str() {
             "image" if design => (Kind::Image, "Connect a picture to Palette image."),
             _ if design => (Kind::Text, "Connect text to this design setting."),
@@ -232,6 +232,7 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
             "audio" if target.ty == "lipsync3d" => (Kind::Audio, "Connect a voice to Lip Sync 3D."),
             "mesh" if target.ty == "animated" => (Kind::Model3d, "Connect a GLB model to Animated."),
             port if target.ty == "animated" && port.starts_with("image") => (Kind::Image, "Connect a picture to this animation input."),
+            "mesh" => (Kind::Model3d, "Connect a GLB model to this character input."),
             "video" | "video2" => (Kind::Video, "Connect a video to this clip input."),
             _ if target.ty == "transitionvideo" => (Kind::Text, "Connect text to this transition setting."),
             "image" | "image2" | "background" => (Kind::Image, "Connect a picture to this animation input."),
