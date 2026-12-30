@@ -228,9 +228,8 @@ async function skipReason(c, cmd, slow) {
   return null;
 }
 
-const shadows = new Map();
 /** PATH without the named programs. A folder that holds one is replaced by links to everything else in it. */
-async function pathWithout(names, root) {
+async function pathWithout(names, root, shadows) {
   const hidden = new Set(names.flatMap((n) => n === "ffmpeg" ? ["ffmpeg", "ffprobe"] : n === "chrome" ? CHROME : [n]));
   const key = [...hidden].sort().join();
   if (!shadows.has(key)) shadows.set(key, (async () => {
@@ -365,7 +364,7 @@ async function execute(argv, { cwd, env, killAfterMs, interrupt, ignoreHangup, s
   return { ...result, timedOut, left: left.length, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") };
 }
 
-async function runCase(entry, cmd, root, keep, coverage) {
+async function runCase(entry, cmd, { root, keep, shadows }, coverage) {
   const c = entry.case, dir = await mkdtemp(join(root, "case-"));
   const mock = await startMock();
   try {
@@ -420,7 +419,7 @@ async function runCase(entry, cmd, root, keep, coverage) {
     for (const k of ["NANOODLE_CHROME", "CHROME_PATH"]) if (process.env[k]) env[k] = resolve(process.env[k]);
     if (c.hide) {
       delete env.Path;
-      env.PATH = await pathWithout(c.hide, root);
+      env.PATH = await pathWithout(c.hide, root, shadows);
     }
     if (c.programs) {
       const bin = join(dir, "bin");
@@ -745,6 +744,9 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
   const cases = loadCases(dir).filter((c) => !filters.length || filters.some((f) => c.id.includes(f)));
   const examples = coverage ? coverageFor(cmds) : null;
   const root = await realpath(await mkdtemp(join(tmpdir(), "noodle-kit-")));
+  // Filtered PATH directories live under this root and disappear with it.
+  // Other runAll calls, including concurrent ones, need their own copies.
+  const workspace = { root, keep, shadows: new Map() };
   const rows = cases.map((c) => ({ id: c.id, note: c.case?.note, results: {} }));
   try {
     const tasks = [], alone = [];
@@ -755,7 +757,7 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
           const why = entry.problems.length ? null : await skipReason(entry.case, cmd, slow);
           if (entry.problems.length) r = { status: "fail", ms: 0, failures: entry.problems.map((p) => ({ at: "case file", expected: "a valid case", actual: p })) };
           else if (why) r = { status: "skip", ms: 0, reason: why, failures: [] };
-          else r = await runCase(entry, cmd, root, keep, examples?.[cmd.name]);
+          else r = await runCase(entry, cmd, workspace, examples?.[cmd.name]);
         } catch (e) { r = { status: "fail", ms: 0, failures: [{ at: "runner", expected: "the case can be run", actual: e.message }] }; }
         const { detail, ...plain } = r;
         rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail(show === "contract") } : plain;

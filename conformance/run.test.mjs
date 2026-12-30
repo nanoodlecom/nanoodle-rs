@@ -2,7 +2,7 @@
 // The executors here are tiny fakes, so this needs no nanoodle build and no network.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -330,6 +330,24 @@ test("an interrupted run still has to report", { skip: process.platform === "win
 
 const ONLY_REPORT = { requests: undefined, files: undefined };
 const posix = { skip: process.platform === "win32" };
+
+test("repeated runs hide a tool without losing the interpreter beside it", posix, async () => {
+  const bin = join(dir, "neighbors"), previous = process.env.PATH;
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  symlinkSync(process.execPath, join(bin, "ffmpeg"));
+  const argv = ["/bin/sh", "-c", 'command -v ffmpeg >/dev/null && exit 2; exec node --no-warnings "$@"', "cli", FAKE, "good"];
+  try {
+    process.env.PATH = bin;
+    for (let i = 0; i < 2; i++) {
+      const result = await go("good", { hide: ["ffmpeg"] }, { argv });
+      assert.deepEqual(result.failures, []);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.PATH;
+    else process.env.PATH = previous;
+  }
+});
 
 test("several signals can be sent, and a command that quits need not report", posix, async () => {
   const twice = await go("wait-twice", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
