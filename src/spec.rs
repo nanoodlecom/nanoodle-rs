@@ -435,7 +435,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 63);
+        assert_eq!(node_type_names().len(), 62);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -493,7 +493,7 @@ mod coverage {
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
                 | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" | "lipsync3d"
-                | "creaturebreeder" | "spellforge" | "livingworlds" => true,
+                | "spellforge" | "livingworlds" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

@@ -3,7 +3,7 @@
 //! table. The sealed makers page also checks the result of a Patchling edit.
 
 use crate::motion_director::inline_file;
-use crate::motion_plan::{longer_than, too_long};
+use crate::motion_plan::too_long;
 use crate::requirements::Given;
 use crate::spec::{node_spec, FieldSpec, Kind};
 use crate::unset::js_trim;
@@ -12,10 +12,9 @@ use crate::{json_text, ErrorCode, Link, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
 const WRONG_PLAN: &str = "Use a JSON design plan for the selected asset.";
-const WRONG_PARENT: &str = "Connect the DNA output of a Creature Breeder to each parent, or leave it blank.";
 
 pub(crate) fn is_local(ty: &str) -> bool {
-    matches!(ty, "creaturebreeder" | "spellforge" | "livingworlds")
+    matches!(ty, "spellforge" | "livingworlds")
 }
 
 pub(crate) fn is_step(ty: &str) -> bool {
@@ -36,14 +35,14 @@ pub(crate) fn is_target(node: &Node, field: &str) -> bool {
 
 pub(crate) fn read_target(value: &Value) -> Result<&'static str> {
     value.as_str().and_then(|text| node_spec("artdirector")?.reading("target")?.word(text))
-        .ok_or_else(|| invalid("Choose Creature Breeder, Spell Forge or Living Worlds."))
+        .ok_or_else(|| invalid("Choose Spell Forge or Living Worlds."))
 }
 
 /// A plan can be wired to another director, including one whose target
 /// was chosen by a command-line override.
 fn target(node: &Node) -> Result<&str> {
     if node.ty == "artdirector" {
-        node.fields.get("target").map_or(Ok("creaturebreeder"), read_target)
+        node.fields.get("target").map_or(Ok("spellforge"), read_target)
     } else {
         Ok(&node.ty)
     }
@@ -61,15 +60,11 @@ pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a 
             if link.to_port == "plan" { return Err(mismatched_plan()); }
             continue;
         }
-        let parent = matches!(link.to_port.as_str(), "parentA" | "parentB");
         let problem = match (link.from_port.as_str(), link.to_port.as_str()) {
             (_, "runIf" | "timeoutMs") => continue,
-            ("dna", _) if parent => continue,
             ("plan", "plan") if target(source)? == expected => continue,
             ("plan", "plan") => return Err(mismatched_plan()),
             ("plan", _) => "Connect the design plan to the plan input.",
-            ("dna", _) => WRONG_PARENT,
-            _ if parent => WRONG_PARENT,
             (_, "plan") => "Connect a design plan to this input.",
             _ => continue,
         };
@@ -91,20 +86,6 @@ fn read_plan(value: Option<&Value>) -> Result<Map<String, Value>> {
 
 fn is_color(text: &str) -> bool {
     text.strip_prefix('#').is_some_and(|digits| digits.len() == 6 && digits.bytes().all(|c| c.is_ascii_hexdigit()))
-}
-
-/// Parents contain just the eight fields from the creature generator.
-/// The learned trait vector has a fixed width and integer representation.
-fn is_parent(text: &str, families: &[&str]) -> bool {
-    // As in a plan, each colon must introduce a distinct field.
-    if longer_than(text, 2048) || text.matches(':').count() != 8 { return false; }
-    let Ok(dna) = json_text::parse(text) else { return false };
-    dna["kind"] == "creature" && dna["v"].as_f64() == Some(1.0)
-        && dna.as_object().is_some_and(|fields| fields.len() == 8)
-        && ["family", "crown", "ears", "tail"].iter().all(|key| dna[key].as_str().is_some_and(|name| families.contains(&name)))
-        && dna["color"].as_str().is_some_and(is_color)
-        && dna["traits"].as_array().is_some_and(|traits| traits.len() == 24 && traits.iter().all(|value|
-            value.as_f64().is_some_and(|n| n.fract() == 0.0 && n.abs() <= 10_000.0)))
 }
 
 /// A number in a saved control may be written as text. A number in
@@ -133,12 +114,6 @@ fn check_field(field: &FieldSpec, value: &Value, from_plan: bool) -> Result<()> 
     Ok(())
 }
 
-pub(crate) fn contains_asset(text: &str) -> bool {
-    inline_file(text) || text.to_ascii_lowercase().split(r#""kind""#).skip(1).any(|after| {
-        js_trim(after).strip_prefix(':').is_some_and(|value| js_trim(value).starts_with(r#""creature""#))
-    })
-}
-
 pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
     let known = |key: &str| !given.pending.contains(&key);
     // Only null and blank text take a control's default. Even an empty
@@ -156,21 +131,13 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
                 return Err(NanoodleError::with_code(code, message));
             }
         }
-        if ["prompt", "model"].iter().any(|key| known(key) && node.fields.get(*key).and_then(Value::as_str).is_some_and(contains_asset)) {
+        if ["prompt", "model"].iter().any(|key| known(key) && node.fields.get(*key).and_then(Value::as_str).is_some_and(inline_file)) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidInput,
-                "Art Director takes a text brief and a design plan. Connect artwork and DNA to the asset."));
-        }
-    }
-    if node.ty == "creaturebreeder" {
-        let family = spec.settings.iter().find(|field| field.field == "family").expect("creature families");
-        for key in ["parentA", "parentB"] {
-            if let Some(parent) = control(key) {
-                if !parent.as_str().is_some_and(|s| is_parent(s, &family.options)) { return Err(invalid(WRONG_PARENT)); }
-            }
+                "Art Director takes a text brief and a design plan. Connect artwork to the asset."));
         }
     }
     let plan = read_plan(node.fields.get("plan").filter(|_| known("plan")))?;
-    let settings = spec.settings.iter().filter(|field| !matches!(field.field, "parentA" | "parentB" | "plan"));
+    let settings = spec.settings.iter().filter(|field| field.field != "plan");
     if plan.keys().any(|key| !settings.clone().any(|item| item.field == key)) {
         return Err(invalid(WRONG_PLAN));
     }

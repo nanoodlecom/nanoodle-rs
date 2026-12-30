@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.14.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.15.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -156,7 +156,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | runs | node types |
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
-| local 3D rendering | slice-3d, sprite-stack-render, render3d, lipsync3d, creaturebreeder, livingworlds |
+| local 3D rendering | slice-3d, sprite-stack-render, render3d, lipsync3d, livingworlds |
 | local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, spellforge, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
 | NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, animated¶, facerig¶, motiondirector, artdirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
@@ -200,7 +200,7 @@ The link has to start with `https://`, and it must not lead to your own computer
   Chromium previews and checks the result locally.
 
 **render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **transitionimage**, **qr** in another `look` than `plain`, **game**,
-**draw2d**, **build3d**, **animated**, **creaturebreeder**, **livingworlds**, **spellforge**, **artdirector**
+**draw2d**, **build3d**, **animated**, **livingworlds**, **spellforge**, **artdirector**
 and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
 
@@ -263,11 +263,11 @@ with the same `--out`. It sends only what is missing. The parts wait in `unfinis
 In code, the next `run` of the same `Workflow` does that. To keep parts for another process, set
 [`Ctx::parts`](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/DESIGN.md#client-options).
 
-### Make a creature, a spell and an island
+### Make a 3D model, a spell and an island
 
 Try [lagoon.json](https://github.com/nanoodlecom/nanoodle-rs/blob/main/examples/lagoon.json).
-It grows an island, then uses the island preview as the palette for a reef creature and a
-portal. All three run locally in Chromium without a key.
+It grows an island, then uses the island preview as the palette for a portal.
+Both steps run locally in Chromium without a key.
 
 ```sh
 nanoodle-rs run examples/lagoon.json --set n1.seed=17 --save-step n1 --out ./lagoon --json
@@ -275,19 +275,18 @@ nanoodle-rs run examples/lagoon.json --set n1.seed=17 --save-step n1 --out ./lag
 
 | Step | Try changing | What to connect |
 |---|---|---|
-| Creature Breeder (`creaturebreeder`) | `family`, `ears`, `mutation` and the percentage of parent B in `blend` | Send `model` to a GLB input. Send `dna` to another breeder’s `parentA` or `parentB`. |
 | Spell Forge (`spellforge`) | `spell`, `blendWith`, `blend`, `intensity`, `frames` and `duration` | Connect `sheet` to Animate 2D’s `image` and `layout` to its `layout`. Use `image` for a single pose. |
 | Living Worlds (`livingworlds`) | `biome`, `relief`, `forest`, `village` and `river` | Send `model` to a GLB input. Read the island map from the `map` text output. |
 
 Each step accepts a `seed` from 0 to 9999 and a hex `color` like `#48c4ab`. An optional
 picture on `image` supplies the accent color locally. A JSON `plan` like
 `{"spell":"frost","frames":12}` overrides the controls it names. Keep the complete
-`plan` output to replay those settings on the same kind of step. For a cross, keep the
-parent DNA too. Use the same release to reproduce the art, since new ParticleGAN
+`plan` output to replay those settings on the same kind of step.
+Use the same release to reproduce the art, since new ParticleGAN
 weights can change what a seed produces.
 
 To edit by text, wire the `plan` output of **Art Director** (`artdirector`) to the asset’s `plan` input.
-Set `target` to the asset’s type. It defaults to `creaturebreeder`. For example, these fields
+Set `target` to `spellforge` (the default) or `livingworlds`. For example, these fields
 edit a spell with Google Helium.
 
 ```json
@@ -300,16 +299,20 @@ edit a spell with Google Helium.
 ```
 
 Art Director sends the brief and starting settings in one paid chat request. Patchling
-applies the edit in memory. The palette picture and parent DNA stay on the local steps.
+applies the edit in memory. The palette picture stays on the local steps.
 If the edit fails, the report keeps the charge and the director makes no repair request.
 
+For a custom 3D model, add **Build 3D** (`build3d`) with its own `prompt` and chat
+`model`. Send its `model` output to a GLB input such as `animated.mesh` or `game.mesh`.
+
 [directed-trio.json](https://github.com/nanoodlecom/nanoodle-rs/blob/main/examples/directed-trio.json)
-runs three independent edits in parallel. The inputs are `Creature brief`, `Spell brief`
-and `Island brief`. **This example makes three paid chat requests.** To use the included
-briefs and save each director’s plan alongside the assets, run the following command.
+builds a reef dragon while two Art Directors edit a spell and an island. The inputs are
+`Model brief`, `Spell brief` and `Island brief`. **This example makes three paid chat
+requests** with Google Helium. It sets Build 3D’s `rounds` to zero to disable repairs.
+Run it with the included briefs and save both design plans alongside the assets.
 
 ```sh
-nanoodle-rs run examples/directed-trio.json --max-concurrency 3 --save-step n1 --save-step n2 --save-step n3 --out ./directed --json
+nanoodle-rs run examples/directed-trio.json --max-concurrency 3 --save-step n2 --save-step n3 --out ./directed --json
 ```
 
 ### Build a game

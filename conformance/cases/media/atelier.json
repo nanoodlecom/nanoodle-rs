@@ -1,59 +1,5 @@
 [
   {
-    "name": "creature-and-dna",
-    "requires": [
-      "chrome"
-    ],
-    "killAfterMs": 240000,
-    "serial": true,
-    "graph": {
-      "nodes": [
-        {
-          "id": "a",
-          "type": "creaturebreeder",
-          "name": "Result",
-          "fields": {
-            "family": "storm",
-            "seed": 23,
-            "blend": 50,
-            "mutation": 20,
-            "ears": 85,
-            "color": "#f4a261"
-          }
-        }
-      ],
-      "links": []
-    },
-    "expect": {
-      "statuses": {
-        "a": "done"
-      },
-      "outputs": {
-        "Result": {
-          "$media": "model/gltf-binary"
-        }
-      },
-      "requestCount": 0,
-      "costUsd": 0,
-      "report": {
-        "extraOutputs": {
-          "a": {
-            "sheet": {
-              "$media": "image/png"
-            },
-            "image": {
-              "$media": "image/png"
-            },
-            "dna": {
-              "$contains": "\"kind\":\"creature\""
-            },
-            "plan": "{\n  \"family\": \"storm\",\n  \"seed\": 23,\n  \"blend\": 50,\n  \"mutation\": 20,\n  \"ears\": 85,\n  \"color\": \"#f4a261\"\n}"
-          }
-        }
-      }
-    }
-  },
-  {
     "name": "spell-and-layout",
     "requires": [
       "chrome"

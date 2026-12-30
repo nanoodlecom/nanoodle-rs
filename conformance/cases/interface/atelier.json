@@ -53,7 +53,6 @@
             "key": "d.target",
             "def": "spellforge",
             "options": [
-              "creaturebreeder",
               "spellforge",
               "livingworlds"
             ]
@@ -100,7 +99,7 @@
     }
   },
   {
-    "name": "parents-stay-visible",
+    "name": "default-is-spell-forge",
     "command": "inspect",
     "graph": {
       "nodes": [
@@ -110,13 +109,13 @@
           "name": "Plan",
           "fields": {
             "model": "google/gemini-4-helium",
-            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
-            "target": "creaturebreeder"
+            "prompt": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17."
           }
         },
         {
           "id": "s",
-          "type": "creaturebreeder",
+          "type": "spellforge",
+          "name": "Fog",
           "fields": {}
         }
       ],
@@ -135,21 +134,35 @@
     },
     "expect": {
       "report": {
+        "inputs": [
+          {
+            "key": "Plan",
+            "nodeId": "d",
+            "field": "prompt",
+            "def": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17."
+          }
+        ],
         "settings": [
           {
-            "key": "d.model"
+            "key": "d.model",
+            "def": "google/gemini-4-helium"
           },
           {
-            "key": "d.target"
+            "key": "d.target",
+            "def": "spellforge",
+            "options": [
+              "spellforge",
+              "livingworlds"
+            ]
           },
           {
             "key": "d.plan"
-          },
+          }
+        ],
+        "outputs": [
           {
-            "key": "s.parentA"
-          },
-          {
-            "key": "s.parentB"
+            "key": "Fog",
+            "type": "spellforge"
           }
         ]
       }

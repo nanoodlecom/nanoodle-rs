@@ -1,6 +1,6 @@
 //! Game, Draw 2D and Build 3D play and repair a generated program. Animated
-//! edits and checks keyframes. Art Director edits a design plan. Three
-//! local makers use that plan to draw a creature, spell or island.
+//! edits and checks keyframes. Art Director edits a design plan. Two
+//! local makers use that plan to draw a spell or island.
 //! The shared loop is Nanoodle's code, which runs
 //! in a page of its own ([`loop_page`]). What it needs from outside, it asks
 //! for here.
@@ -41,7 +41,6 @@ pub(crate) enum Maker {
     Animated,
     FaceRig,
     LipSync3d,
-    CreatureBreeder,
     SpellForge,
     LivingWorlds,
     ArtDirector,
@@ -57,7 +56,6 @@ impl Maker {
             Maker::Animated => "Animated",
             Maker::FaceRig => "Face Rig",
             Maker::LipSync3d => "Lip Sync 3D",
-            Maker::CreatureBreeder => "Creature Breeder",
             Maker::SpellForge => "Spell Forge",
             Maker::LivingWorlds => "Living Worlds",
             Maker::ArtDirector => "Art Director",
@@ -65,7 +63,7 @@ impl Maker {
     }
 
     fn draws_asset(self) -> bool {
-        matches!(self, Maker::CreatureBreeder | Maker::SpellForge | Maker::LivingWorlds)
+        matches!(self, Maker::SpellForge | Maker::LivingWorlds)
     }
 
     /// The rounds of a step that sets none, and the most.
@@ -148,7 +146,7 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
     });
     let most_chats = if maker.draws_asset() || maker == Maker::ArtDirector {
         // Only the registered settings for this node belong in the maker job.
-        // A director never receives the palette image or parental DNA.
+        // A director never receives the palette image.
         for field in node.spec().into_iter().flat_map(|spec| &spec.settings).map(|item| item.field) {
             if field != "model" {
                 if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }

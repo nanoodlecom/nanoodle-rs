@@ -305,7 +305,7 @@ impl Driver<'_> {
             // This step only edits a JSON document in the original sealed page.
             // It needs no second browser and may never pay for media or repairs.
             let text_only = message["messages"].as_array().is_some_and(|rows| rows.iter().all(|row| {
-                row["content"].as_str().is_some_and(|text| !crate::asset_design::contains_asset(text))
+                row["content"].as_str().is_some_and(|text| !crate::motion_director::inline_file(text))
             }));
             if !text_only || message["stream"] != false || message["effort"] != "low" {
                 return refuse("a chat outside the Art Director plan");
@@ -344,7 +344,7 @@ impl Driver<'_> {
             if !self.job.maker.outputs().contains(&port.as_str()) {
                 return refuse("other outputs");
             }
-            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues" | "dna" | "plan")
+            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues" | "plan")
                 || port == "map" && self.job.maker == Maker::LivingWorlds {
                 let Value::String(text) = value else { return refuse("an output of another kind") };
                 outputs.insert(port, self.with_words(&text, "\nstopped early: ", 240).into());
@@ -473,7 +473,7 @@ impl Maker {
             Maker::Animated => &["survey", "animate"],
             Maker::FaceRig => &["preview"],
             Maker::LipSync3d => &["decode", "preview"],
-            Maker::CreatureBreeder | Maker::SpellForge | Maker::LivingWorlds => &["palette", "preview"],
+            Maker::SpellForge | Maker::LivingWorlds => &["palette", "preview"],
             Maker::ArtDirector => &[],
         }
     }
@@ -485,7 +485,6 @@ impl Maker {
             Maker::Build3d | Maker::Animated => &["model", "image", "sheet", "report"],
             Maker::FaceRig => &["model", "image", "sheet", "controls", "report"],
             Maker::LipSync3d => &["model", "image", "sheet", "controls", "report", "audio", "cues"],
-            Maker::CreatureBreeder => &["model", "image", "sheet", "dna", "plan", "report"],
             Maker::SpellForge => &["image", "sheet", "layout", "plan", "report"],
             Maker::LivingWorlds => &["model", "image", "sheet", "map", "plan", "report"],
             Maker::ArtDirector => &["plan"],
