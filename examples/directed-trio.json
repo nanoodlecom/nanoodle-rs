@@ -4,14 +4,12 @@
   "lid": 4,
   "nodes": [
     {
-      "id": "n1", "type": "artdirector", "name": "Creature brief", "x": 40, "y": 40,
+      "id": "n1", "type": "build3d", "name": "Model brief", "x": 40, "y": 40,
       "fields": {
-        "model": "google/gemini-4-helium", "target": "creaturebreeder",
-        "prompt": "Give the keeper reef dragon gills.",
-        "plan": {"ears": 70, "seed": 48}
+        "model": "google/gemini-4-helium", "rounds": 0,
+        "prompt": "Build a little turquoise reef dragon with coral horns and a curled tail. Give it an idle loop with a slow tail sway."
       }
     },
-    {"id": "n4", "type": "creaturebreeder", "x": 640, "y": 40, "fields": {}},
     {
       "id": "n2", "type": "artdirector", "name": "Spell brief", "x": 40, "y": 1040,
       "fields": {
@@ -32,7 +30,6 @@
     {"id": "n6", "type": "livingworlds", "x": 640, "y": 2040, "fields": {}}
   ],
   "links": [
-    {"id": "l1", "from": {"node": "n1", "port": "plan"}, "to": {"node": "n4", "port": "plan"}},
     {"id": "l2", "from": {"node": "n2", "port": "plan"}, "to": {"node": "n5", "port": "plan"}},
     {"id": "l3", "from": {"node": "n3", "port": "plan"}, "to": {"node": "n6", "port": "plan"}}
   ]

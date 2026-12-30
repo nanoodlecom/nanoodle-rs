@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 (2026-12-30)
+
+### Changed
+- **Build 3D** now creates the reef dragon in `directed-trio.json`. It takes its own prompt and model. The free `lagoon.json` example runs Spell Forge and Living Worlds locally.
+- **Art Director** edits plans for Spell Forge (the default) and Living Worlds. Saved workflows with a retired step or target stop before a paid request. Add Build 3D explicitly to generate a custom model.
+
 ## 0.14.0 (2026-12-29)
 
 ### Added
