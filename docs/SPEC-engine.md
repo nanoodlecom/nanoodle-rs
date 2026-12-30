@@ -1149,7 +1149,16 @@ Any other model that is not in the catalog gets every wire. The names are `last_
 
 This is for executors with a cost estimate. The cases are in `conformance/estimates/video.json`. *Rate* means the price of one second, taken for the resolution of the run. A `size` such as `720p_9:16` names that resolution when the row has no `resolution` of its own. The estimate prices the job and the references that the rules above send, so references over the limit of the model cost nothing. An optional input that is still empty counts as filled: the estimate is made before a run, and the run can fill it. A wire from [`images`](#media-on-a-wire) into an input that takes the whole list brings as many pictures as [its step will make](#picture-sets). When that is not known, the price is the dearer one of a single picture and of as many as the model takes. It is a guess when these two differ. That holds for `edit` and `model3d` too.
 
-A source clip and each reference clip count as long as the new video, because their real length is seldom known before the run. Reference clips together count up to the seconds that the entry states: `max_reference_video_seconds`, `maximum_reference_video_seconds`, `max_reference_seconds` in `with_video_reference`, or `N s combined`, `N s total` or `capped at N` in its texts. A price that rests on such a length is a guess, and so is any price that a source clip changes, unless the entry says that only the new seconds are billed: `generated output seconds`, `only new seconds` or `rate x output seconds`.
+When a job gives a formula for source seconds, use the measured length of the video on the wire or a positive numeric duration from its step. With no clip or no positive length the step is unpriced. An uncertain length gives a guess. Ignore spaces in the two formulas below. Use the rate for the requested resolution in the job's own `per_second_by_resolution` table.
+
+| Job on `vedit` | Catalog `billing` | Seconds to charge |
+| --- | --- | --- |
+| `video_extend` | `new + max(ceil(2 * new / 3), min(30, ceil(source)))` | New seconds plus the greater of two thirds of the new seconds rounded up and the source seconds rounded up and capped at 30 |
+| `video_edit` or `motion_control` | `max(4, ceil(source))` | Source seconds rounded up, at least four. The output duration has no effect |
+
+A saved mode takes precedence over `task` unless the mode is `auto`. With neither selected, use the edit price for a source clip.
+
+For the other rules below a source clip and each reference clip count as long as the new video, because their real length is seldom known before the run. Reference clips together count up to the seconds that the entry states: `max_reference_video_seconds`, `maximum_reference_video_seconds`, `max_reference_seconds` in `with_video_reference`, or `N s combined`, `N s total` or `capped at N` in its texts. A price that rests on such a length is a guess, and so is any price that a source clip changes, unless the entry says that only the new seconds are billed: `generated output seconds`, `only new seconds` or `rate x output seconds`.
 
 A `vedit` step that sends no length makes a video as long as its source clip, which is the `duration` of the step before. That is certain behind an upload, a `render3d`, or a step that sends the length to a model that takes one. Otherwise it is a guess, and so is a length that is not among those the model lists. With a sound for the lips the longer one of the two counts, except for new lips, the sound in whole seconds, and it is a guess unless both are equal. A rate for a number of frames makes the price a guess too.
 
@@ -1166,7 +1175,7 @@ A price in `input_video_second` can go by the size of the clip, which only a run
 
 A [list of shots](#a-list-of-shots) that goes out in place of the prompt sets the length when its text is known. A list that is not known makes the price a guess.
 
-The first of these that the entry has gives the price. Where the table names two keys, both spellings are in use, and a value can be a number, a table by resolution, or an object with `per_second_by_resolution`.
+For jobs without one of the source formulas above, the first of these that the entry has gives the price. Where the table names two keys, both spellings are in use, and a value can be a number, a table by resolution, or an object with `per_second_by_resolution`.
 
 | The run | The entry has | Seconds billed at that rate |
 | --- | --- | --- |
