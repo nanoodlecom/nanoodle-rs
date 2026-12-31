@@ -1301,6 +1301,18 @@ When a job gives a formula for source seconds, use the measured length of the vi
 
 A saved mode takes precedence over `task` unless the mode is `auto`. With neither selected, use the edit price for a source clip.
 
+The following `vedit` prices also require a source length. Use the resolution and new duration that the run sends after fitting them to the catalog. A required rate must be positive and listed for that exact tier. A missing rate, an unknown variant or a refused clip leaves the step unpriced.
+
+| Catalog terms | Charge |
+| --- | --- |
+| Seedance 2.0 Turbo and Fast Turbo, with source, output and combined minimum rates | Round the source up to at least two seconds. Use the greater of the separate source and output charges and the minimum rate times the sum of both lengths |
+| Seedance 2.0 Mini, where standard and turbo bill both clips | Add the output seconds to the rounded-up source seconds, at least two for standard and one for turbo. Multiply by the selected variant's rate, using the catalog variant default when omitted |
+| `seedance25-flash` | Require a whole-second source. Edit and motion bill its length once at their respective rates, from 4 to 30 seconds. Extension takes a 1 to 30 second source and bills the new segment plus the greatest of the source, two seconds and two thirds of the new segment rounded up |
+| `USD/input_video_second` with a per-resolution rate | Round up and clamp to the billable interval. If the entry refuses longer clips, leave them unpriced. A `source` tier following the clip takes precedence over an old resolution setting |
+| `USD/driving_video_second` | Round up to at least the billable minimum. A source longer than the maximum is refused |
+| A named `video-edit` with `USD/rounded_source_second` | Round the source up, then clamp to the mode's minimum and maximum |
+| A named `video-extend` with `USD/added_second` | Require at least the mode's minimum source length. Charge only the new whole seconds within its output interval |
+
 For the other rules below a source clip and each reference clip count as long as the new video, because their real length is seldom known before the run. Reference clips together count up to the seconds that the entry states: `max_reference_video_seconds`, `maximum_reference_video_seconds`, `max_reference_seconds` in `with_video_reference`, or `N s combined`, `N s total` or `capped at N` in its texts. A price that rests on such a length is a guess, and so is any price that a source clip changes, unless the entry says that only the new seconds are billed: `generated output seconds`, `only new seconds` or `rate x output seconds`.
 
 A `vedit` step that sends no length makes a video as long as its source clip, which is the `duration` of the step before. That is certain behind an upload, a `render3d`, or a step that sends the length to a model that takes one. Otherwise it is a guess, and so is a length that is not among those the model lists. With a sound for the lips the longer one of the two counts, except for new lips, the sound in whole seconds, and it is a guess unless both are equal. A rate for a number of frames makes the price a guess too.
