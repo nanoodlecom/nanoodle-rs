@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1 (2026-12-31)
+
+### Fixed
+- Skeleton and Local Skeleton now recognize the same whitespace as the editor when checking fitting notes for inline media. This covers U+FEFF and U+0085.
+- Moveset checks the playback speed before asking for a missing mesh. A connected value takes precedence over the saved speed.
+
 ## 0.16.0 (2026-12-31)
 
 ### Added

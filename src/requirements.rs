@@ -23,7 +23,7 @@ use crate::spec::{port_number, Kind, Runs};
 use crate::split_text::{check_names, split_text};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcript::{public_link, Output};
-use crate::unset::js_trim;
+use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
@@ -159,7 +159,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
                     let at_word = |i| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
                     js_trim(&text).starts_with("data:") || text.match_indices("blob:").any(|(i, _)| at_word(i))
                         || text.match_indices("data:").any(|(i, _)| {
-                            at_word(i) && text[i..].split_whitespace().next().is_some_and(|part| part.contains(','))
+                            at_word(i) && text[i..].split(js_space).next().is_some_and(|part| part.contains(','))
                         })
                 }) {
                     return Err(invalid("Use text for Skeleton’s model and fitting notes."));
@@ -196,6 +196,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
                 }
             }
         }
+        check.limits()?; // Check speed before a missing mesh, like the other Moveset options.
     }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
@@ -338,7 +339,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         check.chat_model()?;
     }
     check.request_settings()?;
-    check.limits()?;
+    if ty != "moveset" { check.limits()?; }
     local_media::check_settings(node, |field| check.known(field))?;
     if ty == "qr" {
         qr_code::check_sides(node, |port| check.has(port))?;
@@ -657,6 +658,10 @@ impl Check<'_> {
             let (min, max) = (spec.min.unwrap_or(f64::NEG_INFINITY), spec.max.unwrap_or(f64::INFINITY));
             let Some(value) = self.node.fields.get(spec.field).filter(|_| spec.kind == Kind::Number).and_then(number) else { continue };
             if !(min..=max).contains(&value) {
+                if self.node.ty == "moveset" && spec.field == "speed" {
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting,
+                        format!("Choose a Moveset speed from {min} to {max}.")));
+                }
                 let range = if max.is_finite() { format!("between {min} and {max}") } else { format!("at least {min}") };
                 return Err(NanoodleError::with_code(
                     ErrorCode::InvalidSetting, format!("{} must be {range} — got {}", spec.field, number_text(value)),
