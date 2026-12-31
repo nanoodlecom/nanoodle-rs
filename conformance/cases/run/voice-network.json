@@ -408,6 +408,123 @@
   }
  },
  {
+  "name": "voice-overrides",
+  "apiKey": null,
+  "graph": {
+   "v": 1,
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "fields": {
+      "speaker": "bright",
+      "delivery": "upbeat",
+      "pace": 100,
+      "pronunciations": "Nyx = mix"
+     }
+    }
+   ],
+   "links": []
+  },
+  "settings": {
+   "v.speaker": "warm",
+   "v.delivery": "gentle",
+   "v.pace": "75",
+   "v.pronunciations": "Nyx=nicks"
+  },
+  "expect": {
+   "statuses": {
+    "v": "done"
+   },
+   "requests": [],
+   "costUsd": 0,
+   "costExact": true,
+   "outputs": {
+    "Voice Network": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"warm\",\"delivery\":\"gentle\",\"pace\":75,\"pronunciations\":\"nyx = nicks\"}"
+   }
+  }
+ },
+ {
+  "name": "voice-object",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Read this.",
+      "voice": {
+       "toString": "text"
+      }
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "voice-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Read this.",
+      "voice": []
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "delivery-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "voicenet",
+     "fields": {
+      "delivery": [
+       "gentle"
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
   "name": "malformed-pace",
   "graph": {
    "nodes": [

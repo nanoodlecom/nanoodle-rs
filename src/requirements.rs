@@ -201,8 +201,8 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         }
         check.limits()?; // Check speed before a missing mesh, like the other Moveset options.
     }
-    if ty == "game" && !trimmed(node, "voice").is_empty() {
-        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Connect Voice Network to Network on Game."));
+    if ty == "game" && (!check.is_empty("voice") || node.fields.get("voice").is_some_and(Value::is_array)) {
+        return Err(invalid("Connect Voice Network to Network on Game."));
     }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
@@ -430,6 +430,12 @@ impl Check<'_> {
                 return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Face Rig takes text here. Connect the GLB to the mesh input."));
             }
             return Ok(());
+        }
+        // A saved choice or switch can retain an object or array, which field_str would read as absent.
+        for field in ["mode", "expression", "blink"] {
+            if self.known(field) && self.node.fields.get(field).and_then(not_scalar).is_some() {
+                return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Check Lip Sync 3D's {field} setting.")));
+            }
         }
         let value = |k| self.node.fields.get(k).filter(|_| self.known(k)).and_then(number);
         let source = text("mode");
