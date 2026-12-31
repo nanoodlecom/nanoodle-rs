@@ -562,6 +562,62 @@
     }
    ]
   },
+  "collisionnet": {
+   "title": "Collision Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "rubber",
+      "stone",
+      "gel"
+     ],
+     "default": "rubber"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "combine": {
    "title": "Combine videos",
    "runs": "local",
@@ -1227,6 +1283,62 @@
     }
    ]
   },
+  "effectsnet": {
+   "title": "Effects Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "sparks",
+      "dust",
+      "bloom"
+     ],
+     "default": "sparks"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "endpoint": {
    "title": "Custom endpoint",
    "runs": "endpoint",
@@ -1456,7 +1568,10 @@
    "portAliases": {},
    "inputPorts": [
     "audio",
-    "game"
+    "collision",
+    "effects",
+    "game",
+    "steering"
    ],
    "inputPortFamilies": [
     "^image\\d*$",
@@ -4476,6 +4591,62 @@
      "label": "End yaw",
      "kind": "number",
      "default": "360"
+    }
+   ]
+  },
+  "steeringnet": {
+   "title": "Steering Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "seek",
+      "orbit",
+      "evade"
+     ],
+     "default": "seek"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
     }
    ]
   },

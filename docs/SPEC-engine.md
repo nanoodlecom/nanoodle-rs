@@ -708,6 +708,19 @@ It ends when every check holds, or after `rounds` repairs. The default is 3, the
 - `reasoningEffort: default` sends the effort that the model was tested with, when it has one.
 - `report` starts with `finished` or `not finished`.
 
+### Game networks
+
+Each local step returns one compact JSON string on `network`. For example, the default Collision Network returns `{"version":1,"kind":"collision","style":"rubber","strength":70,"seed":1}`. The settings follow this order. Trim surrounding spaces and use the defaults for missing, null or blank fields. Style names are lowercase. Strength and seed are whole numbers in the listed ranges. Stored or wired text for a number must contain decimal digits only. Reject invalid fields with `invalid-input` as soon as they are known, before any paid request when possible. These steps require no model choice, key, browser or network access.
+
+Game's optional `collision`, `effects` and `steering` inputs accept only the `network` output of `collisionnet`, `effectsnet` and `steeringnet`, respectively. A mismatched source or a file wired to a Network setting is an `invalid-target-port`. A recipe can also feed an ordinary text input.
+
+The game page provides `window.kitNetwork` with only the connected methods and their `settings`. On a change to a saved game, keep its recipes and replace each kind rewired. The build and repair prompts describe the interface and styles. The code and trained weights stay in the local page. Regenerate that code from the recipes when editing, and reject an invalid or unsupported recipe before calling the model.
+
+- `collision(a, b, options)` tests circles (`r`), centered axis-aligned rectangles (`w`, `h`) or a mix. It returns null on a miss, otherwise a contact and position and velocity updates for each body. With `options.dt` up to one second, test before moving. The result stops at first contact `hit.time` seconds into that step. Advance the remainder separately. A mass of zero fixes a body. The network shapes rebound, friction, visual compression and recovery time. The geometry and impulse solver decide contact and separation.
+- `effects(hit, options)` returns particles with starting positions, velocities, acceleration, color, radius, delay and lifetime. It accepts the contact above or a point with optional energy and direction.
+- `steering(actor, target, options)` returns a velocity capped by the caller's speed. Actors can approach, orbit or evade a moving target.
+- The methods leave arguments unchanged. Use seconds and game units. A seed and an optional event number choose repeatable variations. Keep the event stable for one actor. Per-call style, seed and strength overrides leave the wired defaults intact.
+
 ### A drawing or a 3D model as code
 
 `draw2d` and `build3d` ask a chat model for a short script instead of a file. The step runs the script in Chromium, as it runs a game, and turns it into files:

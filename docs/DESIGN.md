@@ -181,6 +181,7 @@ Source, by task:
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `asset_design` | Check design settings, compatible plans and the Art Director brief before a paid step runs |
+| `game_networks` | Validate local collision, effects and steering settings and write recipes that Game reads separately from media |
 | `motion_director`, `motion-director.txt`, `motion_diff` | [Motion director](SPEC-motion-diff.md) sends one chat request, then applies the reply to one file in memory |
 | `motion_plan`, `motion` | Validate animation and transition plans, sprite pairs, particle settings and the end word before a run |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |

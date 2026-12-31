@@ -195,6 +195,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
+| `collisionnet` | style | select | `rubber` | rubber, stone, gel |
+| `collisionnet` | strength | number | `70` | 0 to 100 |
+| `collisionnet` | seed | number | `1` | 0 to 9999 |
 | `combine` | dedup | boolean | `true` | true, false |
 | `compare` | op | select | `at least` | at least, at most, equals, contains |
 | `compare` | value | text | — | — |
@@ -224,6 +227,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `edit` | aspect | select | blank | — |
 | `edit` | variations | number | `1` | — |
 | `edit` | seed | number | — | — |
+| `effectsnet` | style | select | `sparks` | sparks, dust, bloom |
+| `effectsnet` | strength | number | `70` | 0 to 100 |
+| `effectsnet` | seed | number | `1` | 0 to 9999 |
 | `endpoint` | url | text | `http://127.0.0.1:8787/v1/chat/completions` | — |
 | `endpoint` | mode | select | `chat` | suggested: chat, image, video, audio, json |
 | `endpoint` | model | text | `local` | — |
@@ -385,6 +391,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `sprite-stack-render` | fps | number | `24` | 1 to 60 |
 | `sprite-stack-render` | yawStart | number | `0` | — |
 | `sprite-stack-render` | yawEnd | number | `360` | — |
+| `steeringnet` | style | select | `seek` | seek, orbit, evade |
+| `steeringnet` | strength | number | `70` | 0 to 100 |
+| `steeringnet` | seed | number | `1` | 0 to 9999 |
 | `transcribe` | language | text | `auto` | — |
 | `transcribe` | output | select | `text` | text, times, srt, speakers |
 | `transcribe` | url | text | — | — |

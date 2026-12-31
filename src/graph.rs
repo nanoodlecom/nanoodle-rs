@@ -222,9 +222,19 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
         ));
     }
     let output = source.spec()?;
+    if target.ty == "game" {
+        if let Some(expected) = crate::game_networks::step_for(&link.to_port) {
+            if source.ty != expected || link.from_port != "network" {
+                let title = node_spec(expected).expect("registered Game network").title;
+                return issue(ErrorCode::InvalidTargetPort, format!("{link}: {} takes only the network output of {title}", link.to_port));
+            }
+        }
+    }
     let design = crate::asset_design::is_step(&target.ty);
-    if (design || crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "skeleton" | "localskeleton" | "moveset" | "facerig" | "lipsync3d")) && !is_run_if(link) {
+    let network = crate::game_networks::is_step(&target.ty);
+    if (design || network || crate::spec::is_motion_step(&target.ty) || matches!(target.ty.as_str(), "transitionvideo" | "animated" | "skeleton" | "localskeleton" | "moveset" | "facerig" | "lipsync3d")) && !is_run_if(link) {
         let (kind, message) = match link.to_port.as_str() {
+            _ if network => (Kind::Text, "Connect text to this network setting."),
             "image" if design => (Kind::Image, "Connect a picture to Palette image."),
             _ if design => (Kind::Text, "Connect text to this design setting."),
             "mesh" if target.ty == "facerig" => (Kind::Model3d, "Connect a GLB model to Face Rig."),

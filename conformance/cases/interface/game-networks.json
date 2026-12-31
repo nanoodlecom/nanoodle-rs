@@ -1,0 +1,75 @@
+[
+  {
+    "name": "three-kinds-one-game",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {}
+        },
+        {
+          "id": "e",
+          "type": "effectsnet",
+          "fields": {}
+        },
+        {
+          "id": "s",
+          "type": "steeringnet",
+          "fields": {}
+        },
+        {
+          "id": "g",
+          "type": "game",
+          "fields": {
+            "model": "chat",
+            "prompt": "A snail in a bubble."
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "c", "port": "network"},
+          "to": {"node": "g", "port": "collision"}
+        },
+        {
+          "from": {"node": "e", "port": "network"},
+          "to": {"node": "g", "port": "effects"}
+        },
+        {
+          "from": {"node": "s", "port": "network"},
+          "to": {"node": "g", "port": "steering"}
+        }
+      ]
+    },
+    "expect": {
+      "report": {
+        "inputs": {
+          "$contains": {
+            "nodeId": "g",
+            "field": "prompt",
+            "def": "A snail in a bubble."
+          }
+        },
+        "settings": {
+          "$contains": {
+            "key": "e.style",
+            "def": "sparks",
+            "options": [
+              "sparks",
+              "dust",
+              "bloom"
+            ]
+          }
+        },
+        "outputs": [
+          {
+            "type": "game",
+            "key": "Game"
+          }
+        ]
+      }
+    }
+  }
+]

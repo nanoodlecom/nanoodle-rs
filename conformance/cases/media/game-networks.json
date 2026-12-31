@@ -1,0 +1,161 @@
+[
+  {
+    "name": "build-and-rewire",
+    "note": "All Game network recipes reach the playable page. An edit replaces the Effects Network, retains two others, and omits the trained weights from chat.",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 180000,
+    "serial": true,
+    "env": {
+      "NANOODLE_CHROME_NO_SANDBOX": "1"
+    },
+    "assets": {
+      "game": {
+        "fixture": "../../fixtures/small-game.html",
+        "swap": {
+          "const GOAL = 800, SPEED = 200;": "const GOAL = 800, SPEED = 200;\nconst hit = kitNetwork.collision({ x: 0, y: 0, r: 8, vx: 140 }, { x: 16, y: 0, r: 8, mass: 0 });\nconst sparks = kitNetwork.effects(hit);\nconst enemy = kitNetwork.steering({ x: 0, y: 0 }, { x: 100, y: 0 });\nif (!(hit.a.vx < 0 && sparks.length && enemy.vx > 0 && kitNetwork.settings.effects.style === (SPEED === 200 ? \"dust\" : \"bloom\"))) throw Error(\"Missing or wrong Game network\");"
+        }
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {}
+        },
+        {
+          "id": "e",
+          "type": "effectsnet",
+          "fields": {
+            "style": "dust"
+          }
+        },
+        {
+          "id": "s",
+          "type": "steeringnet",
+          "fields": {}
+        },
+        {
+          "id": "f",
+          "type": "effectsnet",
+          "fields": {
+            "style": "bloom"
+          }
+        },
+        {
+          "id": "g",
+          "type": "game",
+          "fields": {
+            "model": "m",
+            "prompt": "walk to the flag",
+            "rounds": 0
+          }
+        },
+        {
+          "id": "h",
+          "type": "game",
+          "fields": {
+            "model": "m",
+            "prompt": "walk faster and use bloom",
+            "rounds": 1
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "c", "port": "network"},
+          "to": {"node": "g", "port": "collision"}
+        },
+        {
+          "from": {"node": "e", "port": "network"},
+          "to": {"node": "g", "port": "effects"}
+        },
+        {
+          "from": {"node": "s", "port": "network"},
+          "to": {"node": "g", "port": "steering"}
+        },
+        {
+          "from": {"node": "g", "port": "game"},
+          "to": {"node": "h", "port": "game"}
+        },
+        {
+          "from": {"node": "f", "port": "network"},
+          "to": {"node": "h", "port": "effects"}
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "turns": [
+          "```html\n{{text:game}}\n```",
+          "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 230;\n```"
+        ]
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "c": "done",
+        "e": "done",
+        "s": "done",
+        "f": "done",
+        "g": "done",
+        "h": "done"
+      },
+      "costUsd": 0.02,
+      "costExact": true,
+      "ordered": true,
+      "report": {
+        "extraOutputs": {
+          "h": {
+            "report": {
+              "$re": "^finished: every check holds"
+            }
+          }
+        }
+      },
+      "requests": [
+        {
+          "body": {
+            "messages": {
+              "$contains": {
+                "role": "user",
+                "content": {
+                  "$re": "^(?![\\s\\S]*(?:function gameBehaviors|function unpackGenerator|nanoodle-files-networks))(?=[\\s\\S]*kitNetwork\\.collision)(?=[\\s\\S]*kitNetwork\\.steering)[\\s\\S]*effects \\(dust,"
+                }
+              }
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": {
+              "$contains": {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": {
+                      "$re": "^(?![\\s\\S]*(?:function gameBehaviors|function unpackGenerator|nanoodle-files-networks))(?=[\\s\\S]*kitNetwork\\.collision)(?=[\\s\\S]*kitNetwork\\.steering)[\\s\\S]*effects \\(bloom,"
+                    }
+                  },
+                  {
+                    "type": "image_url",
+                    "image_url": {
+                      "url": {
+                        "$media": "image/jpeg"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+]

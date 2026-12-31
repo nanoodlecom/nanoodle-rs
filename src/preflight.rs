@@ -742,6 +742,7 @@ impl Plan<'_> {
         let node = &*self.nodes[index];
         let text_of = |link: &Link| self.sure_text(link);
         let looks_ahead = crate::spec::is_motion_step(&node.ty) || crate::asset_design::is_step(&node.ty)
+            || crate::game_networks::is_step(&node.ty)
             || matches!(node.ty.as_str(), "vlettering" | "transitionvideo" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {

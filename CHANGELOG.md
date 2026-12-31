@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 (2026-12-31)
+
+### Added
+- Collision Network, Effects Network and Steering Network make JSON recipes locally. Game accepts each on its own input and embeds the selected networks in the playable page.
+
 ## 0.16.1 (2026-12-31)
 
 ### Fixed

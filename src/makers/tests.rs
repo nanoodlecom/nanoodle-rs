@@ -104,6 +104,18 @@ fn game() -> Job {
     job(Maker::Game, json!({ "rounds": "3" }), json!({ "image": PNG, "audio": "data:audio/wav;base64,AAAA" }))
 }
 
+#[test]
+fn game_networks_are_neither_files_nor_prompt_text() {
+    assert!(game().value.get("networks").is_none());
+    let recipes = json!({"collision": "{\"kind\":\"collision\"}", "steering": "{\"kind\":\"steering\"}"});
+    let inputs = changed(recipes.clone(), json!({"effects": "", "image": PNG}));
+    let request = job(Maker::Game, json!({"networks": "untrusted"}), inputs);
+    assert_eq!(request.value["networks"], recipes);
+    assert_eq!(request.ports, ["image"]);
+    assert_eq!(request.value["ports"], json!(["image"]));
+    assert_eq!(request.value["prompt"], "walk");
+}
+
 /// A page that asks for these things one after another, whatever the answers
 /// are, and says at the end what it was told. A list is asked for at once.
 fn asking(messages: &[Value]) -> String {

@@ -146,6 +146,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let Some(spec) = node.spec() else { return Ok(()) };
     let ty = node.ty.as_str();
     let check = Check { node, given };
+    if crate::game_networks::is_step(ty) {
+        return crate::game_networks::recipe(node, given.pending).map(|_| ());
+    }
     if crate::asset_design::is_step(ty) {
         return crate::asset_design::check(node, given);
     }
