@@ -277,9 +277,12 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 assert_eq!(opened, [""; 0], "{ty}.{port}");
                 code
             });
-            // An endpoint has no 3D output, so a required mesh port refuses the wire itself.
-            let refusal = if matches!(ty.as_str(), "animated" | "facerig" | "lipsync3d") && port == "mesh" { Some(ErrorCode::InvalidTargetPort) } else { REFUSED };
-            assert!(codes.contains(&refusal), "{ty}.{port}: {codes:?}");
+            // A character port rejects an endpoint wire before any download.
+            if (matches!(ty.as_str(), "animated" | "facerig" | "lipsync3d") && port == "mesh") || matches!(ty.as_str(), "skeleton" | "localskeleton" | "moveset") {
+                assert_eq!(codes, [Some(ErrorCode::InvalidTargetPort); 2]);
+            } else {
+                assert!(codes.contains(&REFUSED), "{ty}.{port}: {codes:?}");
+            }
         }
     }
 }

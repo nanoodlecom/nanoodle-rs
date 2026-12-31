@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0 (2026-12-31)
+
+### Added
+- **Local Skeleton** uses a compact model and Patchling in your browser. No key is required.
+- **Skeleton** fits a standing GLB with one Patchling edit and shows the joints from two angles.
+- Follow long gloves past the wrist, keep material seams together and repair damaged normals on generated meshes.
+- Share one skin across compatible Build 3D solids and track the corners of flat boot soles as they roll.
+- **Moveset** runs locally. It gives a fitted character 24 moves with eight variations each. Choose one take or export all 192 clips in one model. Wire the resulting GLB to Game.
+- Game can blend Moveset clips locally, keeping boots above the floor and guiding arms around the character.
+- One-shot clips from Moveset reach the last pose in Render 3D and Slice 3D. Game can select a few moves from a large library.
+- Choose a different take for each clip in one **Moveset**. For example, `All, Walk@3, Kick@7` keeps the other 22 clips on the default take. Clip names stay the same for Game.
+
 ## 0.15.1 (2026-12-30)
 
 - Resize / crop now keeps the position chosen in the editor with `focusX` and `focusY`. Older workflows still crop the center.

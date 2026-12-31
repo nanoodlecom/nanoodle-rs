@@ -18,6 +18,26 @@ use std::time::{Duration, Instant};
 
 const GAME: &str = include_str!("../conformance/fixtures/small-game.html");
 
+#[test]
+fn an_invalid_moveset_take_stops_before_the_skeleton_request() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let provider = Provider::echo();
+    let mesh = include_bytes!("../conformance/cases/media/fixtures/standing.glb");
+    let url = format!("data:model/gltf-binary;base64,{}", STANDARD.encode(mesh));
+    for take in [json!("-1"), json!(9), json!(1.5), json!("bad"), json!(false), json!([])] {
+        let nodes = [
+            node("body", "mupload", json!({ "model": url })),
+            node("fit", "skeleton", json!({ "model": "mock" })),
+            node("moves", "moveset", json!({ "take": take })),
+        ];
+        let flow = provider.workflow(common::graph(&nodes, &["body.model > fit.mesh", "fit.model > moves.mesh"]));
+        let error = flow.run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidSetting), "take {take}: {error}");
+        assert!(error.result.is_none());
+        assert!(provider.requests().is_empty());
+    }
+}
+
 /// It never comes back from its first frame.
 fn hanging_game() -> String {
     let hangs = GAME.replace("function frame(now) {", "function frame(now) { while (scene === \"play\") {}");

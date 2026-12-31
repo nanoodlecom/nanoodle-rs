@@ -139,7 +139,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `livingworlds` | `image`, `sheet`, `map`, `plan`, `report` |
 | `facerig` | `image`, `sheet`, `controls`, `report` |
 | `lipsync3d` | `image`, `sheet`, `controls`, `report`, `audio`, `cues` |
-| `build3d`, `animated` | `image`, `sheet`, `report` |
+| `build3d`, `animated`, `skeleton`, `moveset` | `image`, `sheet`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |

@@ -88,6 +88,7 @@ impl Host for Fake {
 
 fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
     let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::Animated => "animated",
+        Maker::Skeleton => "skeleton", Maker::LocalSkeleton => "localskeleton", Maker::Moveset => "moveset",
         Maker::FaceRig => "facerig", Maker::LipSync3d => "lipsync3d",
         Maker::SpellForge => "spellforge",
         Maker::LivingWorlds => "livingworlds", Maker::ArtDirector => "artdirector" };
