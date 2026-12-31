@@ -1307,6 +1307,7 @@ The following `vedit` prices also require a source length. Use the resolution an
 | --- | --- |
 | Seedance 2.0 Turbo and Fast Turbo, with source, output and combined minimum rates | Round the source up to at least two seconds. Use the greater of the separate source and output charges and the minimum rate times the sum of both lengths |
 | Seedance 2.0 Mini, where standard and turbo bill both clips | Add the output seconds to the rounded-up source seconds, at least two for standard and one for turbo. Multiply by the selected variant's rate, using the catalog variant default when omitted |
+| `input plus output seconds` with a flat `video_edit_per_second_by_resolution` table | An edit or automatic edit bills measured input plus requested output at the edit rate. Keep fractional source seconds and mark the result as a guess because the catalog gives no rounding rule. No other job takes this rate |
 | `seedance25-flash` | Require a whole-second source. Edit and motion bill its length once at their respective rates, from 4 to 30 seconds. Extension takes a 1 to 30 second source and bills the new segment plus the greatest of the source, two seconds and two thirds of the new segment rounded up |
 | `USD/input_video_second` with a per-resolution rate | Round up and clamp to the billable interval. If the entry refuses longer clips, leave them unpriced. A `source` tier following the clip takes precedence over an old resolution setting |
 | `USD/driving_video_second` | Round up to at least the billable minimum. A source longer than the maximum is refused |
