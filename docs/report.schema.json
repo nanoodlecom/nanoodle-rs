@@ -136,7 +136,7 @@
         "key": { "type": "string", "description": "The name for --input." },
         "nodeId": { "type": "string" },
         "field": { "type": "string" },
-        "kind": { "enum": ["text", "textarea", "choice", "image", "audio", "video", "model3d"] },
+        "kind": { "enum": ["text", "textarea", "choice", "image", "audio", "video", "model3d", "document"] },
         "label": { "type": "string" },
         "optional": { "type": "boolean" },
         "def": { "description": "Saved value or default. An object when an Image input holds a Texture maker recipe. Missing when there is none." },
@@ -175,7 +175,7 @@
           "items": {
             "type": "object",
             "required": ["name", "type"],
-            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d", "game"] } }
+            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d", "game", "document"] } }
           }
         }
       }

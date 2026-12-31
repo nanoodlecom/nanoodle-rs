@@ -12,6 +12,16 @@
 - One-shot clips from Moveset reach the last pose in Render 3D and Slice 3D. Game can select a few moves from a large library.
 - Choose a different take for each clip in one **Moveset**. For example, `All, Walk@3, Kick@7` keeps the other 22 clips on the default take. Clip names stay the same for Game.
 
+## 0.15.1 (2026-12-30)
+
+- Resize / crop now keeps the position chosen in the editor with `focusX` and `focusY`. Older workflows still crop the center.
+- Overlay video honors `fitInside` when a clip would extend beyond the frame. The default still allows clipping. Half-pixel positions now round the same way as in the editor.
+- The Composite images step respects each overlay's size, position and stack order, even with an empty optional upload. Use `--set` to edit individual layers by their picture number.
+- The report schema accepts Document inputs and outputs. The conformance runner checks each JSON report against that schema.
+- Video edit lists a keyframe time once even when several saved wire names refer to it.
+- Choice no longer asks callers for a selection that a wire already supplies.
+- Video edit and Avatar accept `size`, `aspect` and `duration` through `--set`. Omitting them still leaves the choice to the source and model.
+
 ## 0.15.0 (2026-12-30)
 
 ### Changed

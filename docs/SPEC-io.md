@@ -19,12 +19,12 @@ The second command gives `Hello — reader!`. Overrides last for one run. The fi
 
 ## Which inputs there are
 
-A field is an input when callers are meant to fill it and no wire feeds it. A wire to or from a step that does not exist counts too, here and for the outputs: `inspect` warns about it, and the graph does not run. Steps marked `locked` have no inputs.
+A field is an input when callers are meant to fill it and no wire feeds it. A wire to or from a step that does not exist counts too, here and for the outputs: `inspect` warns about it, and the graph does not run. Inspection sorts all steps, including notes, with the saved wires to assign output keys. Only valid frame port numbers from 1 to 48 can raise the minimum frame count. Steps marked `locked` have no inputs.
 
 | Step | Inputs |
 | --- | --- |
 | `text`, `lettering`, `vlettering`, `qr` | `text` |
-| `choice` | `selected`: one of the lines in `options`. When a wire brings the lines, they are not known yet: the input is optional, lists none and shows the saved choice. |
+| `choice` | `selected` is one of the lines in `options`. When a wire supplies `selected`, there is no input. When a wire only brings the lines, the input is optional, lists no options and shows the saved choice. |
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
@@ -68,6 +68,18 @@ In a script, use `nodeId.field`. It stays the same when somebody renames a step.
 If one input is given twice, the last one counts.
 
 ## Setting names
+
+Video edit lists each keyframe time once. The ports `keyframe`, `keyframe0`
+and `keyframe1` share `keyframeTime`. Any leading zeros on later numbers
+are dropped, so `keyframe02` and `keyframe2` both use `keyframeTime2`.
+
+Composite images keeps `scale`, `x` and `y` as shared defaults. With multiple
+overlays it also lists the placement and numeric stack order for each overlay
+port, for example `scale3`, `x3`, `y3` and `z3` for `image3`. The stack
+order defaults to the port number minus one. Smaller numbers go behind
+larger ones. One overlay still uses the shared controls unless the file
+already has a separate value. A wire supplying a shared value hides inherited
+controls for that axis. See [placement and order](SPEC-engine.md#pictures-on-the-first-one).
 
 Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
@@ -190,6 +202,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `composite` | y | number | `50` | — (when layout is layer) |
 | `composite` | gap | number | `0` | — |
 | `composite` | background | select | `transparent` | transparent, dark, light |
+| `composite` | scale* | number | `50` | — (when the overlay has a separate size) |
+| `composite` | x* | number | `50` | — (when the overlay has a separate horizontal position) |
+| `composite` | y* | number | `50` | — (when the overlay has a separate vertical position) |
+| `composite` | z* | number | — | — (when there are multiple overlay ports) |
 | `decide` | mode | select | `pick` | pick, choose, score, yesno |
 | `decide` | question | textarea | — | — |
 | `decide` | options | textarea | — | — |
@@ -245,7 +261,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `lettering` | backgroundColor | color | `#27456b` | — (when backing is color) |
 | `lettering` | shape | select | `square` | background, square |
 | `lipsync` | prompt | textarea | — | — |
+| `lipsync` | size | select | blank | — |
 | `lipsync` | resolution | select | blank | — |
+| `lipsync` | aspect | select | — | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
+| `lipsync` | duration | select | — | suggested: 5, 10 |
 | `lipsync` | fps | select | blank | — |
 | `lipsync` | num_samples | number | — | — |
 | `lipsync3d` | take | number | `1` | 1 to 8 |
@@ -289,6 +308,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `overlayvideo` | x | number | — | — (when the workflow sets it) |
 | `overlayvideo` | y | number | — | — (when the workflow sets it) |
 | `overlayvideo` | scale | number | `30` | — |
+| `overlayvideo` | fitInside | boolean | `false` | true, false |
 | `overlayvideo` | start | number | `0` | — |
 | `overlayvideo` | ending | select | `stay` | stay, loop, leave |
 | `overlayvideo` | sound | select | `below` | below, top, both |
@@ -330,6 +350,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `resize` | mode | select | `fit` | fit, fill, exact |
 | `resize` | width | number | — | — |
 | `resize` | height | number | — | — |
+| `resize` | focusX | number | `50` | 0 to 100 (when mode is fill) |
+| `resize` | focusY | number | `50` | 0 to 100 (when mode is fill) |
 | `slice-3d` | preset | select | `default` | default, character |
 | `slice-3d` | clip | text | blank | — |
 | `slice-3d` | frames | number | `1` | 1 to 64 |
@@ -398,7 +420,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `tvideo` | fps | select | blank | — |
 | `tvideo` | num_samples | number | — | — |
 | `vedit` | prompt | textarea | — | — |
+| `vedit` | size | select | blank | — |
 | `vedit` | resolution | select | blank | — |
+| `vedit` | aspect | select | — | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
+| `vedit` | duration | select | — | suggested: 5, 10 |
 | `vedit` | fps | select | blank | — |
 | `vedit` | num_samples | number | — | — |
 | `vedit` | keyframeTime* | number | `0` | — (when the keyframe port with that number is wired. Only the first one has the default) |

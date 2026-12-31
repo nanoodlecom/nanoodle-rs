@@ -1,0 +1,55 @@
+[
+  {
+    "name": "keyframe-aliases",
+    "note": "Different wire names for the same instant share one setting, even in a damaged file.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload"}, {"id": "v", "type": "vedit", "fields": {"keyframeTime2": 1.5}}],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "keyframe"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "keyframe0"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "keyframe1"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "keyframe2"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "keyframe02"}}
+      ]
+    },
+    "expect": {
+      "report": {"settings": {"$len": 10, "$contains": [
+        {"key": "v.keyframeTime", "def": "0"}, {"key": "v.keyframeTime2", "def": 1.5}
+      ]}},
+      "warnings": 0, "requests": []
+    }
+  },
+  {
+    "name": "bad-frame-number",
+    "note": "Report the broken wire, but only real frame ports raise the minimum.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "f", "type": "vframes"}, {"id": "j", "type": "join"}],
+      "links": [
+        {"from": {"node": "f", "port": "frame49"}, "to": {"node": "j", "port": "a"}},
+        {"from": {"node": "f", "port": "frame2"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {
+      "report": {"settings": {"$contains": {"key": "f.frames", "min": 2}}},
+      "warnings": [{"code": "invalid-source-port"}], "requests": []
+    }
+  },
+  {
+    "name": "comment-order",
+    "note": "Keep the saved order for sorting even when a wire starts at a sticky note. The note itself has no output.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "s", "type": "text"}, {"id": "first", "type": "join"}, {"id": "n", "type": "comment"}, {"id": "second", "type": "join"}],
+      "links": [
+        {"from": {"node": "s", "port": "text"}, "to": {"node": "first", "port": "a"}},
+        {"from": {"node": "n", "port": "text"}, "to": {"node": "second", "port": "a"}}
+      ]
+    },
+    "expect": {
+      "report": {"outputs": [{"key": "Join", "nodeId": "first"}, {"key": "Join 2", "nodeId": "second"}]},
+      "warnings": [{"code": "invalid-source-port"}], "requests": []
+    }
+  }
+]

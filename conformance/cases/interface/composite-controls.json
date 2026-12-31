@@ -1,0 +1,140 @@
+[
+  {
+    "name": "inherited",
+    "note": "A wire hides the inherited Y but a stored position stays editable. Numbers in port names are canonical, in numeric order.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id":"p0","type":"upload"},
+        {"id":"p1","type":"upload"},
+        {"id":"p2","type":"upload"},
+        {"id":"top","type":"text","fields":{"text":"35"}},
+        {"id":"paint","type":"composite","fields":{"layout":"layer","x":0,"scale":"42","y3":47}}
+      ],
+      "links": [
+        {"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},
+        {"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image3"}},
+        {"from":{"node":"p2","port":"image"},"to":{"node":"paint","port":"image02"}},
+        {"from":{"node":"top","port":"text"},"to":{"node":"paint","port":"y"}}
+      ]
+    },
+    "expect": {
+      "warnings": 0,
+      "requests": [],
+      "report": {
+        "settings": [
+          {"key":"paint.layout","def":"layer"},
+          {"key":"paint.scale","def":"42"},
+          {"key":"paint.x","def":0},
+          {"key":"paint.gap","def":"0"},
+          {"key":"paint.background","def":"transparent"},
+          {"key":"paint.scale2","def":"42","kind":"number","when":["layout","layer"]},
+          {"key":"paint.x2","def":0,"kind":"number","when":["layout","layer"]},
+          {"key":"paint.z2","def":"1","kind":"number","when":["layout","layer"]},
+          {"key":"paint.scale3","def":"42","kind":"number","when":["layout","layer"]},
+          {"key":"paint.x3","def":0,"kind":"number","when":["layout","layer"]},
+          {"key":"paint.y3","def":47,"kind":"number","when":["layout","layer"]},
+          {"key":"paint.z3","def":"2","kind":"number","when":["layout","layer"]}
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-shared",
+    "command": "inspect",
+    "note": "An empty shared setting falls back to 50. Zero remains a position.",
+    "graph": {
+      "nodes": [
+        {"id":"p0","type":"upload"},
+        {"id":"p1","type":"upload"},
+        {"id":"p2","type":"upload"},
+        {"id":"paint","type":"composite","fields":{"layout":"layer","x":0,"scale":"","y":0}}
+      ],
+      "links": [
+        {"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},
+        {"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image2"}},
+        {"from":{"node":"p2","port":"image"},"to":{"node":"paint","port":"image7"}}
+      ]
+    },
+    "expect": {
+      "warnings": 0,
+      "requests": [],
+      "report": {
+        "settings": {
+          "$contains": [{"key":"paint.scale2","def":"50"},{"key":"paint.x2","def":0},{"key":"paint.scale7","def":"50"},{"key":"paint.y7","def":0},{"key":"paint.z7","def":"6"}]
+        }
+      }
+    }
+  },
+  {
+    "name": "one-left",
+    "note": "A two-picture file offers the shared controls and any separate values left on the remaining sticker.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id":"p0","type":"upload"},{"id":"p1","type":"upload"},{"id":"paint","type":"composite","fields":{"layout":"layer","x7":"15"}}],
+      "links": [{"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},{"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image7"}}]
+    },
+    "expect": {
+      "warnings": 0,
+      "requests": [],
+      "report": {
+        "settings": [
+          {"key":"paint.layout","def":"layer"},
+          {"key":"paint.scale","def":"50"},
+          {"key":"paint.x","def":"50"},
+          {"key":"paint.y","def":"50"},
+          {"key":"paint.gap","def":"0"},
+          {"key":"paint.background","def":"transparent"},
+          {"key":"paint.x7","def":"15","kind":"number","when":["layout","layer"]}
+        ]
+      }
+    }
+  },
+  {
+    "name": "locked",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id":"p0","type":"upload"},
+        {"id":"p1","type":"upload"},
+        {"id":"p2","type":"upload"},
+        {"id":"paint","type":"composite","fields":{"layout":"layer","locked":true}}
+      ],
+      "links": [
+        {"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},
+        {"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image3"}},
+        {"from":{"node":"p2","port":"image"},"to":{"node":"paint","port":"image02"}}
+      ]
+    },
+    "settings": {"paint.z2":"2"},
+    "expect": {"exit":1,"runError":"locked","refused":"paint","requests":[]}
+  },
+  {
+    "name": "no-such-overlay",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id":"p0","type":"upload"},{"id":"p1","type":"upload"},{"id":"p2","type":"upload"},{"id":"paint","type":"composite","fields":{"layout":"layer"}}],
+      "links": [
+        {"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},
+        {"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image3"}},
+        {"from":{"node":"p2","port":"image"},"to":{"node":"paint","port":"image02"}}
+      ]
+    },
+    "settings": {"paint.x8":"4"},
+    "expect": {"exit":1,"runError":"unknown-setting","requests":[]}
+  },
+  {
+    "name": "bad-order",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id":"p0","type":"upload"},{"id":"p1","type":"upload"},{"id":"p2","type":"upload"},{"id":"paint","type":"composite","fields":{"layout":"layer"}}],
+      "links": [
+        {"from":{"node":"p0","port":"image"},"to":{"node":"paint","port":"image"}},
+        {"from":{"node":"p1","port":"image"},"to":{"node":"paint","port":"image3"}},
+        {"from":{"node":"p2","port":"image"},"to":{"node":"paint","port":"image02"}}
+      ]
+    },
+    "settings": {"paint.z2":"blue"},
+    "expect": {"exit":1,"runError":"invalid-setting","refused":"paint","requests":[]}
+  }
+]

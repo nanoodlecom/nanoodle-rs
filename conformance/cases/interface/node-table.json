@@ -497,6 +497,8 @@
           { "key": "x-resize.mode", "field": "mode", "label": "Mode", "kind": "select", "options": ["fit", "fill", "exact"], "def": "fit" },
           { "key": "x-resize.width", "field": "width", "label": "Width", "kind": "number", "def": {"$none": true} },
           { "key": "x-resize.height", "field": "height", "label": "Height", "kind": "number", "def": {"$none": true} },
+          { "key": "x-resize.focusX", "field": "focusX", "label": "Left to right (%)", "kind": "number", "def": "50", "min": 0, "max": 100, "when": ["mode", "fill"] },
+          { "key": "x-resize.focusY", "field": "focusY", "label": "Top to bottom (%)", "kind": "number", "def": "50", "min": 0, "max": 100, "when": ["mode", "fill"] },
           {
             "key": "x-slice-3d.preset",
             "field": "preset",
@@ -835,12 +837,31 @@
           { "key": "x-ivideo.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-lipsync.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-lipsync.prompt", "field": "prompt", "label": "Guidance prompt", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-lipsync.size", "field": "size", "label": "Size", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           {
             "key": "x-lipsync.resolution",
             "field": "resolution",
             "label": "Resolution",
             "kind": "select",
             "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          {
+            "key": "x-lipsync.aspect",
+            "field": "aspect",
+            "label": "Aspect ratio",
+            "kind": "select",
+            "options": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            "open": true,
+            "def": {"$none": true}
+          },
+          {
+            "key": "x-lipsync.duration",
+            "field": "duration",
+            "label": "Duration",
+            "kind": "select",
+            "options": ["5", "10"],
+            "open": true,
+            "def": {"$none": true}
           },
           { "key": "x-lipsync.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           { "key": "x-lipsync.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
@@ -932,12 +953,31 @@
           { "key": "x-tvideo.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-vedit.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-vedit.prompt", "field": "prompt", "label": "Edit instruction", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-vedit.size", "field": "size", "label": "Size", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           {
             "key": "x-vedit.resolution",
             "field": "resolution",
             "label": "Resolution",
             "kind": "select",
             "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          {
+            "key": "x-vedit.aspect",
+            "field": "aspect",
+            "label": "Aspect ratio",
+            "kind": "select",
+            "options": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            "open": true,
+            "def": {"$none": true}
+          },
+          {
+            "key": "x-vedit.duration",
+            "field": "duration",
+            "label": "Duration",
+            "kind": "select",
+            "options": ["5", "10"],
+            "open": true,
+            "def": {"$none": true}
           },
           { "key": "x-vedit.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           { "key": "x-vedit.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },

@@ -798,6 +798,35 @@
      ],
      "default": "transparent"
     }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "scale*",
+     "label": "Image * · Size (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate size"
+    },
+    {
+     "field": "x*",
+     "label": "Image * · Left to right (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate horizontal position"
+    },
+    {
+     "field": "y*",
+     "label": "Image * · Top to bottom (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate vertical position"
+    },
+    {
+     "field": "z*",
+     "label": "Image * · Stack order",
+     "kind": "number",
+     "when": "there are multiple overlay ports"
+    }
    ]
   },
   "decide": {
@@ -2127,10 +2156,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",
@@ -3069,6 +3127,7 @@
    "unsupportedInputPorts": [],
    "wireableFields": [
     "ending",
+    "fitInside",
     "place",
     "scale",
     "sound",
@@ -3141,6 +3200,12 @@
      "label": "Size (%)",
      "kind": "number",
      "default": "30"
+    },
+    {
+     "field": "fitInside",
+     "label": "Fit inside",
+     "kind": "boolean",
+     "default": false
     },
     {
      "field": "start",
@@ -3705,6 +3770,8 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "focusX",
+    "focusY",
     "height",
     "mode",
     "timeoutMs",
@@ -3755,6 +3822,30 @@
      "field": "height",
      "label": "Height",
      "kind": "number"
+    },
+    {
+     "field": "focusX",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "focusY",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
     }
    ]
   },
@@ -5260,10 +5351,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",

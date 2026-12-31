@@ -1,0 +1,139 @@
+[
+  {
+    "name": "vedit",
+    "settings": {"v.resolution":"1080p","v.aspect":"portrait","v.duration":"4","v.size":"720p_9:16","v.fps":"30"},
+    "graph": {
+      "v": 1,
+      "nodes": [
+        {"id":"v","type":"vedit","name":"Clip","fields":{"model":"fixture-video","prompt":"p"}},
+        {"id":"video","type":"text","fields":{"text":"https://cdn.example/in.mp4"}}
+      ],
+      "links": [{"from":{"node":"video","port":"text"},"to":{"node":"v","port":"video"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "fixture-video",
+          "capabilities": {"image_to_video":true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type":"select","options":[{"value":"720p"},{"value":"1080p"}],"default":"720p"},
+              "orientation": {"type":"select","options":[{"value":"landscape"},{"value":"portrait"}],"default":"landscape"},
+              "size": {"type":"select","options":[{"value":"720p_16:9"},{"value":"720p_9:16"}],"default":"720p_16:9"},
+              "seconds": {"type":"number","min":2,"max":6,"step":2,"default":4},
+              "frames_per_second": {"type":"select","options":[{"value":"24"},{"value":"30"}],"default":"24"}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"clip":{"base64":"AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=","mime":"video/mp4"}},
+    "routes": [
+      {"method":"POST","path":"^/api/generate-video$","json":{"runId":"run-1","cost":0.5}},
+      {"path":"^/api/video/status","json":{"data":{"status":"COMPLETED","output":{"video":{"url":"{{other}}/v.mp4"}}}}},
+      {"origin":"other","path":"^/v[.]mp4$","asset":"clip","record":false}
+    ],
+    "expect": {
+      "nodes": {"v":{"status":"done","runId":"run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip":{"$media":"video/mp4"}},
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "fixture-video",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/in.mp4",
+            "resolution": "1080p",
+            "orientation": "portrait",
+            "seconds": "4",
+            "size": "720p_9:16",
+            "frames_per_second": "30"
+          }
+        },
+        {"method":"GET","path":"/api/video/status?requestId=run-1","auth":true}
+      ]
+    },
+    "note": "Use a listed model's dimension names for every --set override, including fields the editor can wire."
+  },
+  {
+    "name": "lipsync",
+    "settings": {"v.resolution":"1080p","v.aspect":"portrait","v.duration":"4","v.size":"720p_9:16","v.fps":"30"},
+    "graph": {
+      "v": 1,
+      "nodes": [
+        {"id":"v","type":"lipsync","name":"Clip","fields":{"model":"fixture-video","prompt":"p"}},
+        {"id":"image","type":"text","fields":{"text":"https://cdn.example/i.png"}},
+        {"id":"audio","type":"text","fields":{"text":"https://cdn.example/in.mp3"}}
+      ],
+      "links": [{"from":{"node":"image","port":"text"},"to":{"node":"v","port":"image"}},{"from":{"node":"audio","port":"text"},"to":{"node":"v","port":"audio"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "fixture-video",
+          "capabilities": {"image_to_video":true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type":"select","options":[{"value":"720p"},{"value":"1080p"}],"default":"720p"},
+              "orientation": {"type":"select","options":[{"value":"landscape"},{"value":"portrait"}],"default":"landscape"},
+              "size": {"type":"select","options":[{"value":"720p_16:9"},{"value":"720p_9:16"}],"default":"720p_16:9"},
+              "seconds": {"type":"number","min":2,"max":6,"step":2,"default":4},
+              "frames_per_second": {"type":"select","options":[{"value":"24"},{"value":"30"}],"default":"24"}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"clip":{"base64":"AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=","mime":"video/mp4"}},
+    "routes": [
+      {"method":"POST","path":"^/api/generate-video$","json":{"runId":"run-1","cost":0.5}},
+      {"path":"^/api/video/status","json":{"data":{"status":"COMPLETED","output":{"video":{"url":"{{other}}/v.mp4"}}}}},
+      {"origin":"other","path":"^/v[.]mp4$","asset":"clip","record":false}
+    ],
+    "expect": {
+      "nodes": {"v":{"status":"done","runId":"run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip":{"$media":"video/mp4"}},
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "fixture-video",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/i.png",
+            "audioUrl": "https://cdn.example/in.mp3",
+            "resolution": "1080p",
+            "orientation": "portrait",
+            "seconds": "4",
+            "size": "720p_9:16",
+            "frames_per_second": "30"
+          }
+        },
+        {"method":"GET","path":"/api/video/status?requestId=run-1","auth":true}
+      ]
+    },
+    "note": "Use a listed model's dimension names for every --set override, including fields the editor can wire."
+  },
+  {
+    "name": "inspect-locked",
+    "command": "inspect",
+    "graph": {"nodes":[{"id":"i","type":"image","fields":{"model":"custom-civitai","locked":true}}],"links":[]},
+    "expect": {"report":{"inputs":[],"settings":{"$contains":[{"key":"i.customCivitaiAir","locked":true}]}},"warnings":0,"requests":[]}
+  },
+  {
+    "name": "locked",
+    "graph": {"nodes":[{"id":"i","type":"image","fields":{"model":"custom-civitai","locked":true}}],"links":[]},
+    "settings": {"i.customCivitaiAir":"example"},
+    "apiKey": null,
+    "expect": {"exit":1,"runError":"locked","refused":"i","requests":[]}
+  }
+]

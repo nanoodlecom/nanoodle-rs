@@ -1812,7 +1812,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 
 | Step | Behaviour |
 | --- | --- |
-| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
+| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box. `focusX` and `focusY` set how much of the excess width or height to cut from the left or top, in percent. An absent, blank or nonnumeric position means 50 (centered). Clamp saved numbers to 0–100. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
 | `vframes` | 1 to 48 pictures. From the end, `frame1` is the last picture and each next one is what is on screen `gap` seconds earlier. From the start, each is the first picture at or after its time. `stride` counts pictures instead and wins over `gap`. `startSec` and `endSec` are inclusive. A range of a WebM is [different](#reading-a-clip). A wire from `frame5` raises a lower count to 5, `0` too. JPEG, but not for [pictures with see-through parts](#see-through-parts-of-a-clip). Without such a wire a count outside 1 to 48 is refused as it was given. |
 | `combine` | Clips play in port order. The first clip sets the size, as it is shown. Others are fitted with black bars. `dedup` leaves out the first picture of each later clip, and its sound. Pictures keep their times. One clip with sound gives the whole video sound. |
 | `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
@@ -1875,7 +1875,11 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 #### Pictures on the first one
 
-With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it, the first picture is drawn on it at its own size, and then every later one, in the order of the ports. `gap` does nothing here. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
+With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it and the first picture is drawn at its own size. `gap` does nothing here.
+
+Each later picture keeps its original port number N, even if an earlier optional upload is blank. The first port is 1. Pictures arriving together on one port keep that number and their order. Draw the overlays in increasing order of `zN` (default N − 1). Equal ranks retain the original port and list order. The first picture always stays at the back. Other layouts ignore these ranks.
+
+Read `scaleN`, `xN` and `yN` separately for each overlay, falling back to `scale`, `x` and `y` for each missing or nonnumeric value. This keeps the placement in older workflows. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
 
 ```text
 k      = scale ÷ 100, where a scale below 1 is 1 and one above 1000 is 1000
@@ -2095,6 +2099,7 @@ The first clip sets the frame shape, at most 1920 pixels on the long side. Scale
 | Setting | Read as |
 | --- | --- |
 | `scale` | The width of the upper video in percent of the lower one's. Kept between 1 and 400. No number is 30. |
+| `fitInside` | Shrink an oversized upper video until all of it fits. On for `true` or `1`, also as strings, ignoring case. Off by default. |
 | `place` | One of nine spots. Empty is `bottom right`. |
 | `x`, `y` | Where it lies between the edges, in percent, kept between 0 and 100: 0 is the left or top edge, 50 the middle, 100 the other edge. No number: what the place says, 0 for a place with `left` or `top` in it, 100 with `right` or `bottom`, otherwise 50. |
 | `start` | When it appears, in seconds. Below 0, or no number, is 0. |
@@ -2113,7 +2118,8 @@ These stop the step with `media-failed`: a file without pictures, `Couldn’t re
 **Size and place.** The frame is that of [`trimvideo`](#trimming-a-video) with `keep`: at most 4096 on the longest side, both sides even. All numbers are rounded to the nearest whole one, halves up.
 
 - The upper video is `w = max(1, round(W × scale ÷ 100))` wide and `h = max(1, round(w × its height ÷ its width))` high.
-- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. What reaches over the frame is cut off.
+- If `fitInside` is on and either side exceeds the frame, multiply both original sides by the smaller of `W ÷ its width` and `H ÷ its height`. Round each to at least one pixel. Position this new rectangle as usual.
+- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. Multiply before dividing on each axis. For example, 70% of 45 pixels is 31.5, which rounds to 32. What reaches over the frame is cut off.
 
 **Which pictures.** Every picture of the lower video gives one, and more when the upper one has a higher rate, so that neither jerks:
 
