@@ -91,3 +91,63 @@ fn game_accepts_only_the_matching_network_output() {
     }
     assert!(provider.requests().is_empty());
 }
+
+#[test]
+fn a_saved_object_or_array_is_never_a_voice_control() {
+    let provider = Provider::echo();
+    let first = node("paid", "llm", json!({"model": "m", "prompt": "write one line"}));
+    for (ty, field, scalar) in [
+        ("game", "voice", json!("")),
+        ("lipsync3d", "mode", json!("game")),
+        ("lipsync3d", "expression", json!("happy")),
+        ("lipsync3d", "blink", json!(true)),
+        ("lipsync3d", "take", json!(2)),
+        ("lipsync3d", "strength", json!(0.75)),
+        ("voicenet", "speaker", json!("warm")),
+        ("voicenet", "delivery", json!("upbeat")),
+        ("voicenet", "pace", json!(90)),
+        ("voicenet", "pronunciations", json!("Nyx = nicks")),
+    ] {
+        for value in [json!({}), json!({"toString": "3"}), json!([]), json!([null]), json!([scalar])] {
+            let mut fields = json!({(field): value});
+            if ty == "game" { fields["prompt"] = json!("make a game"); }
+            let workflow = provider.workflow(graph(&[first.clone(), node("n", ty, fields)], &[]));
+            let error = workflow.run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::InvalidSetting), "{ty}.{field} = {value}: {error}");
+            assert_eq!(error.node_id.as_deref(), Some("n"));
+            assert!(error.result.is_none());
+        }
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn empty_voice_controls_keep_defaults_and_wires_replace_stale_values() {
+    let provider = Provider::echo();
+    for blank in [json!(null), json!(""), json!(" \u{feff}\t")] {
+        // Valid controls let preflight reach the missing model or mesh.
+        let game = node("g", "game", json!({"prompt": "make a game", "voice": blank}));
+        let lips = node("l", "lipsync3d", json!({"mode": blank, "expression": blank, "blink": blank}));
+        for (step, expected) in [(game, ErrorCode::NoModel), (lips, ErrorCode::MissingInput)] {
+            let err = provider.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap_err();
+            assert_eq!(err.code, Some(expected), "{err}");
+        }
+    }
+
+    let data = graph(&[
+        node("v", "voicenet", json!({"speaker": [], "delivery": null, "pace": " ", "pronunciations": ""})),
+        node("speaker", "text", json!({"text": "warm"})),
+    ], &["speaker.text > v.speaker"]);
+    let run = provider.workflow(data).run(RunOptions::new()).unwrap();
+    assert_eq!(run.nodes["v"].out["network"], r#"{"version":1,"kind":"voice","speaker":"warm","delivery":"natural","pace":100}"#);
+
+    let data = graph(&[
+        node("l", "lipsync3d", json!({"mode": {}, "expression": ["bad"], "blink": []})),
+        node("mode", "llm", json!({"model": "m", "prompt": "pick a mode"})),
+        node("mood", "text", json!({"text": "happy"})),
+        node("blink", "text", json!({"text": "off"})),
+    ], &["mode.text > l.mode", "mood.text > l.expression", "blink.text > l.blink"]);
+    let err = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+    assert_eq!(err.code, Some(ErrorCode::MissingInput), "{err}");
+    assert!(provider.requests().is_empty());
+}
