@@ -170,7 +170,7 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         }
         Maker::FaceRig => 1,
         Maker::LipSync3d => {
-            for field in ["take", "strength", "expression", "blink", "dialogue", "cues"] {
+            for field in ["mode", "take", "strength", "expression", "blink", "dialogue", "cues"] {
                 if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
             }
             0

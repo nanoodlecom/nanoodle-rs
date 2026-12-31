@@ -918,7 +918,8 @@ impl Plan<'_> {
             }
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
             let design = crate::asset_design::is_step(&node.ty);
-            let origins: Vec<_> = if design || crate::spec::is_motion_step(&node.ty) {
+            let motion = crate::spec::is_motion_step(&node.ty);
+            if design || motion {
                 let sure = self.wires(index).filter(|link| self.certain[self.wiring.source(link)]);
                 let sources = sure.map(|link| (link, self.source(link)));
                 if design {
@@ -926,7 +927,11 @@ impl Plan<'_> {
                 } else {
                     crate::motion_director::check_sources(own, sources, !later.contains(&"effect")).map_err(at_node)?;
                 }
-                self.wires(index).map(|link| crate::requirements::origin(link, self.source(link))).collect()
+            }
+            let origins: Vec<_> = if design || motion || node.ty == "lipsync3d" {
+                self.wires(index)
+                    .map(|link| crate::requirements::origin(link, self.source(link)))
+                    .collect()
             } else {
                 Vec::new()
             };
@@ -935,7 +940,13 @@ impl Plan<'_> {
                 ports: &filled, lists: &lists, media: &media, link: &|port| links.at(index, port),
                 meshes: &|port| held_meshes(self, index).into_iter().filter(|(wired, _)| *wired == port).map(|(_, kind)| kind).collect(),
                 picture: &|| self.picture(index, &settled, catalog), pending: later,
-                catalog, text_wired: self.wiring.outbound[index].iter().any(|&link| self.graph.links[link].from_port == "text"), spoken: spoken.as_deref(),
+                catalog,
+                taken: &|port| {
+                    self.wiring.outbound[index]
+                        .iter()
+                        .any(|&link| self.graph.links[link].from_port == port)
+                },
+                spoken: spoken.as_deref(),
             };
             check_requirements(own, &given).map_err(at_node)?;
             // A link without a host belongs to the provider.

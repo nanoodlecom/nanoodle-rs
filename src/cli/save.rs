@@ -85,7 +85,7 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     // The mode of a custom endpoint can change its port.
     let is_text = kind.map_or(main == "text", |kind| kind == Kind::Text);
     let is_json = matches!((node.ty.as_str(), main),
-        ("artdirector", "plan") | ("collisionnet" | "effectsnet" | "steeringnet", "network"));
+        ("artdirector", "plan") | ("collisionnet" | "effectsnet" | "steeringnet" | "voicenet", "network"));
     let mut results = vec![StepResult { is_text, is_json, is_main: true, ..file(main, main_value) }];
     if node.ty == "split" {
         let others = ports.iter().filter(|port| port.name != main);

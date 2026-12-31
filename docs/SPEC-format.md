@@ -244,11 +244,12 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `collisionnet` | Collision Network | — | network | style, strength, seed | — |
 | `effectsnet` | Effects Network | — | network | style, strength, seed | — |
 | `steeringnet` | Steering Network | — | network | style, strength, seed | — |
+| `voicenet` | Voice Network | — | network | speaker, delivery, pace, pronunciations | — |
 | `spellforge` | Spell Forge | image | image, sheet, layout, plan, report | spell, blendWith, blend, intensity, seed, duration, frames, color, plan | Chromium |
 | `livingworlds` | Living Worlds | image | model, image, sheet, map, plan, report | biome, seed, relief, forest, village, river, color, plan | Chromium |
 | `localskeleton` | Local Skeleton | mesh | model, image, sheet, report | prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `moveset` | Moveset | mesh | model, image, sheet, report | moves, take, speed | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
-| `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | mode, take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio in recording mode, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, scale, x, y, scale*, x*, y*, z*, gap, background | two pictures |
 | `mask` | Mask | image | image | from, level, grow, invert | image |
@@ -273,7 +274,7 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
 | `llm` | LLM | img1…, audio, video, document | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
-| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game, collision, effects, steering | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game, collision, effects, steering, voice | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `skeleton` | Skeleton | mesh | model, image, sheet, report | model, prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |

@@ -435,7 +435,13 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 68);
+        assert_eq!(node_type_names().len(), 69);
+        for (role, ty) in crate::game_networks::NETWORKS {
+            let net = node_spec(ty).unwrap();
+            assert_eq!(net.outputs, [Port { name: "network".into(), kind: Kind::Text }]);
+            assert!(!net.emits_media("network"));
+            assert!(node_spec("game").unwrap().is_input_port(role));
+        }
         let animated = node_spec("animated").unwrap();
         for kind in ["skeleton", "localskeleton", "moveset"] {
             let spec = node_spec(kind).unwrap();
@@ -470,9 +476,11 @@ mod coverage {
                 assert_eq!(inputs::is_media_port(input.field), is_media, "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in", "document", "collision", "effects", "steering"].contains(port)
-                    || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
-                assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
+                let data = ["text", "prompt", "system", "a", "b", "in", "document"].contains(port)
+                    || (ty == "game" && crate::game_networks::step_for(port).is_some())
+                    || JSON_PORTS.contains(port)
+                    || spec.runs == Runs::Never;
+                assert_ne!(inputs::is_media_port(port), data, "{ty}.{port}: is it media?");
             }
         }
     }
@@ -502,7 +510,7 @@ mod coverage {
                 | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" | "localskeleton" | "moveset" | "lipsync3d"
                 | "spellforge" | "livingworlds" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
-                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" | "collisionnet" | "effectsnet" | "steeringnet" => false,
+                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" | "collisionnet" | "effectsnet" | "steeringnet" | "voicenet" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

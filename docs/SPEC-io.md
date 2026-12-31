@@ -277,6 +277,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `lipsync` | duration | select | — | suggested: 5, 10 |
 | `lipsync` | fps | select | blank | — |
 | `lipsync` | num_samples | number | — | — |
+| `lipsync3d` | mode | select | `recording` | recording, game |
 | `lipsync3d` | take | number | `1` | 1 to 8 |
 | `lipsync3d` | strength | number | `1` | 0.25 to 1.5 |
 | `lipsync3d` | expression | select | `neutral` | neutral, happy, worried, surprised, focused |
@@ -459,6 +460,12 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `vlettering` | duration | number | — | — |
 | `vlettering` | color | color | `#efe6d2` | — |
 | `vlettering` | backgroundColor | color | `#101522` | — |
+| `voicenet` | speaker | select | `bright` | bright, warm |
+| `voicenet` | delivery | select | `natural` | natural, upbeat, gentle |
+| `voicenet` | pace | number | `100` | 75 to 125 |
+| `voicenet` | pronunciations | textarea | — | — |
+
+Voice Network reads `pace` as a whole percentage of the usual speaking rate. Its optional `pronunciations` holds up to eight [respellings](SPEC-engine.md#voice-network) such as `Nyx = nicks`.
 
 With `preset` set to `character`, `slice-3d` uses resolution 128, 80 slices, palette 0 (all source colours) and an outline. Values that you set still win over the preset.
 
