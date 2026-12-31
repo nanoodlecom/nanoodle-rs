@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0
+
+### Added
+- Library callers can use `Ctx::set_model_endpoint` to send individual chat, image, speech and transcription steps to a fixed synchronous API. Graphs cannot choose this connection or its headers. The CLI and default client keep their existing behavior.
+
 ## 0.18.0 (2026-12-31)
 
 ### Added

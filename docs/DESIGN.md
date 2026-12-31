@@ -192,7 +192,7 @@ Source, by task:
 | `video_reference`, `video_jobs`, `shot_list`, `wording` | What a video model takes besides its picture or clip, and which job it does: how a portrait that talks, new lips and a film from a layout are asked for, and a list of shots in place of the prompt; what the English texts of the catalog say about that |
 | `paid_parts`, `parts_folder` | [Paid parts](SPEC-engine.md#paid-parts): sends them one after another, and keeps them in memory or in a folder until the step has its result |
 | `speech_parts`, `long_recording`, `fitted_sound`, `linked_sound`, `sound_limit` | Where a long text and a long recording are cut and how the answers become one, smaller copies of sounds that share a request, the steps Split song and Sound for video, and the longest sound that a video model takes |
-| `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
+| `step`, `client`, `model_endpoint`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `local_links`, `local_links/` | Which links lead to this computer or its network, and which of them are opened, and for whom |
 | `public_link` | The public link of an Image, Audio or Video input |
 | `once` | What several steps need and one of them makes |

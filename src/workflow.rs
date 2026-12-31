@@ -269,7 +269,7 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
         // Trying out an encoder takes a moment, and can be stopped too.
         let _current = stop::enter(stop.clone());
         let mut plan = plan(graph, ctx, Supplied { inputs, settings, defaults })?;
-        let missing = plan.missing_lists(ctx.catalog.as_ref());
+        let missing = plan.missing_lists(ctx);
         if !missing.is_empty() && stop.run_reason().is_none() {
             let ctx = with_lists.insert(with_model_lists(ctx, &missing));
             if stop.run_reason().is_none() {

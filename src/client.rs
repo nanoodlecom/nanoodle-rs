@@ -123,6 +123,7 @@ pub struct Ctx {
     /// step has its result. In memory unless you say otherwise.
     pub parts: PaidParts,
     pub(crate) agents: Arc<Agents>,
+    pub(crate) endpoints: HashMap<String, crate::ModelEndpoint>,
     prompt_caps: Arc<Mutex<PromptCaps>>,
 }
 
@@ -797,6 +798,7 @@ impl Ctx {
             request_timeout: Duration::from_secs(1800),
             parts: PaidParts::default(),
             agents: Arc::default(),
+            endpoints: HashMap::new(),
             prompt_caps: Arc::default(),
         }
     }
@@ -815,6 +817,7 @@ impl Ctx {
             request_timeout: self.request_timeout,
             parts: self.parts.clone(),
             agents: self.agents.clone(),
+            endpoints: self.endpoints.clone(),
             prompt_caps: self.prompt_caps.clone(),
         }
     }

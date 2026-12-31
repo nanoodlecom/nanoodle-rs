@@ -264,7 +264,17 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         local_media::film::check_lettering(fields, wired).map_err(|e| e.at_node(node))?;
     }
     if has_network {
-        ctx.check()?;
+        let mut default_provider = false;
+        for node in graph.nodes.iter().filter(|node| node.spec().is_some_and(|s| s.runs == Runs::Network)) {
+            if !ctx.endpoints.contains_key(&node.id) {
+                default_provider = true;
+            } else if !matches!(list_of(&node.ty), Some("chat" | "image")) && !matches!(node.ty.as_str(), "tts" | "transcribe") {
+                return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "this step needs the default provider").at_node(&node.id));
+            }
+        }
+        if default_provider {
+            ctx.check()?;
+        }
     }
     plan.sounds = sounds;
     Ok(plan)
@@ -472,9 +482,10 @@ struct Film<'n> {
 
 impl Plan<'_> {
     /// The model lists that some step needs and the catalog lacks.
-    pub fn missing_lists(&self, catalog: Option<&Value>) -> Vec<&'static str> {
+    pub fn missing_lists(&self, ctx: &Ctx) -> Vec<&'static str> {
         let mut missing = Vec::new();
-        for kind in (0..self.nodes.len()).filter_map(|index| self.missing_list(index, catalog)) {
+        let default_steps = (0..self.nodes.len()).filter(|&index| !ctx.endpoints.contains_key(&self.nodes[index].id));
+        for kind in default_steps.filter_map(|index| self.missing_list(index, ctx.catalog.as_ref())) {
             if !missing.contains(&kind) {
                 missing.push(kind);
             }

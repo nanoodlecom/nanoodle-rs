@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.18.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.19.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -104,7 +104,7 @@ A quoted [share link](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/
 
 ## API key and cost
 
-Models need a key from [nano-gpt.com](https://nano-gpt.com) with balance. **Every run
+By default, models need a key from [nano-gpt.com](https://nano-gpt.com) with balance. **Every run
 with model steps spends money.** Loading, inspecting and local steps are free. Nothing
 is collected about you, and the key goes only to the provider.
 
@@ -112,6 +112,13 @@ is collected about you, and the key goes only to the provider.
 - `costExact` is `false` when a price is missing, so that the total is a minimum.
 - `runId` of a step is the job id of a video, 3D or audio step, also after a failure.
 - What is certain to fail is refused before anything is sent.
+
+Library applications can route individual chat, image, speech or transcription
+steps to a synchronous API with `Ctx::set_model_endpoint`. The application sets
+the HTTPS address and headers and supplies any request or response conversions
+with `ModelEndpoint`. Supply any needed model rows in `Ctx::catalog`. Workflows
+and CLI flags cannot set these connections. Each endpoint handles only its own
+step, without redirects, polling or a fallback to the default provider.
 
 ## Try a saved example
 
