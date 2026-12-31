@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXT, h264Encoder, makeMp4, makePng, makeWav, makeWithFfmpeg, sniff } from "./lib/media.mjs";
 import { assign, checkMatcher, inRange, match } from "./lib/match.mjs";
+import { violations } from "./lib/schema.mjs";
 import { startMock } from "./lib/mock.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -227,9 +228,8 @@ async function skipReason(c, cmd, slow) {
   return null;
 }
 
-const shadows = new Map();
 /** PATH without the named programs. A folder that holds one is replaced by links to everything else in it. */
-async function pathWithout(names, root) {
+async function pathWithout(names, root, shadows) {
   const hidden = new Set(names.flatMap((n) => n === "ffmpeg" ? ["ffmpeg", "ffprobe"] : n === "chrome" ? CHROME : [n]));
   const key = [...hidden].sort().join();
   if (!shadows.has(key)) shadows.set(key, (async () => {
@@ -364,7 +364,7 @@ async function execute(argv, { cwd, env, killAfterMs, interrupt, ignoreHangup, s
   return { ...result, timedOut, left: left.length, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") };
 }
 
-async function runCase(entry, cmd, root, keep, coverage) {
+async function runCase(entry, cmd, { root, keep, shadows }, coverage) {
   const c = entry.case, dir = await mkdtemp(join(root, "case-"));
   const mock = await startMock();
   try {
@@ -419,7 +419,7 @@ async function runCase(entry, cmd, root, keep, coverage) {
     for (const k of ["NANOODLE_CHROME", "CHROME_PATH"]) if (process.env[k]) env[k] = resolve(process.env[k]);
     if (c.hide) {
       delete env.Path;
-      env.PATH = await pathWithout(c.hide, root);
+      env.PATH = await pathWithout(c.hide, root, shadows);
     }
     if (c.programs) {
       const bin = join(dir, "bin");
@@ -477,8 +477,11 @@ async function runCase(entry, cmd, root, keep, coverage) {
       status: failures.length ? "fail" : "pass", ms: Math.round(run.ms ?? 0),
       failures: failures.map((f) => ({ at: f.at, expected: show(f.expected), actual: show(f.actual), ...(f.note ? { note: f.note } : {}) })),
       ...(keep ? { dir } : {}),
-      detail: () => ({ exit: run.code, report: JSON.parse(hideNames(JSON.stringify(shorten(report ?? run.stdout)))), stderr: hideNames(run.stderr.slice(-1500)),
-        maxInFlight: mock.state.maxLive, requests: JSON.parse(hideNames(JSON.stringify(mock.state.requests.map(view)))) }),
+      detail: (complete) => ({
+        exit: run.code, report: JSON.parse(hideNames(JSON.stringify(complete ? report ?? run.stdout : shorten(report ?? run.stdout)))),
+        stderr: hideNames(run.stderr.slice(-1500)), maxInFlight: mock.state.maxLive,
+        requests: JSON.parse(hideNames(JSON.stringify(mock.state.requests.map(complete ? protocolView : view)))),
+      }),
     };
   } finally {
     mock.close();
@@ -504,6 +507,16 @@ const view = (r) => ({
 });
 const hasAuth = (r) => !!(r.headers.authorization || r.headers["x-api-key"]);
 
+// Keep header semantics without recording keys, multipart boundaries or HTTP client defaults.
+function protocolView(r) {
+  const headers = {};
+  const mime = r.headers["content-type"];
+  if (mime) headers["content-type"] = mime.split(";")[0].toLowerCase().trim();
+  if (r.headers.authorization) headers.authorization = /^Bearer\s/i.test(r.headers.authorization) ? "Bearer" : "present";
+  for (const key of Object.keys(r.headers)) if (key.startsWith("x-")) headers[key] = true;
+  return { ...view(r), headers };
+}
+
 /* ---------- judging ---------- */
 
 const STATUSES = ["done", "error", "skipped", "gated"];
@@ -522,9 +535,16 @@ const WARNING_SHAPE = { code: CODE, message: { $re: "." }, nodeId: { $oneOf: [{ 
 const SKIP_REASONS = ["branch", "gated", "error"];
 const INSPECT_SHAPE = Object.fromEntries([["contract", 1], ...["inputs", "outputs", "settings", "nodes", "warnings"].map((k) => [k, { $type: "array" }])]);
 
+export function reportViolations(report, command) {
+  return violations(report, { $ref: command === "inspect" ? "#/$defs/inspect" : "#/$defs/run" });
+}
+
 /** Parts of the report that every run must get right, whatever the case is about. */
 async function checkShape(report, command, exit, graph) {
   const out = await match(report, command === "inspect" ? INSPECT_SHAPE : RUN_SHAPE, "report");
+  for (const problem of reportViolations(report, command).slice(0, 10)) {
+    out.push({ at: "report schema", expected: "docs/report.schema.json", actual: problem });
+  }
   for (const [i, w] of (Array.isArray(report.warnings) ? report.warnings : []).entries()) out.push(...await match(w, WARNING_SHAPE, `warnings[${i}]`));
   if (command === "inspect") {
     if (exit === 0) return out;
@@ -724,6 +744,9 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
   const cases = loadCases(dir).filter((c) => !filters.length || filters.some((f) => c.id.includes(f)));
   const examples = coverage ? coverageFor(cmds) : null;
   const root = await realpath(await mkdtemp(join(tmpdir(), "noodle-kit-")));
+  // Filtered PATH directories live under this root and disappear with it.
+  // Other runAll calls, including concurrent ones, need their own copies.
+  const workspace = { root, keep, shadows: new Map() };
   const rows = cases.map((c) => ({ id: c.id, note: c.case?.note, results: {} }));
   try {
     const tasks = [], alone = [];
@@ -734,10 +757,10 @@ export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = 
           const why = entry.problems.length ? null : await skipReason(entry.case, cmd, slow);
           if (entry.problems.length) r = { status: "fail", ms: 0, failures: entry.problems.map((p) => ({ at: "case file", expected: "a valid case", actual: p })) };
           else if (why) r = { status: "skip", ms: 0, reason: why, failures: [] };
-          else r = await runCase(entry, cmd, root, keep, examples?.[cmd.name]);
+          else r = await runCase(entry, cmd, workspace, examples?.[cmd.name]);
         } catch (e) { r = { status: "fail", ms: 0, failures: [{ at: "runner", expected: "the case can be run", actual: e.message }] }; }
         const { detail, ...plain } = r;
-        rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail() } : plain;
+        rows[i].results[cmd.name] = show && detail ? { ...plain, detail: detail(show === "contract") } : plain;
         onResult(entry.id, cmd, rows[i].results[cmd.name]);
       });
     }

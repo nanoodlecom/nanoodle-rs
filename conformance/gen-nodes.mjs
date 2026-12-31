@@ -145,6 +145,16 @@ const OVERRIDES = [
     value: [{ field: "selected", label: "Choice", kind: "choice", default: "the first option" }],
   },
   {
+    why: "Composite images can position and reorder each overlay independently. The star is its original picture port number.",
+    path: ["composite", "conditionalSettings"],
+    value: [
+      { field: "scale*", label: "Image * · Size (%)", kind: "number", default: "50", when: "the overlay has a separate size" },
+      { field: "x*", label: "Image * · Left to right (%)", kind: "number", default: "50", when: "the overlay has a separate horizontal position" },
+      { field: "y*", label: "Image * · Top to bottom (%)", kind: "number", default: "50", when: "the overlay has a separate vertical position" },
+      { field: "z*", label: "Image * · Stack order", kind: "number", when: "there are multiple overlay ports" },
+    ],
+  },
+  {
     why: "The JS setting list adds this in code, not in SETTING_SPECS.",
     path: ["image", "conditionalSettings"],
     value: [{ field: "customCivitaiAir", label: "CivitAI model", kind: "text", default: "", when: "model is custom-civitai" }],

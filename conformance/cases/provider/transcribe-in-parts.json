@@ -397,6 +397,7 @@
   },
   {
     "name": "fourteen-and-a-half-minutes",
+    "serial": true,
     "note": "a part of Opus may last 15 minutes",
     "requires": ["ffmpeg"],
     "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=880:r=16000", "-b:a", "40k"], "ext": "mp3"}},
@@ -439,6 +440,7 @@
   },
   {
     "name": "cut-moves-ten-seconds",
+    "serial": true,
     "note": "in a long recording a cut moves at most 10 seconds to either side, so the quiet at 7:50 is too far from 8:20",
     "requires": ["ffmpeg"],
     "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1000:r=16000", "-af", "volume=0:enable='between(t,470,471)'", "-b:a", "32k"], "ext": "mp3"}},

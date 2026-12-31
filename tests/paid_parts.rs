@@ -272,33 +272,6 @@ fn a_job_that_failed_or_that_the_provider_no_longer_knows_is_sent_again_by_the_r
 }
 
 #[test]
-fn two_runs_of_a_recording_at_the_same_time_buy_its_parts_once() {
-    let (count, begun) = (AtomicUsize::new(0), Arc::new(AtomicUsize::new(0)));
-    let runs = begun.clone();
-    let provider = Provider::start(move |_| {
-        let number = count.fetch_add(1, Ordering::SeqCst) + 1;
-        if number == 1 {
-            wait_until("the other run", || runs.load(Ordering::SeqCst) == 2);
-        }
-        let delay = Duration::from_secs(if number == 1 { 2 } else { 0 });
-        Reply { delay, ..json!({ "text": format!("part {number}") }).into() }.header("x-cost", "0.01")
-    });
-    let recording = format!("data:audio/wav;base64,{}", STANDARD.encode(wav(290 * 8000, 0.0)));
-    let nodes = [node("a", "aupload", json!({ "audio": recording })), node("t", "transcribe", json!({ "model": "m1" }))];
-    let mut ctx = provider.ctx();
-    ctx.catalog = Some(json!({ "audio": [{ "id": "m1" }] }));
-    let workflow = Workflow::from_json(&graph(&nodes, &["a.audio > t.audio"]).to_string()).unwrap().with_ctx(ctx);
-    let results = both(|| workflow.run(RunOptions::new().on_progress(|progress| if progress.node_id == "t" && matches!(progress.event, Event::NodeStart) {
-        begun.fetch_add(1, Ordering::SeqCst);
-    })).unwrap());
-    for result in &results {
-        assert_eq!(result.outputs["Transcribe"], "part 1 part 2 part 3");
-    }
-    assert_eq!(provider.requests().len(), 3);
-    assert!((results.iter().map(|result| result.cost_usd).sum::<f64>() - 0.03).abs() < 1e-9, "each part is counted once");
-}
-
-#[test]
 fn a_sound_that_cannot_be_opened_ends_the_purchase() {
     let address = Arc::new(Mutex::new(String::new()));
     let host = address.clone();

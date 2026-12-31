@@ -1,0 +1,83 @@
+[
+  {
+    "name": "inspect",
+    "note": "Position percentages apply only to Fill. By default an oversized overlay can still be cropped.",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "r", "type": "resize", "fields": {}}, {"id": "v", "type": "overlayvideo", "fields": {}}], "links": []},
+    "expect": {"report": {"settings": {"$contains": [
+      {"key": "r.focusX", "kind": "number", "def": "50", "min": 0, "max": 100, "when": ["mode", "fill"]},
+      {"key": "r.focusY", "kind": "number", "def": "50", "min": 0, "max": 100, "when": ["mode", "fill"]},
+      {"key": "v.fitInside", "kind": "boolean", "def": false}
+    ]}}, "requests": []}
+  },
+  {
+    "name": "left",
+    "note": "The saved zero keeps the left third of a red, green and blue strip.",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "fill", "width": 10, "height": 10, "focusX": 0}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAB4AAAAKCAYAAACjd+4vAAAAIElEQVR42mP4z8DwnxhMNCTOOOJVjlo8avGoxaMWo2MAmptVx+bcla4AAAAASUVORK5CYII="}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 10, "pixels": [[0, 0, "#ff0000ff"], [9, 9, "#ff0000ff"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "right",
+    "note": "The command line can move the crop to the other end, including on photos.",
+    "apiKey": null,
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "fill", "width": 20, "height": 20, "focusX": "0"}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "settings": {"x.focusX": "100"},
+    "assets": {"pic": {"fixture": "fixtures/two-tone.jpg"}},
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "width": 20, "height": 20, "pixels": [[4, 10, "#0000ffff", 32], [14, 10, "#0000ffff", 32]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "bottom",
+    "note": "Apply the vertical position after orienting the photo.",
+    "apiKey": null,
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "fill", "width": 20, "height": 20, "focusY": "100"}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"fixture": "fixtures/turned.jpg"}},
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "width": 20, "height": 20, "pixels": [[10, 4, "#0000ffff", 40], [10, 14, "#0000ffff", 40]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "fit-tall-overlay",
+    "note": "Keep both halves of a portrait clip and position it after fitting it into the frame.",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 100, "place": "right", "fitInside": true}}
+      ],
+      "links": [
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-f", "lavfi", "-i", "color=lime:s=32x32:r=10:d=0.2", "-filter_complex", "[0][1]vstack", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 64, "height": 32, "pixels": [[40, 4, "#ff0000", 8, 0], [56, 4, "#0000ff", 8, 0], [56, 28, "#00ff00", 8, 0]]}},
+      "costUsd": 0, "requests": []
+    }
+  }
+]
