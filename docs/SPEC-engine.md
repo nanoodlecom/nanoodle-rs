@@ -1989,7 +1989,7 @@ These stop the step with `media-failed`: a file without pictures, `Couldn’t re
 
 - The upper video is `w = max(1, round(W × scale ÷ 100))` wide and `h = max(1, round(w × its height ÷ its width))` high.
 - If `fitInside` is on and either side exceeds the frame, multiply both original sides by the smaller of `W ÷ its width` and `H ÷ its height`. Round each to at least one pixel. Position this new rectangle as usual.
-- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. What reaches over the frame is cut off.
+- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. Multiply before dividing on each axis. For example, 70% of 45 pixels is 31.5, which rounds to 32. What reaches over the frame is cut off.
 
 **Which pictures.** Every picture of the lower video gives one, and more when the upper one has a higher rate, so that neither jerks:
 

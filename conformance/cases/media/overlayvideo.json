@@ -26,6 +26,32 @@
     }
   },
   {
+    "name": "half-pixel-offset",
+    "note": "A 19 px square leaves 45 px of travel. At 70% the exact 31.5 px offset rounds up to 32 on both axes, just as in the editor.",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"x": 70, "y": "70", "scale": 30, "fitInside": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=black:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=white:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 64, "height": 64, "pixels": [[31, 40, "#000000", 20, 0], [40, 31, "#000000", 20, 0], [32, 40, "#ffffff", 20, 0], [40, 32, "#ffffff", 20, 0], [50, 40, "#ffffff", 20, 0], [40, 50, "#ffffff", 20, 0], [51, 40, "#000000", 20, 0], [40, 51, "#000000", 20, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
     "name": "place",
     "note": "one of nine places",
     "requires": ["ffmpeg", "h264"],

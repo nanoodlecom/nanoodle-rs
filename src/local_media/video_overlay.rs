@@ -117,9 +117,10 @@ impl Request {
     }
 
     fn place(&self, below: (u32, u32), top: (u32, u32)) -> Place {
-        let share = |own: Option<f64>, low: &str, high: &str| {
+        let offset = |room: f64, own: Option<f64>, low: &str, high: &str| {
             let spot = if self.place.contains(low) { 0.0 } else if self.place.contains(high) { 100.0 } else { 50.0 };
-            own.unwrap_or(spot).clamp(0.0, 100.0) / 100.0
+            // Match the editor's order. 45 * (70 / 100) falls just below 31.5.
+            js_round(room * own.unwrap_or(spot).clamp(0.0, 100.0) / 100.0)
         };
         let frame = (f64::from(below.0), f64::from(below.1));
         let (w, h) = (f64::from(top.0), f64::from(top.1));
@@ -132,8 +133,8 @@ impl Request {
             height = js_round(h * ratio).max(1.0);
         }
         Place {
-            x: js_round((frame.0 - width) * share(self.x, "left", "right")),
-            y: js_round((frame.1 - height) * share(self.y, "top", "bottom")),
+            x: offset(frame.0 - width, self.x, "left", "right"),
+            y: offset(frame.1 - height, self.y, "top", "bottom"),
             width,
             height,
         }
@@ -507,6 +508,15 @@ mod tests {
         ] {
             let Place { x, y, width, height } = asked(fields.clone()).place((640, 360), top);
             assert_eq!(format!("{width}x{height} at {x},{y}"), wanted, "{fields}");
+        }
+    }
+
+    #[test]
+    fn half_pixel_offsets_round_toward_the_right_and_bottom() {
+        for (scale, percent, side, offset) in [(30, 70, 19.0, 32.0), (139, 14, 89.0, -3.0)] {
+            let request = asked(json!({ "scale": scale, "x": percent, "y": percent }));
+            let Place { x, y, width, height } = request.place((64, 64), (64, 64));
+            assert_eq!((x, y, width, height), (offset, offset, side, side));
         }
     }
 
