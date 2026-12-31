@@ -562,6 +562,62 @@
     }
    ]
   },
+  "collisionnet": {
+   "title": "Collision Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "rubber",
+      "stone",
+      "gel"
+     ],
+     "default": "rubber"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "combine": {
    "title": "Combine videos",
    "runs": "local",
@@ -797,6 +853,35 @@
       "light"
      ],
      "default": "transparent"
+    }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "scale*",
+     "label": "Image * · Size (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate size"
+    },
+    {
+     "field": "x*",
+     "label": "Image * · Left to right (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate horizontal position"
+    },
+    {
+     "field": "y*",
+     "label": "Image * · Top to bottom (%)",
+     "kind": "number",
+     "default": "50",
+     "when": "the overlay has a separate vertical position"
+    },
+    {
+     "field": "z*",
+     "label": "Image * · Stack order",
+     "kind": "number",
+     "when": "there are multiple overlay ports"
     }
    ]
   },
@@ -1198,6 +1283,62 @@
     }
    ]
   },
+  "effectsnet": {
+   "title": "Effects Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "sparks",
+      "dust",
+      "bloom"
+     ],
+     "default": "sparks"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "endpoint": {
    "title": "Custom endpoint",
    "runs": "endpoint",
@@ -1427,7 +1568,10 @@
    "portAliases": {},
    "inputPorts": [
     "audio",
-    "game"
+    "collision",
+    "effects",
+    "game",
+    "steering"
    ],
    "inputPortFamilies": [
     "^image\\d*$",
@@ -2127,10 +2271,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",
@@ -2482,6 +2655,61 @@
     }
    ]
   },
+  "localskeleton": {
+   "title": "Local Skeleton",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Fitting notes",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": []
+  },
   "mask": {
    "title": "Mask",
    "runs": "local",
@@ -2769,6 +2997,121 @@
     }
    ]
   },
+  "moveset": {
+   "title": "Moveset",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "moves",
+    "speed",
+    "take",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "moves",
+     "label": "Clips",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "All",
+      "Starter",
+      "Travel",
+      "Combat",
+      "Reactions",
+      "Gestures",
+      "Idle",
+      "Walk",
+      "Run",
+      "Jump",
+      "Punch",
+      "Kick",
+      "Slash",
+      "Block",
+      "Dodge",
+      "Flinch",
+      "Jab",
+      "Duck",
+      "Sneak",
+      "Limp",
+      "Backpedal",
+      "Sidestep",
+      "Look",
+      "Wave",
+      "Recoil",
+      "Stagger",
+      "Throw",
+      "Taunt",
+      "Laugh",
+      "Bow"
+     ],
+     "default": "All"
+    },
+    {
+     "field": "take",
+     "label": "Take",
+     "kind": "select",
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "0"
+     ],
+     "default": "1"
+    },
+    {
+     "field": "speed",
+     "label": "Playback speed",
+     "kind": "number",
+     "min": 0.25,
+     "max": 3,
+     "default": "1"
+    }
+   ]
+  },
   "mupload": {
    "title": "3D input",
    "runs": "local",
@@ -2908,6 +3251,7 @@
    "unsupportedInputPorts": [],
    "wireableFields": [
     "ending",
+    "fitInside",
     "place",
     "scale",
     "sound",
@@ -2980,6 +3324,12 @@
      "label": "Size (%)",
      "kind": "number",
      "default": "30"
+    },
+    {
+     "field": "fitInside",
+     "label": "Fit inside",
+     "kind": "boolean",
+     "default": false
     },
     {
      "field": "start",
@@ -3544,6 +3894,8 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "focusX",
+    "focusY",
     "height",
     "mode",
     "timeoutMs",
@@ -3594,6 +3946,92 @@
      "field": "height",
      "label": "Height",
      "kind": "number"
+    },
+    {
+     "field": "focusX",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "focusY",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "when": [
+      "mode",
+      "fill"
+     ],
+     "default": "50"
+    }
+   ]
+  },
+  "skeleton": {
+   "title": "Skeleton",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Fitting notes",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
     }
    ]
   },
@@ -4153,6 +4591,62 @@
      "label": "End yaw",
      "kind": "number",
      "default": "360"
+    }
+   ]
+  },
+  "steeringnet": {
+   "title": "Steering Network",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "seed",
+    "strength",
+    "style",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "style",
+     "label": "Style",
+     "kind": "select",
+     "options": [
+      "seek",
+      "orbit",
+      "evade"
+     ],
+     "default": "seek"
+    },
+    {
+     "field": "strength",
+     "label": "Strength (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "70"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
     }
    ]
   },
@@ -5037,10 +5531,39 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true
     },
     {
      "field": "fps",

@@ -29,6 +29,9 @@ const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
 //   when     only in this case
 // "no wire and no field" for a requirement is a certain failure, so it is refused before any request.
 const REQUIRED = {
+  skeleton: [{ ports: ["mesh"] }],
+  localskeleton: [{ ports: ["mesh"] }],
+  moveset: [{ ports: ["mesh"] }],
   upload: [{ ports: ["image"], fields: ["image", "url", "texture"], unless: "optional" }],
   aupload: [{ ports: ["audio"], fields: ["audio", "url"], unless: "optional" }],
   vupload: [{ ports: ["video"], fields: ["video", "url"], unless: "optional" }],
@@ -87,7 +90,7 @@ const REQUIRED = {
 const NEEDS = {
   vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], transitionvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   artdirector: ["chrome"], spellforge: ["chrome"], livingworlds: ["chrome"],
-  render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], animated: ["chrome"], facerig: ["chrome"], lipsync3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+  render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], skeleton: ["chrome"], localskeleton: ["chrome"], moveset: ["chrome"], build3d: ["chrome"], animated: ["chrome"], facerig: ["chrome"], lipsync3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
   particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
   transitionimage: ["chrome", "ffmpeg"],
 };
@@ -143,6 +146,16 @@ const OVERRIDES = [
     why: "The JS input list builds this in code, not in INPUT_SPECS.",
     path: ["choice", "inputs"],
     value: [{ field: "selected", label: "Choice", kind: "choice", default: "the first option" }],
+  },
+  {
+    why: "Composite images can position and reorder each overlay independently. The star is its original picture port number.",
+    path: ["composite", "conditionalSettings"],
+    value: [
+      { field: "scale*", label: "Image * · Size (%)", kind: "number", default: "50", when: "the overlay has a separate size" },
+      { field: "x*", label: "Image * · Left to right (%)", kind: "number", default: "50", when: "the overlay has a separate horizontal position" },
+      { field: "y*", label: "Image * · Top to bottom (%)", kind: "number", default: "50", when: "the overlay has a separate vertical position" },
+      { field: "z*", label: "Image * · Stack order", kind: "number", when: "there are multiple overlay ports" },
+    ],
   },
   {
     why: "The JS setting list adds this in code, not in SETTING_SPECS.",

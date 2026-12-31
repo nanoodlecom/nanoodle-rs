@@ -88,6 +88,7 @@ impl Host for Fake {
 
 fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
     let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::Animated => "animated",
+        Maker::Skeleton => "skeleton", Maker::LocalSkeleton => "localskeleton", Maker::Moveset => "moveset",
         Maker::FaceRig => "facerig", Maker::LipSync3d => "lipsync3d",
         Maker::SpellForge => "spellforge",
         Maker::LivingWorlds => "livingworlds", Maker::ArtDirector => "artdirector" };
@@ -101,6 +102,18 @@ fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
 
 fn game() -> Job {
     job(Maker::Game, json!({ "rounds": "3" }), json!({ "image": PNG, "audio": "data:audio/wav;base64,AAAA" }))
+}
+
+#[test]
+fn game_networks_are_neither_files_nor_prompt_text() {
+    assert!(game().value.get("networks").is_none());
+    let recipes = json!({"collision": "{\"kind\":\"collision\"}", "steering": "{\"kind\":\"steering\"}"});
+    let inputs = changed(recipes.clone(), json!({"effects": "", "image": PNG}));
+    let request = job(Maker::Game, json!({"networks": "untrusted"}), inputs);
+    assert_eq!(request.value["networks"], recipes);
+    assert_eq!(request.ports, ["image"]);
+    assert_eq!(request.value["ports"], json!(["image"]));
+    assert_eq!(request.value["prompt"], "walk");
 }
 
 /// A page that asks for these things one after another, whatever the answers

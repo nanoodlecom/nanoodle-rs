@@ -53,6 +53,8 @@ pub(crate) use qr::plain_qr;
 pub(crate) use recording::Recording;
 pub(crate) use sound::{cut_sound, sample_file, sound_seconds, wav_copy, Copy as SoundCopy, Quality, SPEECH_RATE};
 pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, SoundFile};
+#[cfg(test)]
+pub(crate) use sound_files::tests::wav as test_wav;
 pub(crate) use sound_length::{stated_seconds, Tracks};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
@@ -149,7 +151,7 @@ pub(crate) fn needed_tools(
         "qr" if known("look") && !qr_code::is_plain(node) || qr_code::has_own_sides(node, &has) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         "game" if has("vid") => &[Sandbox, Ffmpeg, Ffprobe],
-        "game" | "draw2d" | "build3d" | "animated" | "facerig" | "lipsync3d"
+        "game" | "draw2d" | "skeleton" | "localskeleton" | "moveset" | "build3d" | "animated" | "facerig" | "lipsync3d"
         | "spellforge" | "livingworlds" | "artdirector" => &[Sandbox],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
@@ -214,15 +216,34 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
     let (port, url) = match node.ty.as_str() {
         "resize" => {
             let mode = Some(text(node, "mode")).filter(|mode| !mode.is_empty()).unwrap_or_else(|| "fit".into());
-            ("image", picture::resize(media(inputs, "image"), &mode, picture::resize_target(node)?)?)
+            let focus = ["focusX", "focusY"]
+                .map(|key| field_number(node, key).unwrap_or(50.0).clamp(0.0, 100.0) / 100.0);
+            (
+                "image",
+                picture::resize(
+                    media(inputs, "image"),
+                    &mode,
+                    picture::resize_target(node)?,
+                    focus,
+                )?,
+            )
         }
         "composite" => {
-            let (pictures, layout, background) = (inputs.numbered("image"), text(node, "layout"), text(node, "background"));
+            let (layout, background) = (text(node, "layout"), text(node, "background"));
             let picture = if layout == "layer" {
-                let place = ["scale", "x", "y"].map(|field| field_number(node, field).unwrap_or(50.0));
-                picture::layer(&pictures, place, &background)
+                // An empty optional upload must not renumber the overlays. A list keeps one slot.
+                let mut layers: Vec<_> = inputs.filled().into_iter().filter_map(|(port, url)| {
+                    let slot = port_number(port, "image")?.max(1);
+                    let rank = field_number(node, &format!("z{slot}")).unwrap_or(f64::from(slot - 1));
+                    Some((slot, rank, url))
+                }).collect();
+                layers.sort_by_key(|&(slot, _, _)| slot);
+                if let [_, overlays @ ..] = layers.as_mut_slice() {
+                    overlays.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                }
+                picture::layer(node, &layers, &background)
             } else {
-                picture::composite(&pictures, &layout, field_number(node, "gap").unwrap_or(0.0), &background)
+                picture::composite(&inputs.numbered("image"), &layout, field_number(node, "gap").unwrap_or(0.0), &background)
             };
             ("image", picture?)
         }

@@ -530,6 +530,16 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 
 #[test]
+fn overlay_positions_and_stack_order_follow_the_original_picture_port() {
+    let green = [0, 255, 0, 255];
+    let (base, back, front) = (halves(8, 8, RED, RED), halves(8, 8, green, green), halves(8, 8, BLUE, BLUE));
+    let fields = json!({"layout":"layer", "x":0, "y":0, "scale2":25, "z7":1, "z2":2});
+    let url = step("composite", fields, &[("image", &base), ("image7", &back), ("image2", &front)]).unwrap();
+    let image = decode_png(&data_url_bytes(&url).unwrap().0).unwrap();
+    assert_eq!([1, 2, 4].map(|i| pixel(&image, i, i)), [BLUE, green, RED]);
+}
+
+#[test]
 fn pictures_are_stacked_on_one_sheet() {
     let (first, second) = (halves(8, 4, RED, BLUE), halves(4, 4, BLUE, RED));
     let sheet = |fields| {

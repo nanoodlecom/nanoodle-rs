@@ -248,7 +248,10 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
     for (ty, spec) in table["nodes"].as_object().unwrap().iter().filter(|(ty, _)| *ty != "endpoint") {
         let names = |key: &str| spec[key].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect::<Vec<_>>();
         let mut fixed = names("inputPorts");
-        fixed.retain(|port| !["a", "b", "text", "document", "multi_prompt", "keyframes", "element_list"].contains(port));
+        fixed.retain(|port| {
+            !["a", "b", "text", "document", "multi_prompt", "keyframes", "element_list"].contains(port)
+                && crate::game_networks::step_for(port).is_none()
+        });
         let families: Vec<_> = names("inputPortFamilies").iter().map(|family| family[1..].split(|c: char| !c.is_ascii_lowercase()).next().unwrap()).collect();
         let numbered = |number: u32| families.iter().map(move |family| format!("{family}{number}"));
         for port in fixed.iter().map(|port| (*port).to_owned()).chain([2, 3, 12].into_iter().flat_map(numbered)) {
@@ -277,9 +280,12 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 assert_eq!(opened, [""; 0], "{ty}.{port}");
                 code
             });
-            // An endpoint has no 3D output, so a required mesh port refuses the wire itself.
-            let refusal = if matches!(ty.as_str(), "animated" | "facerig" | "lipsync3d") && port == "mesh" { Some(ErrorCode::InvalidTargetPort) } else { REFUSED };
-            assert!(codes.contains(&refusal), "{ty}.{port}: {codes:?}");
+            // A character port rejects an endpoint wire before any download.
+            if (matches!(ty.as_str(), "animated" | "facerig" | "lipsync3d") && port == "mesh") || matches!(ty.as_str(), "skeleton" | "localskeleton" | "moveset") {
+                assert_eq!(codes, [Some(ErrorCode::InvalidTargetPort); 2]);
+            } else {
+                assert!(codes.contains(&REFUSED), "{ty}.{port}: {codes:?}");
+            }
         }
     }
 }

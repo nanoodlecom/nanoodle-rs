@@ -208,9 +208,9 @@ mod tests {
             }
         }
         let name = |file: &std::path::PathBuf| format!("/{}", file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"));
-        // The makers page embeds its face models. This drawing page reads
-        // neither those files nor the settings of picture models.
-        let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/") && !name.starts_with("/face/") && name != "/image-settings.json";
+        // The maker loop (including the baked motion nets) uses a separate page. No page reads the
+        // settings of picture models.
+        let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/") && !name.starts_with("/humanoid/") && !name.starts_with("/face/") && name != "/image-settings.json";
         let mut names: Vec<_> = files.iter().map(name).filter(is_ours).collect();
         names.sort();
         let mut packed: Vec<_> = PAGE.assets.iter().map(|(name, _)| *name).collect();

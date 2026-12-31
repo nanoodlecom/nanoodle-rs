@@ -183,7 +183,7 @@ pub(crate) struct NodeSpec {
     pub inputs: Vec<FieldSpec>,
     pub settings: Vec<FieldSpec>,
     pub has_default_model: bool,
-    /// The animation renderer and its preflight read the saved values directly.
+    /// These local steps validate saved values directly in preflight and at run time.
     raw_settings: bool,
     /// Text the step reads that is neither an input nor a setting.
     unlisted_text: &'static [&'static str],
@@ -221,7 +221,7 @@ impl NodeSpec {
             inputs: fields("inputs"),
             settings: fields("settings"),
             has_default_model: node["defaultModel"].is_string(),
-            raw_settings: is_motion_film(ty) || ty == "transitionvideo",
+            raw_settings: is_motion_film(ty) || ty == "transitionvideo" || crate::game_networks::is_step(ty),
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
                 "edit" => &["negativePrompt"],
@@ -435,7 +435,13 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 62);
+        assert_eq!(node_type_names().len(), 68);
+        let animated = node_spec("animated").unwrap();
+        for kind in ["skeleton", "localskeleton", "moveset"] {
+            let spec = node_spec(kind).unwrap();
+            assert!(spec.is_input_port("mesh"));
+            assert_eq!(spec.outputs[0], animated.outputs[0]);
+        }
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -464,7 +470,8 @@ mod coverage {
                 assert_eq!(inputs::is_media_port(input.field), is_media, "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in", "document"].contains(port) || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
+                let text = ["text", "prompt", "system", "a", "b", "in", "document", "collision", "effects", "steering"].contains(port)
+                    || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
             }
         }
@@ -492,10 +499,10 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" | "lipsync3d"
+                | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" | "localskeleton" | "moveset" | "lipsync3d"
                 | "spellforge" | "livingworlds" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
-                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
+                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" | "collisionnet" | "effectsnet" | "steeringnet" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

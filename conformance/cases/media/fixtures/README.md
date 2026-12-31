@@ -20,3 +20,7 @@ Small files the media cases need and the runner cannot make itself.
 - `two-tone.jpg`: 20x10, red left, blue right. `turned.jpg`: the same with camera rotation tag 6, so red is at the top.
 - `tower.gltf`: part `base` (red, 4x1x2) and part `tower` (blue, 1x3x1) on its right. Clip `slide` moves the tower 2.5 to the left in 1 s.
 - `splat.ply`: two Gaussian splats, one above the other along z.
+
+- `standing.glb` and `standing-rig.glb` show the same original block figure before and after Skeleton. The source has 14 boxes, separate arms and legs, an offset parent, and inert Build 3D metadata. The second file lets the local-only test run without a chat.
+- `standing-gloves.glb` is a 1,800-triangle reduction of Burr, an original goblin reconstructed with TripoSG (seed 5297). He stands at a slight angle. The sleeves obscure the armpits and the long gloves reach past the tops of the thighs. There is no skin, texture or animation.
+- `standing-trousers.glb` is a 1,800-triangle reduction of Fenn, an original goblin reconstructed with TripoSG (seed 6853). The cuffs hang alongside the hip and the trousers join above the knees. There is no skin, texture or animation.

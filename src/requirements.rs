@@ -23,7 +23,7 @@ use crate::spec::{port_number, Kind, Runs};
 use crate::split_text::{check_names, split_text};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcript::{public_link, Output};
-use crate::unset::js_trim;
+use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
@@ -48,6 +48,8 @@ const AUDIO: &str = "no audio input";
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
+        "skeleton" | "localskeleton" => &[("mesh", "Connect a standing character GLB to Skeleton.")],
+        "moveset" => &[("mesh", "Connect the model from Skeleton to Moveset.")],
         "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
         "transitionvideo" => &[("video", "Connect the first clip."), ("video2", "Connect the second clip.")],
@@ -144,10 +146,61 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let Some(spec) = node.spec() else { return Ok(()) };
     let ty = node.ty.as_str();
     let check = Check { node, given };
+    if crate::game_networks::is_step(ty) {
+        return crate::game_networks::recipe(node, given.pending).map(|_| ());
+    }
     if crate::asset_design::is_step(ty) {
         return crate::asset_design::check(node, given);
     }
     if ty == "animated" { check.animation()?; }
+    let invalid = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);
+    if matches!(ty, "skeleton" | "localskeleton") {
+        for key in ["model", "prompt"] {
+            if let Some(value) = node.fields.get(key).filter(|v| check.known(key) && !v.is_null()) {
+                if value.as_str().is_none_or(|s| {
+                    let text = s.to_ascii_lowercase();
+                    let at_word = |i| !text[..i].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+                    js_trim(&text).starts_with("data:") || text.match_indices("blob:").any(|(i, _)| at_word(i))
+                        || text.match_indices("data:").any(|(i, _)| {
+                            at_word(i) && text[i..].split(js_space).next().is_some_and(|part| part.contains(','))
+                        })
+                }) {
+                    return Err(invalid("Use text for Skeleton’s model and fitting notes."));
+                }
+            }
+        }
+    }
+    if ty == "moveset" {
+        let take = node.fields.get("take").and_then(number).filter(|_| check.known("take"));
+        if take.is_some_and(|x| x.fract() != 0.0 || !(0.0..=8.0).contains(&x)) {
+            return Err(invalid("Choose take 1 to 8 or use 0 for all takes."));
+        }
+        if check.known("moves") && (!check.is_empty("moves") || node.fields.get("moves").is_some_and(Value::is_array)) {
+            let options = &spec.settings.iter().find(|s| s.field == "moves").unwrap().options;
+            let list = node.fields.get("moves").and_then(Value::as_str).unwrap_or_default();
+            let mut choices = BTreeMap::new();
+            for part in list.split(',') {
+                let mut parts = js_trim(part).splitn(2, '@');
+                let label = parts.next().unwrap_or_default().to_lowercase();
+                let Some(&name) = options.iter().find(|name| name.eq_ignore_ascii_case(&label)) else {
+                    return Err(invalid("Select a Moveset pack or use comma-separated clip names."));
+                };
+                if let Some(pin) = parts.next() {
+                    if matches!(name, "All" | "Starter" | "Travel" | "Combat" | "Reactions" | "Gestures")
+                        || !matches!(pin.as_bytes(), [b'1'..=b'8']) {
+                        return Err(invalid("Choose a take for a single clip, such as Walk@3."));
+                    }
+                    if take == Some(0.0) {
+                        return Err(invalid("Use a default take from 1 to 8 when choosing individual takes."));
+                    }
+                    if choices.insert(name, pin).is_some_and(|old| old != pin) {
+                        return Err(invalid("Choose just one take for each clip."));
+                    }
+                }
+            }
+        }
+        check.limits()?; // Check speed before a missing mesh, like the other Moveset options.
+    }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));
@@ -289,7 +342,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         check.chat_model()?;
     }
     check.request_settings()?;
-    check.limits()?;
+    if ty != "moveset" { check.limits()?; }
     local_media::check_settings(node, |field| check.known(field))?;
     if ty == "qr" {
         qr_code::check_sides(node, |port| check.has(port))?;
@@ -608,6 +661,10 @@ impl Check<'_> {
             let (min, max) = (spec.min.unwrap_or(f64::NEG_INFINITY), spec.max.unwrap_or(f64::INFINITY));
             let Some(value) = self.node.fields.get(spec.field).filter(|_| spec.kind == Kind::Number).and_then(number) else { continue };
             if !(min..=max).contains(&value) {
+                if self.node.ty == "moveset" && spec.field == "speed" {
+                    return Err(NanoodleError::with_code(ErrorCode::InvalidSetting,
+                        format!("Choose a Moveset speed from {min} to {max}.")));
+                }
                 let range = if max.is_finite() { format!("between {min} and {max}") } else { format!("at least {min}") };
                 return Err(NanoodleError::with_code(
                     ErrorCode::InvalidSetting, format!("{} must be {range} — got {}", spec.field, number_text(value)),

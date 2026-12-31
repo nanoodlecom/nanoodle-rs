@@ -292,6 +292,9 @@ impl Driver<'_> {
         let another = |waiting: &VecDeque<Value>| waiting.iter().any(|next| next["type"] == "chat");
         self.chats += 1;
         let most = self.job.most_chats;
+        if self.job.maker == Maker::Skeleton && message["model"] != "step" {
+            return refuse("a chat with another model");
+        }
         if let Some(fault) = chat_fault(&message, &self.job.effort) {
             return refuse(fault);
         }
@@ -471,6 +474,7 @@ impl Maker {
             Maker::Draw2d => &["drawing", "survey"],
             Maker::Build3d => &["sculpture", "survey"],
             Maker::Animated => &["survey", "animate"],
+            Maker::Skeleton | Maker::LocalSkeleton | Maker::Moveset => &["humanoid"],
             Maker::FaceRig => &["preview"],
             Maker::LipSync3d => &["decode", "preview"],
             Maker::SpellForge | Maker::LivingWorlds => &["palette", "preview"],
@@ -482,7 +486,7 @@ impl Maker {
         match self {
             Maker::Game => &["game", "image", "map", "cast", "report"],
             Maker::Draw2d => &["image", "sheet", "layout", "report"],
-            Maker::Build3d | Maker::Animated => &["model", "image", "sheet", "report"],
+            Maker::Skeleton | Maker::LocalSkeleton | Maker::Moveset | Maker::Animated | Maker::Build3d => &["model", "image", "sheet", "report"],
             Maker::FaceRig => &["model", "image", "sheet", "controls", "report"],
             Maker::LipSync3d => &["model", "image", "sheet", "controls", "report", "audio", "cues"],
             Maker::SpellForge => &["image", "sheet", "layout", "plan", "report"],

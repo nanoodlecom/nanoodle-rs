@@ -139,13 +139,14 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `livingworlds` | `image`, `sheet`, `map`, `plan`, `report` |
 | `facerig` | `image`, `sheet`, `controls`, `report` |
 | `lipsync3d` | `image`, `sheet`, `controls`, `report`, `audio`, `cues` |
-| `build3d`, `animated` | `image`, `sheet`, `report` |
+| `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset` | `image`, `sheet`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
 
 - The main output is the first port of the step. For `endpoint`, `render3d` and `compare` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
 - A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
+- The `network` output of a [Game network](SPEC-engine.md#game-networks) is JSON text. `--save-step` writes a `.json` file.
 - `plan` and the `map` of Living Worlds are JSON text. `--save-step` saves them as `.json` files, including the main plan of Art Director. The `map` of Game remains a picture.
 - `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and `dupload`, the `report` of `game`, `draw2d` and `build3d`, and all results of `split`, whatever they are called, are `.txt` files.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
@@ -545,7 +546,7 @@ This is the only list. Anything else that differs is a bug.
 | Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
 | `outputs` of a refused run | empty | every key with `null` | empty |
 | `--timeout N` | milliseconds, the same as `--timeout-ms` | seconds. `0` starts no work | not there. Use `--timeout-ms` |
-| `--env-file` | Node.js reads this flag too, and stops with exit code 9 when the file is missing. `node -- bin/nanoodle.mjs` avoids that. | the other variables of the file are used as well | — |
+| `--env-file` | Use `nanoodle -- run`, `nanoodle -- inspect` or `node -- bin/nanoodle.mjs`. Without the separator Node.js also reads the file and can exit 9 before the CLI prints a report. | the other variables of the file are used as well | — |
 | Pay per run without an account (x402, `--pay`) | yes, with a QR code | yes | no |
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |

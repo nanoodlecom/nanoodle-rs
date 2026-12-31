@@ -36,6 +36,7 @@ pub(crate) struct Inputs {
 /// checked, so a port that is missing here is refused and not let through.
 pub(crate) fn is_media_port(port: &str) -> bool {
     !matches!(port, "a" | "b" | "text" | "document" | "url" | "mode" | "multi_prompt" | "keyframes" | "element_list")
+        && crate::game_networks::step_for(port).is_none()
 }
 
 /// A link that belongs to the provider's site, such as "/v1/media/content".

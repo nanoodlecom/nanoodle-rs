@@ -85,9 +85,16 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "lettering" => page_drawing::run_lettering(node, inputs),
         ty if ty == "vlettering" || crate::spec::is_motion_film(ty) => local_media::film::run(node, inputs, step),
         "qr" => qr_code::run_qr(node, inputs, step),
+        ty if crate::game_networks::is_step(ty) => {
+            let text = crate::values::compact_json(&crate::game_networks::recipe(node, &[])?);
+            Ok(NodeOutcome::Done(crate::values::object("network", text)))
+        }
         "inpaint" => image::run_inpaint(node, inputs, step),
         "game" => makers::run(Maker::Game, node, inputs, step),
         "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),
+        "localskeleton" => makers::run(Maker::LocalSkeleton, node, inputs, step),
+        "skeleton" => makers::run(Maker::Skeleton, node, inputs, step),
+        "moveset" => makers::run(Maker::Moveset, node, inputs, step),
         "build3d" => makers::run(Maker::Build3d, node, inputs, step),
         "facerig" => makers::run(Maker::FaceRig, node, inputs, step),
         "lipsync3d" => makers::run(Maker::LipSync3d, node, inputs, step),

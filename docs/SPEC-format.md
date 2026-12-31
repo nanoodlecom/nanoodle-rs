@@ -230,22 +230,27 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `dupload` | Document input | — | document, text | document | document |
 | `split` | Split text | text | one for each [name](#split-text) | names, missing | text, and a name |
 | `compare` | Compare | text | yes, no | op, value | text, value |
-| `resize` | Resize / crop | image | image | mode, width, height | image |
+| `resize` | Resize / crop | image | image | mode, width, height, focusX, focusY | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
 | `soundtrack` | Soundtrack | video, audio | video | loop, keepSound, videoVolume, audioVolume | video, audio |
 | `mixaudio` | Mix audio | audio, audio2… | audio | mode, volume*, start* | one sound |
 | `trimvideo` | Trim video | video | video | start, length, size | video |
-| `overlayvideo` | Overlay video | video, top | video | place, x, y, scale, start, ending, sound | video, top |
+| `overlayvideo` | Overlay video | video, top | video | place, x, y, scale, fitInside, start, ending, sound | video, top |
 | `trim` | Trim audio | audio | audio | start, length | audio |
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
+| `collisionnet` | Collision Network | — | network | style, strength, seed | — |
+| `effectsnet` | Effects Network | — | network | style, strength, seed | — |
+| `steeringnet` | Steering Network | — | network | style, strength, seed | — |
 | `spellforge` | Spell Forge | image | image, sheet, layout, plan, report | spell, blendWith, blend, intensity, seed, duration, frames, color, plan | Chromium |
 | `livingworlds` | Living Worlds | image | model, image, sheet, map, plan, report | biome, seed, relief, forest, village, river, color, plan | Chromium |
+| `localskeleton` | Local Skeleton | mesh | model, image, sheet, report | prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `moveset` | Moveset | mesh | model, image, sheet, report | moves, take, speed | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
-| `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
+| `composite` | Composite images | image, image2… | image | layout, scale, x, y, scale*, x*, y*, z*, gap, background | two pictures |
 | `mask` | Mask | image | image | from, level, grow, invert | image |
 | `qr` | QR code | image, material, background | image | text, look, codeTexture, codeColor, backTexture, backColor, place | text |
 | `lettering` | Lettering | material, background | image | text, font, finish, x, y, color, backing, backgroundColor, shape | text |
@@ -268,8 +273,9 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
 | `llm` | LLM | img1…, audio, video, document | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
-| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game, collision, effects, steering | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `skeleton` | Skeleton | mesh | model, image, sheet, report | model, prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `facerig` | Face Rig | mesh | model, image, sheet, controls, report | model, prompt, reasoningEffort | mesh (GLB), [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `animated` | Animated | mesh, image, image2… | model, image, sheet, report | model, prompt, clip, duration, loop, rounds, reasoningEffort | mesh (GLB), prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |

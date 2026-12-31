@@ -220,6 +220,9 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 }
             }
             "choice" => {
+                if fed("selected") {
+                    continue;
+                }
                 // Options that arrive on a wire are not known yet, so neither
                 // is the choice.
                 let unknown = fed("options");
@@ -489,9 +492,38 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
         }
+        if node.ty == "composite" {
+            let slots: BTreeSet<_> = ports.into_iter().flatten()
+                .filter_map(|port| port_number(port, "image")).map(|n| n.max(1)).collect();
+            let many = slots.len() > 2;
+            for slot in slots.into_iter().skip(1) {
+                let mut offer = |axis: &str, label: &str, default: Value| {
+                    let field = format!("{axis}{slot}");
+                    if is_wired(&field) || (!many || is_wired(axis)) && node.fields.get(&field).is_none_or(Value::is_null) {
+                        return;
+                    }
+                    let name = format!("Image {slot} · {label}");
+                    settings.push(Setting {
+                        when: Some(("layout".to_owned(), "layer".into())),
+                        ..setting(&field, Kind::Number, &name, Some(stored(&field).unwrap_or(default)))
+                    });
+                };
+                for item in spec.settings.iter().filter(|s| s.when.is_some()) {
+                    offer(item.field, item.label, stored(item.field).unwrap_or_else(|| "50".into()));
+                }
+                if many {
+                    offer("z", "Stack order", (slot - 1).to_string().into());
+                }
+            }
+        }
         if node.ty == "vedit" {
+            // Multiple saved wire names can refer to one keyframe time.
+            let mut times = HashSet::new();
             for port in in_order(ports.into_iter().flatten().copied(), "keyframe") {
                 let number = port_number(port, "keyframe").filter(|number| *number > 1);
+                if !times.insert(number) {
+                    continue;
+                }
                 let field = format!("keyframeTime{}", number.map_or(String::new(), |number| number.to_string()));
                 if !is_wired(&field) {
                     // The first one starts at 0, the others need a time.
@@ -763,7 +795,7 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, node: &Node) -> st
         return crate::asset_design::read_target(value).map(Value::from)
             .map_err(|error| format!("setting \"{}\": {}", setting.key, error.message));
     }
-    let stored = node.fields.get(&setting.field);
+    let stored = node.fields.get(&setting.field).filter(|saved| crate::values::not_scalar(saved).is_none());
     let key = &setting.key;
     if let Some(shape) = crate::values::not_scalar(value) {
         return Err(format!("setting \"{key}\" expects a scalar — got {shape}"));

@@ -84,6 +84,19 @@ fn studio() -> Provider {
 }
 
 #[test]
+fn save_game_network_as_json() {
+    let folder = Folder::new("network");
+    folder.graph(&graph(&[node("n", "effectsnet", json!({"style": "bloom"}))], &[]));
+    let output = folder.command(&["run", "graph.json", "--json", "--save-step", "n"]).output().unwrap();
+    let report = report(&output);
+    assert!(output.status.success(), "{report}");
+    let path = report["stepFiles"]["n"]["network"].as_str().unwrap();
+    assert!(path.ends_with(".json"));
+    let text = std::fs::read_to_string(folder.0.join(path)).unwrap();
+    assert_eq!(text, r#"{"version":1,"kind":"effects","style":"bloom","strength":70,"seed":1}"#);
+}
+
+#[test]
 fn a_directed_spell_keeps_the_plan_and_sprite_layout_as_json() {
     if common::chromium().is_none() { return; }
     let answer = "--- a/design.json\n+++ b/design.json\n@@ -2 +2 @@\n-  \"spell\": \"portal\",\n+  \"spell\": \"tide\",";

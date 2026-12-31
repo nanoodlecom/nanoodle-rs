@@ -1319,6 +1319,7 @@
   },
   {
     "name": "grown",
+    "serial": true,
     "note": "the network of the Texture maker draws the code in two materials, and it can still be read",
     "requires": ["chrome"],
     "hide": ["ffmpeg"],
@@ -1340,6 +1341,7 @@
   },
   {
     "name": "grown-on-a-picture",
+    "serial": true,
     "note": "set on a picture, here an SVG, at the place that is asked for",
     "requires": ["chrome"],
     "hide": ["ffmpeg"],
@@ -1406,6 +1408,7 @@
   },
   {
     "name": "own-textures",
+    "serial": true,
     "note": "and a texture of its own by its name, in any case. A name that nobody knows is the side of the look, for plain a plain color. An unknown look is snow",
     "requires": ["chrome"],
     "killAfterMs": 180000,

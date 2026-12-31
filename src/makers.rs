@@ -39,6 +39,9 @@ pub(crate) enum Maker {
     Draw2d,
     Build3d,
     Animated,
+    Skeleton,
+    LocalSkeleton,
+    Moveset,
     FaceRig,
     LipSync3d,
     SpellForge,
@@ -54,6 +57,9 @@ impl Maker {
             Maker::Draw2d => "Draw 2D",
             Maker::Build3d => "Build 3D",
             Maker::Animated => "Animated",
+            Maker::Skeleton => "Skeleton",
+            Maker::LocalSkeleton => "Local Skeleton",
+            Maker::Moveset => "Moveset",
             Maker::FaceRig => "Face Rig",
             Maker::LipSync3d => "Lip Sync 3D",
             Maker::SpellForge => "Spell Forge",
@@ -144,29 +150,48 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
         "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
     });
-    let most_chats = if maker.draws_asset() || maker == Maker::ArtDirector {
-        // Only the registered settings for this node belong in the maker job.
-        // A director never receives the palette image.
-        for field in node.spec().into_iter().flat_map(|spec| &spec.settings).map(|item| item.field) {
-            if field != "model" {
-                if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+    // Recipes travel as text, outside the ports a page can ask us to fetch.
+    if maker == Maker::Game {
+        for (port, _) in crate::game_networks::NETWORKS {
+            if let Some(text) = inputs.text(port) {
+                value["networks"][port] = Value::from(text);
             }
         }
-        usize::from(maker == Maker::ArtDirector)
-    } else if maker == Maker::FaceRig {
-        1
-    } else if maker == Maker::LipSync3d {
-        for field in ["take", "strength", "expression", "blink", "dialogue", "cues"] {
-            if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+    }
+    let most_chats = match maker {
+        Maker::SpellForge | Maker::LivingWorlds | Maker::ArtDirector => {
+            // Only registered settings belong in this job. The director gets no palette image.
+            for field in node.spec().into_iter().flat_map(|spec| &spec.settings).map(|item| item.field) {
+                if field != "model" {
+                    if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+                }
+            }
+            usize::from(maker == Maker::ArtDirector)
         }
-        0
-    } else if maker == Maker::Animated {
-        for field in ["clip", "duration", "loop"] {
-            if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+        Maker::FaceRig => 1,
+        Maker::LipSync3d => {
+            for field in ["take", "strength", "expression", "blink", "dialogue", "cues"] {
+                if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+            }
+            0
         }
-        1 + rounds.unwrap_or(usual).trunc().clamp(0.0, most) as usize
-    } else {
-        1 + 2 * rounds.unwrap_or(usual).trunc().clamp(1.0, most) as usize
+        Maker::Animated => {
+            for field in ["clip", "duration", "loop"] {
+                if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+            }
+            1 + rounds.unwrap_or(usual).trunc().clamp(0.0, most) as usize
+        }
+        Maker::Moveset => {
+            for field in ["moves", "take", "speed"] {
+                if let Some(setting) = node.fields.get(field) {
+                    value[field] = setting.clone();
+                }
+            }
+            0
+        }
+        Maker::Skeleton => 1,
+        Maker::LocalSkeleton => 0,
+        _ => 1 + 2 * rounds.map_or(usual, |rounds| rounds.trunc().clamp(1.0, most)) as usize,
     };
     let job = Job { maker, value, ports, effort: Effort::of(effort), most_chats };
     (job, StepHost { step, node, maker, model, files, plays: OnceCell::new() })

@@ -1,0 +1,110 @@
+[
+  {
+    "name": "wrong-family",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "effectsnet",
+          "fields": {}
+        },
+        {
+          "id": "g",
+          "type": "game",
+          "fields": {
+            "model": "chat",
+            "prompt": "A snail in a bubble."
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "e", "port": "network"},
+          "to": {"node": "g", "port": "collision"}
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "collision takes only the network output of Collision Network"
+        }
+      },
+      "refused": true,
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "no-free-text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {}
+        },
+        {
+          "id": "g",
+          "type": "game",
+          "fields": {
+            "model": "chat",
+            "prompt": "A snail in a bubble."
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "t", "port": "text"},
+          "to": {"node": "g", "port": "steering"}
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "steering takes only the network output of Steering Network"
+        }
+      },
+      "refused": true,
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "picture-is-not-style",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {}
+        },
+        {
+          "id": "s",
+          "type": "steeringnet",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "p", "port": "image"},
+          "to": {"node": "s", "port": "style"}
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect text to this network setting."
+        }
+      },
+      "refused": true,
+      "requestCount": 0
+    }
+  }
+]

@@ -325,7 +325,9 @@ impl Clip {
                 "glTF clip has zero duration. Use frames=1 to sample its first pose.",
             ));
         }
-        let looping = !(anim["extras"]["nanoodleAnimated"] == true && anim["extras"]["loop"] == false);
+        let extras = &anim["extras"];
+        let authored = extras["nanoodleAnimated"] == true || extras["nanoodleMoveset"] == 1;
+        let looping = !(authored && extras["loop"] == false);
         let intervals = if looping { frames } else { (frames - 1).max(1) };
         let duration = end - start;
         Ok(Some(Self {

@@ -64,6 +64,7 @@ mod endpoint;
 mod engine;
 mod errors;
 mod fitted_sound;
+mod game_networks;
 mod graph;
 mod image_options;
 mod inputs;

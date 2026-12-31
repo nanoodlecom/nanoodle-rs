@@ -18,7 +18,7 @@ const LIMIT: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Dur
 /// NanoGPT does not run.
 pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
     Some(match ty {
-        "llm" | "vision" | "game" | "draw2d" | "build3d" | "animated" | "facerig" | "motiondirector" | "artdirector" => "chat",
+        "llm" | "vision" | "game" | "draw2d" | "skeleton" | "build3d" | "animated" | "facerig" | "motiondirector" | "artdirector" => "chat",
         "decide" => "decision",
         "image" | "edit" | "inpaint" => "image",
         "tvideo" | "ivideo" | "vedit" | "lipsync" => "video",

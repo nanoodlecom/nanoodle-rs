@@ -238,7 +238,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -708,6 +708,19 @@ It ends when every check holds, or after `rounds` repairs. The default is 3, the
 - `reasoningEffort: default` sends the effort that the model was tested with, when it has one.
 - `report` starts with `finished` or `not finished`.
 
+### Game networks
+
+Each local step returns one compact JSON string on `network`. For example, the default Collision Network returns `{"version":1,"kind":"collision","style":"rubber","strength":70,"seed":1}`. The settings follow this order. Trim surrounding spaces and use the defaults for missing, null or blank fields. Style names are lowercase. Strength and seed are whole numbers in the listed ranges. Stored or wired text for a number must contain decimal digits only. Reject invalid fields with `invalid-input` as soon as they are known, before any paid request when possible. These steps require no model choice, key, browser or network access.
+
+Game's optional `collision`, `effects` and `steering` inputs accept only the `network` output of `collisionnet`, `effectsnet` and `steeringnet`, respectively. A mismatched source or a file wired to a Network setting is an `invalid-target-port`. A recipe can also feed an ordinary text input.
+
+The game page provides `window.kitNetwork` with only the connected methods and their `settings`. On a change to a saved game, keep its recipes and replace each kind rewired. The build and repair prompts describe the interface and styles. The code and trained weights stay in the local page. Regenerate that code from the recipes when editing, and reject an invalid or unsupported recipe before calling the model.
+
+- `collision(a, b, options)` tests circles (`r`), centered axis-aligned rectangles (`w`, `h`) or a mix. It returns null on a miss, otherwise a contact and position and velocity updates for each body. With `options.dt` up to one second, test before moving. The result stops at first contact `hit.time` seconds into that step. Advance the remainder separately. A mass of zero fixes a body. The network shapes rebound, friction, visual compression and recovery time. The geometry and impulse solver decide contact and separation.
+- `effects(hit, options)` returns particles with starting positions, velocities, acceleration, color, radius, delay and lifetime. It accepts the contact above or a point with optional energy and direction.
+- `steering(actor, target, options)` returns a velocity capped by the caller's speed. Actors can approach, orbit or evade a moving target.
+- The methods leave arguments unchanged. Use seconds and game units. A seed and an optional event number choose repeatable variations. Keep the event stable for one actor. Per-call style, seed and strength overrides leave the wired defaults intact.
+
 ### A drawing or a 3D model as code
 
 `draw2d` and `build3d` ask a chat model for a short script instead of a file. The step runs the script in Chromium, as it runs a game, and turns it into files:
@@ -793,7 +806,134 @@ Render 3D selects the new clip for video unless a different clip is specified. A
 
 With two or more frames, Slice 3D also takes the new clip by default. For a one-shot from Animated it samples both endpoints, writes `loop: false` in `layout.animation` and sets the APNG play count to 1. Sprite stack render holds that last pose through any remaining turntable time. A looping clip keeps the usual evenly spaced samples without a repeated end pose and a play count of 0.
 
-### The chat requests of Game, Draw 2D, Build 3D and Animated
+### Skeleton and Moveset
+
+Wire one `model3d` output to `mesh`. All three steps give `model` (a GLB), `image` (a PNG), `sheet` (a JPEG)
+and `report` (text). Only text can feed their fields. Grid units and embedded images survive a round trip.
+The GLB, including new data, must fit in Game's 30 MiB.
+
+**Skeleton** fits one standing humanoid. Start with a self-contained, uncompressed, static triangle GLB
+with Y up, feet apart, no pedestal and arms clear of the waist. The mesh must have vertices around the
+joints. Avoid props, overlapping limbs and long skirts. Existing skins, clips, morphs and sparse accessors
+are refused. A fit can process up to 750,000 vertices and one million triangles.
+
+For a **Build 3D** input, request a standing character alone, with separate feet,
+no ground and an empty `clips: {}`. The fitted character keeps the parts and their
+materials. Static solids made by Build 3D can share one skin to reduce the cost
+of previewing and playing the result. The fitter appends transformed positions
+and normals in a common coordinate system. It keeps the separate inverse binds
+for reflections, near singular transforms, tangent frames and large inputs.
+Embedded Build 3D code is discarded when writing the rig.
+
+The step measures horizontal sections of the mesh, checks the stance for a turn and renders
+four aligned views. The shoulder estimate follows the arms up from the hands, ignoring disconnected
+strips of clothing or ears higher up. If a pouch hides part of a forearm the fit can use
+the visible hand below it. For hands close to the trunk it also measures gaps in depth.
+It asks the selected chat model for **one** Patchling diff of `motion.json` on every fit.
+The model gets measurements, optional fitting notes and, if it accepts images, a single
+labelled four-view JPEG. The request identifies the two views across the shins. The shoe
+direction is an estimate. The edit can change it, including when the fitting notes name
+the front. No mesh or build program is in that request. The diff must specify a
+facing axis and the positions of hips, shoulders, neck and wrists plus wrist reach.
+An invalid or missing edit fails the step. There is no repair request.
+The step centers the character on the floor facing +Z, fits 19 joints to the measured surface,
+weights the vertices and draws the skeleton in front and side views. On relaxed figures it
+uses mesh connectivity to separate the arms from nearby clothing. The suggested fit accounts
+for the taper of broad shoulders above the armpits. If thick sleeves hide the upper arm
+on a broad figure, look for the collar above them, the narrower cuff above each palm and
+separate elbow contours in depth. Follow the surface up from the gloves only while they
+remain separate from the body. Patchling still supplies the final landmarks.
+On long boots the weight transition rises toward the toes. Vertices at the same position
+in the standing pose share weights across material boundaries and mesh nodes. Their original
+texture coordinates and normals stay separate. It repairs invalid lengths in
+floating-point normals and reconstructs zero-length tangents from those normals. Valid directions
+are preserved across changes of coordinates. It reports repairs. Check the overlay before reuse.
+For Build 3D solids with positive transforms, the binder can bake the transforms
+into vertex positions and normals so that all parts use one skeleton palette.
+It reuses dedicated position and normal views in the output when each belongs
+to exactly one solid. Repeated meshes keep separate transformed arrays.
+The standing input stays available for refitting. Moveset follows both the
+corners of flat soles and the curved edges as each boot rolls.
+
+**Local Skeleton** (`localskeleton`) accepts the same static mesh as Skeleton and
+writes the same kind of rig, joint overlay and report. The compact transformer
+included in the runner writes a complete Patchling diff once per new fit. It
+uses the mesh measurements and optional short notes. The overlay still uses
+the actual mesh. This step never sends model requests, needs no key and
+cannot fall back to a hosted model. The serialized type preserves that choice
+when a graph moves between the editor, an exported app and a library.
+The selected model on a regular Skeleton step is independent.
+
+Use `lower wrists 2 points` for a relative correction to the measured candidate,
+or `wrists=43, reach=20.5` for absolute values. Exact keys are `facing` (+Z, +X,
+-Z or -X), `hips`, `shoulders`, `neck`, `wrists` and `reach`. The model needs
+at least one free field. Exact numeric values take up to two decimal places.
+A duplicate key, a malformed pin or a missed pin stops the fit. No generated
+reply is silently repaired. The small model only understands a limited range
+of English phrases, so review the reported measurements and overlay.
+
+**Moveset** reads that humanoid skin, including when reloaded from disk. It has no chat or key.
+The browser runs three bundled ParticleGAN generators, retargets motion to the fitted proportions and
+adds named glTF clips. It preserves earlier clips. A duplicate name gets a space and the first free
+integer from 2. The sheet previews up to eight new clips. For a different variation set `take` to a
+number from 1 through 8. The default is 1. Set `take` to 0 for **All 8 takes** in one model.
+The first take includes every selected move, followed by the second take in the same order,
+and so on. A fresh rig with `moves: "All"` and `take: 0` yields 192 animations. The first walk
+is `Walk`, followed in later sets by `Walk 2` through `Walk 8`. `extras.take` always stores the
+actual performance number, even when a name was already in use. `speed` changes duration only.
+
+| Pack | Clips in order |
+| --- | --- |
+| Starter | Idle, Walk, Run, Jump, Punch, Kick, Slash, Block, Dodge, Flinch |
+| All | Starter, Jab, Duck, Sneak, Limp, Backpedal, Sidestep, Look, Wave, Recoil, Stagger, Throw, Taunt, Laugh, Bow |
+| Travel | Idle, Walk, Run, Sneak, Backpedal, Sidestep, Limp, Look |
+| Combat | Punch, Jab, Kick, Slash, Block, Dodge, Duck, Flinch, Throw |
+| Reactions | Block, Dodge, Duck, Flinch, Limp, Recoil, Stagger |
+| Gestures | Look, Wave, Taunt, Laugh, Bow |
+
+`moves` accepts pack and clip names in any case, separated by commas. Each clip is added once
+per take, in first mention order. The eight Travel clips loop. All others play once. Travel is in place.
+
+For a single set, add `@` and one digit from 1 through 8 directly after a clip name to
+choose its take. For example, `All, Idle@5, Walk@3, Jump@7, Punch@4, Kick@7` gives 24
+clips. The rest use the card's take. An explicit choice applies even if a pack or an earlier
+name already included that clip. It never changes the clip's name or position in the list.
+`Walk@3, Walk, walk@3` gives one clip called `Walk` with `extras.take` of 3.
+The report lists the default take and the individual choices in clip order.
+
+A choice on a pack, malformed choice, two different choices for one clip, or any
+individual choice together with `take` of 0 is an `invalid-setting` error.
+Check as soon as the needed settings are known, including when a wire supplies them.
+
+Fit the arm swing and hand positions to the character's surface. Use joint rotations
+to reduce crossings with the head, collar, torso, legs, floor and opposite forearm without
+stretching the bones. Ease fast turns on broad shoulders before applying the contact
+corrections. On broad figures with gloves reaching below the knees, also keep hands
+clear of boot tops during deep bends. Sample the undersides of long boots more densely and allow extra clearance
+between them. Smooth the changes over time, including the loop boundary. The report
+says whether there was enough surface on both arms and the body to fit them.
+When the boots are close, use each rotated shoe's heel, toe and inside edge to
+separate the ankles before solving the knees. Ease the correction in and out as
+the shoes pass. This reduces intersections but cannot guarantee clearance on every mesh.
+The six travelling loops estimate displacement from the supporting shoe. Walk, Sneak,
+Backpedal, Sidestep and Limp add clearance as the opposite foot swings. Run keeps the
+flight and swing heights of the generated performance. Game chooses when and where the
+actor moves. See the clip's `extras.travel` for its estimated displacement over one cycle in
+model units, rounded to eight significant digits where available. A Game with a large library can
+choose a few moves for the scene. Numbered takes can share a line in the prompt. Each still
+has its own timing and stride in the model.
+
+For a Moveset character, Game shows how to pass a previous pose and a blend fraction.
+When blending two Moveset clips on a Skeleton rig, keep the character above its local
+floor and give the forearms space to move past the body. A blend of zero or one plays
+the corresponding endpoint unchanged. This only affects the player's intermediate
+poses. It does not edit animation tracks or change blends with other kinds of clips.
+
+Render 3D and Slice 3D treat Moveset clips like Animated clips. A looping movie omits the
+repeated last pose. A one-shot reaches the final pose and holds it. In Slice 3D, two or more
+frames of a one-shot include both endpoints and the layout specifies `loop: false`.
+
+### The chat requests of Game, Draw 2D, Build 3D, Animated, Skeleton and Moveset
 
 The prompts, the checks and the repairs are the same code in every executor. nanoodle-js runs it directly. The others run it in a page of their own, `src/page-assets/makers`, which asks the executor for files, plays and chat answers. The README there has the protocol, and what the executor refuses.
 
@@ -802,11 +942,14 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 | Build | the step's | `system`, then `user` with the brief. With pictures, `content` is a list: the text, then the pictures |
 | Repair, improvement or change | the step's | the same form, with the file, the report and a picture of the last play |
 | Animated, including a correction | the step's | an edit of `motion.json`, the list of controls, the direction and optional pictures |
+| Skeleton | the step's | one edit of `motion.json` with measurements and optional views |
+| Local Skeleton | bundled | one local Patchling edit, no provider call |
+| Moveset | none | no chat requests |
 | The parts of a diff that did not fit | `tencent/hy4-flash` | one `user` message with the file and those parts |
 
 - The requests of the step's model have the body of an `llm` step with the same fields: `temperature` 0.8 unless set, and `max_tokens` only when set. `reasoning_effort` is the setting. Where that is empty or `default`, it is as described above for each step.
 - The small model always gets `temperature` 0 and `reasoning_effort` `none`, is never streamed, and gets none of the step's settings. When it fails, the step goes on.
-- Requests go out one after another. Animated makes one initial request and at most one more to the same model per repair. For the other three steps there is one build and, for each round, at most one repair and one request to the small model. A step that changes a finished file has no build.
+- Requests go out one after another. Skeleton makes exactly one fit request. Moveset does not call a model. Animated makes one initial request and at most one more to the same model per repair. For Game, Draw 2D and Build 3D there is one build and, for each round, at most one repair and one request to the small model. A step that changes a finished file has no build.
 - An executor may ask the step's model for a streamed answer, with `"stream": true` and `"stream_options": { "include_usage": true }`. The answer then comes as server-sent events, or as plain JSON from a provider that does not stream. Its price is in one of the last pieces. An answer that breaks off is `network`, and an error in the middle is that error. A price that came before it counts. Requests that are paid one by one (x402) are not streamed.
 - Pictures are named `image`, `image2`… in the order of the port numbers, without gaps, whatever the numbers are. 3D models are `model`, `model2`… and videos `video`, `video2`… in the same way, and the sound is `audio`. In a game or drawing that is changed, a new file takes the next name that is free. Only `audio` replaces the old one.
 - Each wired picture is prepared by itself, [as if it were the only one](#size). Game and Draw 2D keep the original browser-readable picture when it fits in the page, even if the model gets a smaller view.
@@ -1407,7 +1550,7 @@ These are refused before anything is paid, because the result would lack a pictu
 
 A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
 
-**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game`, `build3d`, `animated`, `facerig` or `lipsync3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of `game`, `build3d`, `animated`, `facerig`, `lipsync3d`, `skeleton` or `moveset`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
 
 Some models make one kind of file whatever they are asked for: `meshy/print/multi-color` a 3MF, `tripo3d/splat` a SPLAT, `speridlabs/idol` a PLY, and `tripo3d/v2.5`, `tripo3d/h3.0`, `tripo3d/p2` and `tripo3d/convert` an FBX when `quad` in `modelOpts` is on. Their format is left as it is. When a next step cannot open that kind, the step runs all the same, because the file is still good to save, and gives the warning `file-not-opened` with the name of the first such step: `Quads make this an FBX file, which {step} can’t open. Turn quads off.` or `This model makes a 3MF file, which {step} can’t open. Pick another model.` `slice-3d` opens a PLY.
 
@@ -1654,11 +1797,11 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 | `spellforge`, `livingworlds` | Sandboxed Chromium or Chrome. Living Worlds needs WebGL 2. |
 | `artdirector` | The JS executor can apply a Patchling edit directly. Python and Rust use the shared page in sandboxed Chromium or Chrome. |
-| `game`, `draw2d`, `build3d`, `animated`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
+| `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
-- Only a start tells whether Chromium can have its sandbox on this computer. So for `game`, `draw2d` and `build3d` it is started once before the run and closed again.
+- Only a start tells whether Chromium can have its sandbox on this computer. So for `game`, `draw2d`, `build3d`, `animated`, `skeleton` and `moveset` it is started once before the run and closed again.
 - Chromium that does not start is `missing-tool`. One that ends in the middle of a step is `media-failed`.
 - When a network of the computer comes or goes while Chromium opens a page of the package, it answers `net::ERR_NETWORK_CHANGED`. The page is then opened again.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.
@@ -1677,7 +1820,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
   | --- | --- |
   | `render3d` | GLB, glTF |
   | `slice-3d` | GLB, glTF, PLY |
-  | `game`, `build3d`, `animated`, `facerig`, `lipsync3d` | GLB |
+  | `game`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | GLB |
   | `model3d` with `tripo3d/smart-segment/model` | GLB |
   | `model3d` with `tripo3d/smart-uv` | GLB, glTF, OBJ, STL |
   | `model3d` with `tripo3d/texture`, `tripo3d/convert`, `tripo3d/rig` or any `meshy/…` | GLB, glTF, FBX, OBJ, STL |
@@ -1691,7 +1834,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 
 | Step | Behaviour |
 | --- | --- |
-| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
+| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box. `focusX` and `focusY` set how much of the excess width or height to cut from the left or top, in percent. An absent, blank or nonnumeric position means 50 (centered). Clamp saved numbers to 0–100. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
 | `vframes` | 1 to 48 pictures. From the end, `frame1` is the last picture and each next one is what is on screen `gap` seconds earlier. From the start, each is the first picture at or after its time. `stride` counts pictures instead and wins over `gap`. `startSec` and `endSec` are inclusive. A range of a WebM is [different](#reading-a-clip). A wire from `frame5` raises a lower count to 5, `0` too. JPEG, but not for [pictures with see-through parts](#see-through-parts-of-a-clip). Without such a wire a count outside 1 to 48 is refused as it was given. |
 | `combine` | Clips play in port order. The first clip sets the size, as it is shown. Others are fitted with black bars. `dedup` leaves out the first picture of each later clip, and its sound. Pictures keep their times. One clip with sound gives the whole video sound. |
 | `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
@@ -1754,7 +1897,11 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 #### Pictures on the first one
 
-With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it, the first picture is drawn on it at its own size, and then every later one, in the order of the ports. `gap` does nothing here. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
+With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it and the first picture is drawn at its own size. `gap` does nothing here.
+
+Each later picture keeps its original port number N, even if an earlier optional upload is blank. The first port is 1. Pictures arriving together on one port keep that number and their order. Draw the overlays in increasing order of `zN` (default N − 1). Equal ranks retain the original port and list order. The first picture always stays at the back. Other layouts ignore these ranks.
+
+Read `scaleN`, `xN` and `yN` separately for each overlay, falling back to `scale`, `x` and `y` for each missing or nonnumeric value. This keeps the placement in older workflows. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
 
 ```text
 k      = scale ÷ 100, where a scale below 1 is 1 and one above 1000 is 1000
@@ -1974,6 +2121,7 @@ The first clip sets the frame shape, at most 1920 pixels on the long side. Scale
 | Setting | Read as |
 | --- | --- |
 | `scale` | The width of the upper video in percent of the lower one's. Kept between 1 and 400. No number is 30. |
+| `fitInside` | Shrink an oversized upper video until all of it fits. On for `true` or `1`, also as strings, ignoring case. Off by default. |
 | `place` | One of nine spots. Empty is `bottom right`. |
 | `x`, `y` | Where it lies between the edges, in percent, kept between 0 and 100: 0 is the left or top edge, 50 the middle, 100 the other edge. No number: what the place says, 0 for a place with `left` or `top` in it, 100 with `right` or `bottom`, otherwise 50. |
 | `start` | When it appears, in seconds. Below 0, or no number, is 0. |
@@ -1992,7 +2140,8 @@ These stop the step with `media-failed`: a file without pictures, `Couldn’t re
 **Size and place.** The frame is that of [`trimvideo`](#trimming-a-video) with `keep`: at most 4096 on the longest side, both sides even. All numbers are rounded to the nearest whole one, halves up.
 
 - The upper video is `w = max(1, round(W × scale ÷ 100))` wide and `h = max(1, round(w × its height ÷ its width))` high.
-- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. What reaches over the frame is cut off.
+- If `fitInside` is on and either side exceeds the frame, multiply both original sides by the smaller of `W ÷ its width` and `H ÷ its height`. Round each to at least one pixel. Position this new rectangle as usual.
+- It begins at `round((W − w) × x ÷ 100)` from the left and `round((H − h) × y ÷ 100)` from the top. Multiply before dividing on each axis. For example, 70% of 45 pixels is 31.5, which rounds to 32. What reaches over the frame is cut off.
 
 **Which pictures.** Every picture of the lower video gives one, and more when the upper one has a higher rate, so that neither jerks:
 

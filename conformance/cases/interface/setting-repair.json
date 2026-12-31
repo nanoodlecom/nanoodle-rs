@@ -1,0 +1,52 @@
+[
+  {
+    "name": "replace-object-and-list",
+    "note": "A saved object can have a key called toString. Neither it nor a list containing it needs conversion to apply a new value.",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": {"toString": "3"}, "format": [{"toString": "Text"}]}}], "links": []},
+    "settings": {"w.temperature": "0.3", "w.format": "JSON"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "costUsd": 0.01, "requests": [{"body": {"temperature": 0.3, "response_format": {"type": "json_object"}}}]}
+  },
+  {
+    "name": "bad-replacement",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "temperature": {"toString": "3"}}}], "links": []},
+    "settings": {"w.temperature": "warm"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "list-as-text",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "temperature": ["warm"]}}], "links": []},
+    "settings": {"w.temperature": "warm"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "list-as-json",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "temperature": ["warm"]}}], "links": []},
+    "settings": {"w.temperature": "[\"warm\"]"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "object-as-text",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "format": {}}}], "links": []},
+    "settings": {"w.format": "[object Object]"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "object-as-json",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "format": {}}}], "links": []},
+    "settings": {"w.format": "{}"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "switch-as-text",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "showThinking": ["maybe"]}}], "links": []},
+    "settings": {"w.showThinking": "maybe"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  },
+  {
+    "name": "switch-as-json",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "showThinking": ["maybe"]}}], "links": []},
+    "settings": {"w.showThinking": "[\"maybe\"]"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w", "requestCount": 0}
+  }
+]

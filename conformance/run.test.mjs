@@ -2,18 +2,27 @@
 // The executors here are tiny fakes, so this needs no nanoodle build and no network.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { EXT, h264Encoder, makeMp4, makePng, makeWav, mediaInfo, pixelReader, sampleReader, sniff } from "./lib/media.mjs";
 import { checkMatcher, match } from "./lib/match.mjs";
+import { violations } from "./lib/schema.mjs";
 import { checkCase, loadCases, parseCommand, runAll, splitCommand, unroll } from "./run.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "conformance-test-")));
 after(() => rmSync(dir, { recursive: true, force: true }));
+
+test("closed report fields, references and extra schema rules cannot be silently ignored", () => {
+  const rule = { properties: { key: true, list: { items: false } }, additionalProperties: false };
+  assert.deepEqual(violations({ key: "ok", list: [] }, rule), []);
+  assert.deepEqual(violations({ other: 1, list: ["x"] }, rule), ["report.other: not allowed", "report.list[0]: not allowed"]);
+  assert.throws(() => violations({}, { $ref: "#/$defs/missing" }), /unknown report schema reference/);
+  assert.throws(() => violations({}, { futureKeyword: false }), /futureKeyword/);
+});
 
 // Sends one chat request and one download, then prints a correct report. The mode breaks one thing.
 const FAKE = join(dir, "fake.mjs");
@@ -64,6 +73,7 @@ const report = { contract: 1, outputs: { Text: reply.text, Pic: file }, costUsd:
   warnings: [], runError: null, nodes: { a: { status: mode === "status" ? "skipped" : "done", ms: 1, costUsd: 0.01, error: null, runId: null } } };
 if (mode === "cost") report.costUsd = 0.02;
 if (mode === "shape") delete report.costExact;
+if (mode === "schema") report.extraOutputs = { a: { media: { file: 42 } } };
 if (mode === "error") { report.errors.push({ nodeId: "a", name: "A", code: "http", message: "boom" }); report.runError = { code: "http", message: "boom" }; process.exitCode = 1; }
 if (waits) { report.runError = { code: "cancelled", message: "stopped" }; process.exitCode = 130; }
 if (mode === "exit") process.exitCode = 1;
@@ -108,14 +118,14 @@ const GOOD = {
 
 let made = 0;
 /** Run one case with a fake in the given mode and return its result. */
-async function go(mode, change = {}, options = {}) {
+async function go(mode, change = {}, options = {}, show = false) {
   const cases = join(dir, `cases-${made++}`);
   mkdirSync(cases);
   const { expect, ...rest } = change;
   writeFileSync(join(cases, "one.json"), JSON.stringify({ ...GOOD, ...rest, expect: { ...GOOD.expect, ...expect } }));
   // Node 22 warns on stderr that its support for proxies is new.
   const cmd = { ...parseCommand(`"${process.execPath}" --no-warnings "${FAKE}" ${mode}`), name: "fake", ...options };
-  const result = await runAll({ cmds: [cmd], cases, jobs: 1 });
+  const result = await runAll({ cmds: [cmd], cases, jobs: 1, show });
   return { ...result.cases[0].results.fake, ok: result.ok };
 }
 const places = (r) => r.failures.map((f) => f.at);
@@ -127,7 +137,23 @@ test("a correct executor passes", async () => {
   assert.equal(r.ok, true);
 });
 
+test("contract traces preserve long outputs and header semantics without credentials", async () => {
+  const text = "a".repeat(1024) + "finish";
+  const fixture = { routes: [{ ...GOOD.routes[0], json: { ...GOOD.routes[0].json, text } }, GOOD.routes[1]],
+    expect: { outputs: { ...GOOD.expect.outputs, Text: text } }, apiKey: "test-key-only" };
+  const { ok, detail } = await go("good", fixture, {}, "contract");
+  assert.equal(ok, true);
+  assert.equal(detail.report.outputs.Text, text);
+  assert.deepEqual(detail.requests[0].headers, { "content-type": "application/json", authorization: "Bearer" });
+  assert.deepEqual(detail.requests[1].headers, {});
+  assert.ok(!JSON.stringify(detail).includes(fixture.apiKey));
+  const shown = await go("good", fixture, {}, true);
+  assert.ok(shown.detail.report.outputs.Text.length < text.length);
+  assert.ok(!("headers" in shown.detail.requests[0]));
+});
+
 for (const [mode, where] of [
+  ["schema", "report schema"],
   ["status", "nodes.a.status"], ["cost", "costUsd"], ["body", "requests[0].body.model"], ["extrakey", "requests[0].body.more"],
   ["extra", "requests"], ["unrouted", "requests"], ["outside", "requests outside the mock"], ["leak", "credentials"], ["leakurl", "credentials"],
   ["printkey", "credentials"], ["text", "stdout"], ["log", "stdout"], ["twice", "stdout"], ["shape", "report.costExact"],
@@ -287,7 +313,8 @@ test("a failed inspect has empty lists and a reason", async () => {
   const runError = { code: "invalid-json", message: "not JSON" };
   assert.deepEqual(await inspect({ ...lists, runError }), []);
   assert.deepEqual(await inspect(lists), ["runError"]);
-  assert.deepEqual(await inspect({ ...lists, nodes: [{}], runError }), ["nodes"]);
+  assert.deepEqual(await inspect({ ...lists, nodes: [{ id: "a", type: "text", name: null }], runError }), ["nodes"]);
+  assert.ok((await inspect({ ...lists, nodes: [{}], runError })).includes("report schema"));
   assert.ok((await inspect({ runError })).includes("report.inputs"));
 });
 
@@ -303,6 +330,24 @@ test("an interrupted run still has to report", { skip: process.platform === "win
 
 const ONLY_REPORT = { requests: undefined, files: undefined };
 const posix = { skip: process.platform === "win32" };
+
+test("repeated runs hide a tool without losing the interpreter beside it", posix, async () => {
+  const bin = join(dir, "neighbors"), previous = process.env.PATH;
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  symlinkSync(process.execPath, join(bin, "ffmpeg"));
+  const argv = ["/bin/sh", "-c", 'command -v ffmpeg >/dev/null && exit 2; exec node --no-warnings "$@"', "cli", FAKE, "good"];
+  try {
+    process.env.PATH = bin;
+    for (let i = 0; i < 2; i++) {
+      const result = await go("good", { hide: ["ffmpeg"] }, { argv });
+      assert.deepEqual(result.failures, []);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.PATH;
+    else process.env.PATH = previous;
+  }
+});
 
 test("several signals can be sent, and a command that quits need not report", posix, async () => {
   const twice = await go("wait-twice", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
