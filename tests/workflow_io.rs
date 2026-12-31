@@ -47,6 +47,23 @@ fn a_saved_empty_list_is_no_value() {
 }
 
 #[test]
+fn only_a_stored_scalar_can_be_repeated_by_a_setting_override() {
+    let network = |style: Value| load(graph(&[node("c", "collisionnet", json!({ "style": style }))], &[]));
+    let options = |value: &str| RunOptions::new().setting("c.style", value);
+    for saved in [json!(["bad"]), json!({})] {
+        let workflow = network(saved.clone());
+        let result = workflow.run(options("stone")).unwrap();
+        assert_eq!(result.nodes["c"].out["network"], r#"{"version":1,"kind":"collision","style":"stone","strength":70,"seed":1}"#);
+        let bad = workflow.run(options(&saved.to_string())).unwrap_err();
+        assert_eq!(bad.code, Some(ErrorCode::InvalidSetting));
+        assert_eq!(bad.node_id.as_deref(), Some("c"));
+        assert_eq!(workflow.run(RunOptions::new()).unwrap_err().code, Some(ErrorCode::InvalidInput));
+    }
+    let repeated = network(json!("bad")).run(options("bad")).unwrap_err();
+    assert_eq!(repeated.code, Some(ErrorCode::InvalidInput));
+}
+
+#[test]
 fn a_sound_has_its_settings_also_when_the_step_that_brings_it_is_gone() {
     let workflow = load(graph(&[node("m", "mixaudio", json!({}))], &["gone.audio > m.audio2"]));
     let keys: Vec<_> = workflow.settings().into_iter().map(|setting| setting.key).collect();

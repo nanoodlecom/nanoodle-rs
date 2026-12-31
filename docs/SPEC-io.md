@@ -120,6 +120,8 @@ What happens to a value that cannot be used:
 | `--set` or the library | Refused with `invalid-setting` before anything is sent | The same |
 | A wire | A number, a color, `modelOpts` or `loras` fails the step with `invalid-setting` before it sends anything. A yes/no or a choice is treated as if it were saved. | The same |
 
+A caller may repeat the text of a saved scalar setting, ignoring outer spaces. The step still checks that value. Director targets always go through their override checks. A list or object in a saved setting cannot qualify as a repeated scalar. Check its replacement on its own, even when it matches the list or object written as text or JSON. For example, a saved `["warm"]` cannot make `--set w.temperature=warm` valid.
+
 A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d`, `upAxis` of `slice-3d` and `output` of `transcribe` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
 
 For `moveset`, the `moves` choice also accepts a comma-separated list of packs and clips.

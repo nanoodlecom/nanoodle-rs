@@ -795,7 +795,7 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, node: &Node) -> st
         return crate::asset_design::read_target(value).map(Value::from)
             .map_err(|error| format!("setting \"{}\": {}", setting.key, error.message));
     }
-    let stored = node.fields.get(&setting.field);
+    let stored = node.fields.get(&setting.field).filter(|saved| crate::values::not_scalar(saved).is_none());
     let key = &setting.key;
     if let Some(shape) = crate::values::not_scalar(value) {
         return Err(format!("setting \"{key}\" expects a scalar — got {shape}"));
