@@ -76,7 +76,7 @@ const REQUIRED = {
   render3d: [{ ports: ["model"] }],
   artdirector: [{ ports: ["prompt"], fields: ["prompt"] }],
   facerig: [{ ports: ["mesh"] }],
-  lipsync3d: [{ ports: ["mesh"] }, { ports: ["audio"] }],
+  lipsync3d: [{ ports: ["mesh"] }, { ports: ["audio"], when: "mode is recording (default)" }],
   animated: [{ ports: ["mesh"] }, { ports: ["prompt"], fields: ["prompt"] }],
   lettering: [{ ports: ["text"], fields: ["text"] }],
   vlettering: [{ ports: ["text"], fields: ["text"] }],
@@ -117,6 +117,7 @@ const NEVER_WIRED = ["onError", "branch", "target"];
 const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL, splitsong: SONG_SPLITTER, videosound: VIDEO_SOUND_MODEL };
 
 const ALIASES = {
+  voicenet: [{ type: "voicenetwork" }],
   tts: [{ type: "audio" }], decide: [{ type: "decide-branch", sets: { branch: true } }],
   transitionimage: IMAGE_TRANSITIONS.map((type) => ({ type, sets: { effect: type } })),
 };
@@ -206,6 +207,9 @@ function namesAndFamilies(candidates, accepts, type) {
 // Every quoted word in the port code is a possible port name, so new ones are found without a list here.
 const words = new Set(["graph.mjs", "io-specs.mjs", "picture-sets.mjs", "setting-ports.mjs"].flatMap((f) =>
   [...readFileSync(at(`../src/${f}`), "utf8").matchAll(/"([A-Za-z_][\w]*)"|\/\^([a-z]+)/g)].map((m) => m[1] ?? m[2])));
+
+// Include computed inputs such as the roles registered by Game networks.
+for (const { inputs = [] } of Object.values(NODE_TYPES)) for (const name of inputs) words.add(name);
 
 const wire = (from, fromPort, to, toPort) => wireIssue(
   { from: { node: "s", port: fromPort }, to: { node: "t", port: toPort } },

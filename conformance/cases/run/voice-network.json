@@ -1,0 +1,850 @@
+[
+ {
+  "name": "local",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "n",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "warm",
+      "delivery": "upbeat"
+     }
+    }
+   ],
+   "links": []
+  },
+  "settings": {
+   "n.pace": "86"
+  },
+  "expect": {
+   "statuses": {
+    "v": "done",
+    "n": "done"
+   },
+   "outputs": {
+    "Pilot": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"bright\",\"delivery\":\"natural\",\"pace\":100}",
+    "Narrator": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"warm\",\"delivery\":\"upbeat\",\"pace\":86}"
+   },
+   "costUsd": 0,
+   "costExact": true,
+   "errors": [],
+   "warnings": 0,
+   "requests": []
+  }
+ },
+ {
+  "name": "invalid-speaker",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "speaker": "unknown"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "invalid-delivery",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "delivery": "urgent"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "invalid-pace",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pace": 125.1
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "voice-is-not-a-file",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "cannot-grant-speech-with-text",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "a",
+      "port": "text"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "only-network-output",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "voice"
+     },
+     "to": {
+      "node": "a",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-source-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "competing-voices",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "n",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    },
+    {
+     "id": "w2",
+     "from": {
+      "node": "n",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "competing-input-wires"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "text-settings",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "choice",
+     "type": "text",
+     "fields": {
+      "text": " gentle "
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "delivery": "invalid",
+      "speaker": "bright",
+      "pace": " 125 "
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "text-wire",
+     "from": {
+      "node": "choice",
+      "port": "text"
+     },
+     "to": {
+      "node": "v",
+      "port": "delivery"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "choice": "done",
+    "v": "done"
+   },
+   "outputs": {
+    "Narrator": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"bright\",\"delivery\":\"gentle\",\"pace\":125}"
+   },
+   "requests": [],
+   "costUsd": 0,
+   "costExact": true
+  }
+ },
+ {
+  "name": "literal-voice",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I start.",
+      "voice": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"warm\",\"delivery\":\"gentle\",\"pace\":90}"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "malformed-pace",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pace": "twice"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "fractional-pace",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pace": 103.5
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "wired-pronunciations",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "choice",
+     "type": "text",
+     "fields": {
+      "text": " Nyx=  nicks\r\nXP = experience   points\n"
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "pronunciations": "stale"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "text-wire",
+     "from": {
+      "node": "choice",
+      "port": "text"
+     },
+     "to": {
+      "node": "v",
+      "port": "pronunciations"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "statuses": {
+    "choice": "done",
+    "v": "done"
+   },
+   "outputs": {
+    "Narrator": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"bright\",\"delivery\":\"natural\",\"pace\":100,\"pronunciations\":\"nyx = nicks\\nxp = experience points\"}"
+   },
+   "requests": [],
+   "costUsd": 0,
+   "costExact": true
+  }
+ },
+ {
+  "name": "missing-reading",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pronunciations": "Nyx = "
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "duplicate-name",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pronunciations": "Pip = chip\nPIP=pip"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "long-reading",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pronunciations": "XP = once upon a blue moon"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "too-many-names",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pronunciations": "a=game\nb=game\nc=game\nd=game\ne=game\nf=game\ng=game\nh=game\ni=game"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "invalid-reading",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "pronunciations": "Pip = <script>"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "collision-cannot-supply-voice",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "collisionnet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "voice-cannot-supply-steering",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "steering"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "voice-cannot-supply-effects",
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "mock",
+      "prompt": "Speak when I move."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "effects"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-target-port"
+   },
+   "requests": [],
+   "refused": true
+  }
+ },
+ {
+  "name": "open-preview-recipe",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenetwork",
+     "name": "Pilot",
+     "fields": {}
+    },
+    {
+     "id": "n",
+     "type": "voicenetwork",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "warm",
+      "delivery": "upbeat"
+     }
+    }
+   ],
+   "links": []
+  },
+  "settings": {
+   "n.pace": "86"
+  },
+  "expect": {
+   "statuses": {
+    "v": "done",
+    "n": "done"
+   },
+   "outputs": {
+    "Pilot": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"bright\",\"delivery\":\"natural\",\"pace\":100}",
+    "Narrator": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"warm\",\"delivery\":\"upbeat\",\"pace\":86}"
+   },
+   "costUsd": 0,
+   "costExact": true,
+   "errors": [],
+   "warnings": 0,
+   "requests": []
+  }
+ }
+]

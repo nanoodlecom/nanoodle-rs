@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.16.1. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.18.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -155,7 +155,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 
 | runs | node types |
 |---|---|
-| local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment, collisionnet, effectsnet, steeringnet |
+| local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment, collisionnet, effectsnet, steeringnet, voicenet |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d, lipsync3d, livingworlds |
 | local media† | localskeleton, moveset, resize, composite, mask, depthshift, qr, lettering, vlettering, particles, spellforge, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
 | NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, animated¶, skeleton, facerig¶, motiondirector, artdirector |
@@ -356,13 +356,14 @@ To add a local network, connect its `network` output to the matching input on Ga
 For example, connect `effectsnet.network` to `game.effects`, choose `bloom` and ask
 Game to show a burst of petals whenever the frog lands.
 
-| Local step | Game input | Choices for `style`, default first |
+| Local step | Game input | Settings, default first |
 | --- | --- | --- |
 | `collisionnet` | `collision` | `rubber`, `stone`, `gel` |
 | `effectsnet` | `effects` | `sparks`, `dust`, `bloom` |
 | `steeringnet` | `steering` | `seek`, `orbit`, `evade` |
+| `voicenet` | `voice` | `bright` or `warm` speaker, delivery, pace and pronunciations |
 
-All three accept a whole-number `strength` from 0 to 100 (default 70) and a `seed`
+The first three networks accept a whole-number `strength` from 0 to 100 (default 70) and a `seed`
 from 0 to 9999 (default 1). Running just these steps makes repeatable JSON recipes
 without a browser or API key. Game still uses paid chat for the build. The saved
 page runs the selected networks locally through `window.kitNetwork`.
@@ -376,11 +377,15 @@ container of its own.
 
 ### Give a character a voice
 
-1. Connect `build3d.model` or an uploaded GLB to `facerig.mesh`. Use a neutral face with named facial parts or named shape keys. For a single solid head, check the projected mouth from the front and side. Face Rig uses one chat edit with Patchling. A vision model sees four small views.
-2. Wire `facerig.model` to `lipsync3d.mesh` and a recording or `tts.audio` to `lipsync3d.audio`. Lip Sync 3D runs locally in Chromium. It accepts 0.05 to 60 seconds of audio up to 12 MiB. English works best. Set `dialogue` to the spoken line for more precise timing. Edit `cues` with the output JSON or Rhubarb mouth cues. Change `take` (1–8) for a different performance.
-3. Wire the resulting `model` and `audio` to `game.mesh` and `game.audio`. Game receives the face API in the prompt and loads the files locally. Use `speech: voice.currentTime` on the actor so its face follows pauses and seeks. Use `face: { happy: 0.8, blinkLeft: 1 }` to pose it directly.
+1. **Voice.** Connect `voicenet.network` to `game.voice`. This is enough for a narrator, even in a 2D game. Select `speaker` (`bright` or `warm`), `delivery` (`natural`, `upbeat` or `gentle`) and an integer `pace` from 75 to 125 percent. The defaults are Bright, Natural and 100%.
+2. **Optional face.** Connect a fitted GLB to `lipsync3d.mesh`. Set `fields.mode` to `"game"` and connect `lipsync3d.model` to `game.mesh`. For an unfitted face with named parts or shape keys, run `facerig` first, inspect the pose sheet and save the GLB. Fitting uses one chat edit. A vision model sees four small views.
+3. **When to speak.** In the Game prompt, try “Each time I catch a star, say how many stars are left. Show captions and offer a mute button.” Use `game.audio` for other sounds.
 
-The GLB includes a `Speech` animation. The voice is separate. The `controls` text output describes the available controls, gestures and speech clock. See [Face Rig and Lip Sync 3D](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#face-rig-and-lip-sync-3d).
+Voice Network runs locally and gives the player settings for a built-in ParticleGAN voice. The finished game synthesizes short English lines on the device. No recording, network call or system speech service is needed during play. Lip Sync 3D runs locally in Chromium. Generating the game can cost money.
+
+With Voice Network connected, game code creates `const host = kitNetwork.voice()` once and calls `host.say("Score " + score)` after player input. For a speaking face, create `const pip = kitNetwork.voice(hero)`, draw the actor with `{ model: hero, speech: pip }` each frame and use `pip.text` for captions. Each Game needs its own Voice Network connection, including edits. Disconnect it to leave speech out of the next build.
+
+For a **recording**, keep the default mode and wire a recording or `tts.audio` to `lipsync3d.audio`. Use 0.05 to 60 seconds of speech up to 12 MiB. Optionally supply the exact English words in `dialogue` or edit `cues`. Connect both `model` and `audio` to Game. Set `speech: voice.currentTime` to follow pauses and seeks. See [Face Rig and Lip Sync 3D](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#face-rig-and-lip-sync-3d).
 
 ### Animate a 3D model
 

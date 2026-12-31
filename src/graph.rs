@@ -228,6 +228,8 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
                 let title = node_spec(expected).expect("registered Game network").title;
                 return issue(ErrorCode::InvalidTargetPort, format!("{link}: {} takes only the network output of {title}", link.to_port));
             }
+        } else if link.from_port == "network" && crate::game_networks::is_step(&source.ty) && spec.is_input_port(&link.to_port) {
+            return issue(ErrorCode::InvalidTargetPort, format!("{link}: connect this network to Network on Game."));
         }
     }
     let design = crate::asset_design::is_step(&target.ty);
@@ -375,10 +377,12 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
     let mut nodes = Vec::with_capacity(raw_nodes.len());
     let mut seen = HashSet::with_capacity(raw_nodes.len());
     let mut legacy_morphs = HashSet::new();
+    let mut preview_voices = HashSet::new();
     for (index, raw) in raw_nodes.into_iter().enumerate() {
         let (mut node, saved_type) = read_node(raw).map_err(|issue| NanoodleError::with_code(
             ErrorCode::InvalidNodeRecord, format!("node at position {} {issue}", index + 1),
         ))?;
+        if saved_type == "voicenetwork" { preview_voices.insert(node.id.clone()); }
         if saved_type == "particlemorph" {
             legacy_morphs.insert(node.id.clone());
         }
@@ -403,7 +407,7 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
         Link { from_node: end("from", "node"), from_port: end("from", "port"), to_node: end("to", "node"), to_port: end("to", "port") }
     }).collect();
     let mut graph = Graph { nodes, links, warnings };
-    rename_old_ports(&mut graph, &legacy_morphs);
+    rename_old_ports(&mut graph, &legacy_morphs, &preview_voices);
     let found = check_wires(&graph);
     graph.warnings.extend(found);
     Ok(graph)
@@ -455,9 +459,14 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     Ok((node, saved_type))
 }
 
-fn rename_old_ports(graph: &mut Graph, legacy_morphs: &HashSet<String>) {
+fn rename_old_ports(graph: &mut Graph, legacy_morphs: &HashSet<String>, preview_voices: &HashSet<String>) {
     let specs: HashMap<_, _> = graph.nodes.iter().filter_map(|node| Some((node.id.as_str(), node.spec()?))).collect();
+    let games: HashSet<_> = graph.nodes.iter().filter(|n| n.ty == "game").map(|n| n.id.as_str()).collect();
     for link in &mut graph.links {
+        if link.from_port == "voice" && link.to_port == "voice" && preview_voices.contains(&link.from_node)
+            && games.contains(link.to_node.as_str()) {
+            link.from_port = "network".into();
+        }
         if link.to_port == "fit" && legacy_morphs.contains(&link.to_node) {
             link.to_port = "morphFit".into();
         }

@@ -283,7 +283,10 @@ mod tests {
         let mut given = crate::requirements::Given {
             sources: &[], ports: &[("image", true)], lists: &[], media: &[], link: &|_| None,
             meshes: &|_| Vec::new(), picture: &crate::known_picture::KnownPicture::default,
-            pending: &[], catalog: None, text_wired: false, spoken: None,
+            pending: &[],
+            catalog: None,
+            taken: &|_| false,
+            spoken: None,
         };
         let values = json!([
             null, false, true, "", " ", [], [1], {}, -1, 0, 1, 1.5, 4, 5, 30, 31, 9999, 10000, "0x3", "2.0", "2x",

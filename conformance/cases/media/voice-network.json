@@ -1,0 +1,471 @@
+[
+ {
+  "name": "narrator",
+  "note": "One Network wire gives a 2D game local speech without a file, a face or a speech request",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\"));\nconst GOAL"
+    }
+   }
+  },
+  "catalog": {
+   "chat": [
+    {
+     "id": "m",
+     "capabilities": {
+      "vision": false
+     }
+    }
+   ]
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "warm",
+      "delivery": "upbeat",
+      "pace": 95
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "Call out progress as I walk to the flag",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "saveSteps": [
+   "v"
+  ],
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "v": "done",
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "errors": [],
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds[\\s\\S]*ok +a playtest triggers spoken dialogue with kitNetwork\\.voice"
+      }
+     }
+    },
+    "stepFiles": {
+     "v": {
+      "network": {
+       "$re": "\\.json$"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "kitNetwork.voice()",
+         "$not": {
+          "$re": "data:|nanoodle-voice|CMUdict|particlegan"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "disconnect-speech",
+  "note": "Use all four networks on Game. An edit without Voice keeps the three behaviors.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "const GOAL = 800, SPEED = 200;": "const GOAL = 800, SPEED = 200;\nconst hit = kitNetwork.collision({ x: 0, y: 0, r: 8, vx: 140 }, { x: 16, y: 0, r: 8, mass: 0 });\nconst sparks = kitNetwork.effects(hit);\nconst enemy = kitNetwork.steering({ x: 0, y: 0 }, { x: 100, y: 0 });\nif (!(hit.a.vx < 0 && sparks.length && enemy.vx > 0 && kitNetwork.settings.effects.style === \"dust\")) throw Error(\"Missing or wrong Game network\");\nconst narrator = kitNetwork.voice();\naddEventListener(\"keydown\", () => narrator.say(\"You got \" + sparks.length + \" sparks!\"));"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "collisionnet",
+     "fields": {}
+    },
+    {
+     "id": "e",
+     "type": "effectsnet",
+     "fields": {
+      "style": "dust"
+     }
+    },
+    {
+     "id": "s",
+     "type": "steeringnet",
+     "fields": {}
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "warm",
+      "delivery": "upbeat",
+      "pace": 95
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Tell me the spark count when I move.",
+      "rounds": 0
+     }
+    },
+    {
+     "id": "h",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Keep the game and all three behaviors. Remove the voice.",
+      "rounds": 1
+     }
+    },
+    {
+     "id": "log",
+     "type": "join",
+     "name": "spoken",
+     "fields": {}
+    }
+   ],
+   "links": [
+    {
+     "from": {
+      "node": "c",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "collision"
+     }
+    },
+    {
+     "from": {
+      "node": "e",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "effects"
+     }
+    },
+    {
+     "from": {
+      "node": "s",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "steering"
+     }
+    },
+    {
+     "from": {
+      "node": "g",
+      "port": "game"
+     },
+     "to": {
+      "node": "h",
+      "port": "game"
+     }
+    },
+    {
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    },
+    {
+     "from": {
+      "node": "g",
+      "port": "report"
+     },
+     "to": {
+      "node": "log",
+      "port": "a"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const narrator = kitNetwork.voice();\n-addEventListener(\"keydown\", () => narrator.say(\"You got \" + sparks.length + \" sparks!\"));\n+if (window.kitNetwork?.voice) throw Error(\"Unexpected voice\");\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done",
+    "e": "done",
+    "s": "done",
+    "g": "done",
+    "h": "done",
+    "v": "done",
+    "log": "done"
+   },
+   "costUsd": 0.02,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "h": {
+      "report": {
+       "$re": "^finished: every check holds",
+       "$not": {
+        "$contains": "a playtest triggers spoken dialogue"
+       }
+      }
+     }
+    },
+    "outputs": {
+     "spoken": {
+      "$re": "^finished: every check holds[\\s\\S]*ok +a playtest triggers spoken dialogue with kitNetwork\\.voice"
+     }
+    }
+   },
+   "requests": [
+    {
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": {
+         "$re": "^(?![\\s\\S]*(?:function gameBehaviors|function unpackGenerator|nanoodle-files-networks|nanoodle-voice|CMUdict|function voicePlayer|particlegan))(?=[\\s\\S]*kitNetwork\\.collision)(?=[\\s\\S]*kitNetwork\\.effects)(?=[\\s\\S]*kitNetwork\\.steering)[\\s\\S]*kitNetwork\\.voice\\(\\)"
+        }
+       }
+      }
+     }
+    },
+    {
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "^(?![\\s\\S]*(?:function gameBehaviors|function unpackGenerator|nanoodle-files-networks|nanoodle-voice|CMUdict|function voicePlayer|particlegan))(?=[\\s\\S]*kitNetwork\\.collision)(?=[\\s\\S]*kitNetwork\\.effects)(?=[\\s\\S]*kitNetwork\\.steering)[\\s\\S]*There is no speech engine connected"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "open-preview-wire",
+  "note": "One Network wire gives a 2D game local speech without a file, a face or a speech request",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\"));\nconst GOAL"
+    }
+   }
+  },
+  "catalog": {
+   "chat": [
+    {
+     "id": "m",
+     "capabilities": {
+      "vision": false
+     }
+    }
+   ]
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenetwork",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "warm",
+      "delivery": "upbeat",
+      "pace": 95
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "Call out progress as I walk to the flag",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "w",
+     "from": {
+      "node": "v",
+      "port": "voice"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "saveSteps": [
+   "v"
+  ],
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "v": "done",
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "errors": [],
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds[\\s\\S]*ok +a playtest triggers spoken dialogue with kitNetwork\\.voice"
+      }
+     }
+    },
+    "stepFiles": {
+     "v": {
+      "network": {
+       "$re": "\\.json$"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "kitNetwork.voice()",
+         "$not": {
+          "$re": "data:|nanoodle-voice|CMUdict|particlegan"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+]

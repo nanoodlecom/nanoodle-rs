@@ -1571,7 +1571,8 @@
     "collision",
     "effects",
     "game",
-    "steering"
+    "steering",
+    "voice"
    ],
    "inputPortFamilies": [
     "^image\\d*$",
@@ -2334,6 +2335,7 @@
     "cues",
     "dialogue",
     "expression",
+    "mode",
     "strength",
     "take",
     "timeoutMs"
@@ -2380,7 +2382,8 @@
     {
      "ports": [
       "audio"
-     ]
+     ],
+     "when": "mode is recording (default)"
     }
    ],
    "needs": [
@@ -2388,6 +2391,16 @@
    ],
    "inputs": [],
    "settings": [
+    {
+     "field": "mode",
+     "label": "Speech source",
+     "kind": "select",
+     "options": [
+      "recording",
+      "game"
+     ],
+     "default": "recording"
+    },
     {
      "field": "take",
      "label": "Gesture take",
@@ -5976,6 +5989,74 @@
      "label": "Background color (when no video or background is wired)",
      "kind": "color",
      "default": "#101522"
+    }
+   ]
+  },
+  "voicenet": {
+   "title": "Voice Network",
+   "runs": "local",
+   "aliases": [
+    {
+     "type": "voicenetwork"
+    }
+   ],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "delivery",
+    "pace",
+    "pronunciations",
+    "speaker",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "network",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "speaker",
+     "label": "Voice",
+     "kind": "select",
+     "options": [
+      "bright",
+      "warm"
+     ],
+     "default": "bright"
+    },
+    {
+     "field": "delivery",
+     "label": "Delivery",
+     "kind": "select",
+     "options": [
+      "natural",
+      "upbeat",
+      "gentle"
+     ],
+     "default": "natural"
+    },
+    {
+     "field": "pace",
+     "label": "Pace (%)",
+     "kind": "number",
+     "min": 75,
+     "max": 125,
+     "default": "100"
+    },
+    {
+     "field": "pronunciations",
+     "label": "Pronunciations",
+     "kind": "textarea"
     }
    ]
   },

@@ -106,6 +106,8 @@ These keys appear only when there is something in them:
 
 Other keys may be added. Ignore the ones you do not know.
 
+Every Game Network (`collisionnet`, `effectsnet`, `steeringnet` or `voicenet`) has one `network` output of type `text`. Its value is a compact JSON string in `outputs`. `--save-step` saves the recipe as JSON.
+
 ### A step in `nodes`
 
 | Key | Meaning |
@@ -138,7 +140,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `spellforge` | `sheet`, `layout`, `plan`, `report` |
 | `livingworlds` | `image`, `sheet`, `map`, `plan`, `report` |
 | `facerig` | `image`, `sheet`, `controls`, `report` |
-| `lipsync3d` | `image`, `sheet`, `controls`, `report`, `audio`, `cues` |
+| `lipsync3d` | `image`, `sheet`, `controls`, `report`, plus `audio` and `cues` in recording mode |
 | `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset` | `image`, `sheet`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |

@@ -43,7 +43,8 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     let given = Given {
         sources: &step.sources,
         ports: &inputs.ports(), lists: &inputs.lists(), media: &[], link: &link, meshes: &meshes, picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
-        text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"), spoken: None,
+        taken: &|port| step.leads_to.iter().any(|(link, _)| link.from_port == port),
+        spoken: None,
     };
     check_requirements(node, &given)?;
     check_sound_length(node, inputs, step.catalog.as_ref())?;

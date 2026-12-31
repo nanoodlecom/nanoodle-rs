@@ -267,6 +267,785 @@
   }
  },
  {
+  "name": "game-dialogue",
+  "note": "Prepare a fitted face for game dialogue. No recording, voice output, decoder or chat request.",
+  "apiKey": null,
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "game",
+      "take": 2,
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "s": "done"
+   },
+   "outputs": {
+    "Speaking": {
+     "$media": "model/gltf-binary",
+     "glb": {
+      "asset": {
+       "extras": {
+        "nanoodleFace": {
+         "dialogue": {
+          "strength": 0.85,
+          "expression": "happy",
+          "blink": false
+         },
+         "clip": {
+          "$absent": true
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "requests": [],
+   "costUsd": 0,
+   "report": {
+    "extraOutputs": {
+     "s": {
+      "controls": {
+       "$contains": "\"dialogue\":true"
+      },
+      "report": {
+       "$contains": "Game dialogue"
+      },
+      "audio": {
+       "$absent": true
+      },
+      "cues": {
+       "$absent": true
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "dynamic-speech-with-other-audio",
+  "saveSteps": [
+   "s"
+  ],
+  "note": "A text wire selects Game dialogue. A Voice Network wire lets Game say the time left. A separate audio wire still plays a sound effect.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "recording",
+      "take": 2,
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false,
+      "dialogue": "stale 123",
+      "cues": "stale"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "mode",
+     "type": "text",
+     "fields": {
+      "text": "game"
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Voice",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "The guide speaks the time left. Play the separate sound.",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "mode-s-mode",
+     "from": {
+      "node": "mode",
+      "port": "text"
+     },
+     "to": {
+      "node": "s",
+      "port": "mode"
+     }
+    },
+    {
+     "id": "s-g-mesh",
+     "from": {
+      "node": "s",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-g-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    },
+    {
+     "id": "v-g-voice",
+     "from": {
+      "node": "v",
+      "port": "network"
+     },
+     "to": {
+      "node": "g",
+      "port": "voice"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   },
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "let scene = \"title\"": "const actor = kit3d.model(window.art.model), say = kitNetwork.voice(actor), view = kit3d.view(80, 80);\nconst sound = new Audio(window.art.audio);\naddEventListener(\"keydown\", e => { if (e.code === \"Enter\") { sound.play().catch(()=>{}); say.say(\"You have \" + Math.round(left) + \" seconds!\"); } });\nlet scene = \"title\"",
+     "if (name !== \"audio\")": "if (name === \"image\")",
+     "function draw() { world();": "function draw() { world();\n  if (say.active) {\n    x.drawImage(view.draw({eye:[0,0,4],look:[0,0,0],shadows:false,things:[{model:actor,speech:say}]}),360,64,240,240);\n    x.fillStyle=\"white\"; x.fillText(say.text,340,365);\n  }"
+    }
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "a": "done",
+    "mode": "done",
+    "s": "done",
+    "g": "done",
+    "v": "done"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    }
+   ],
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds[\\s\\S]*ok +each Game dialogue character speaks on screen"
+      }
+     }
+    },
+    "stepFiles": {
+     "s": {
+      "controls": {
+       "$type": "string"
+      },
+      "model": {
+       "$re": "\\.glb$"
+      },
+      "audio": {
+       "$absent": true
+      },
+      "cues": {
+       "$absent": true
+      }
+     }
+    }
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "{{text:game}}"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "face-alone-keeps-captions",
+  "note": "A model prepared for Game dialogue reaches the screen without a speech kit when no voice is connected.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "fields": {
+      "mode": "game"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Show the guide with a caption.",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "s-g-mesh",
+     "from": {
+      "node": "s",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   },
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "let scene = \"title\"": "if (window.kitNetwork?.voice || window.kitVoice || kit3d.speaker) throw new Error(\"Unexpected voice without a wire\");\nconst actor = kit3d.model(window.art.model), view = kit3d.view(80,80);\nlet scene = \"title\"",
+     "if (name !== \"audio\")": "if (name === \"image\")",
+     "function draw() { world();": "function draw() { world();\n  x.drawImage(view.draw({eye:[0,0,4],look:[0,0,0],shadows:false,things:[{model:actor}]}),360,64,240,240);\n  x.fillStyle=\"white\"; x.fillText(\"Reach the flag!\",340,365);"
+    }
+   }
+  },
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "s": "done",
+    "g": "done"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    }
+   ],
+   "costUsd": 0.01,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "{{text:game}}"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "transcript-wire-on-game-dialogue",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "type": "llm",
+     "id": "writer",
+     "fields": {
+      "model": "m",
+      "prompt": "Write a line."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "game",
+      "take": 2,
+      "strength": 0.85,
+      "expression": "happy",
+      "blink": false
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-s-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "writer-s-dialogue",
+     "from": {
+      "node": "writer",
+      "port": "text"
+     },
+     "to": {
+      "node": "s",
+      "port": "dialogue"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/jaw.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "note": "Recording-only inputs must not spend a request generating a transcript that the actor would ignore."
+ },
+ {
+  "name": "recording-on-game-dialogue",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "game"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "bad-speech-mode-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "a",
+     "fields": {
+      "audio": "{{data:voice}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "video"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "a-s-audio",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "s",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   },
+   "voice": {
+    "wav": {
+     "seconds": 0.5,
+     "rate": 16000,
+     "level": [
+      0
+     ]
+    }
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "no-game-voice-output-before-fit",
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    },
+    {
+     "id": "s",
+     "type": "lipsync3d",
+     "name": "Speaking",
+     "fields": {
+      "mode": "game"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "prompt": "Greet the player."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "r-s-mesh",
+     "from": {
+      "node": "r",
+      "port": "model"
+     },
+     "to": {
+      "node": "s",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "s-g-audio",
+     "from": {
+      "node": "s",
+      "port": "audio"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "s",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
   "name": "local-dialogue",
   "note": "A test tone exercises the local alignment path and the transcript wire. This checks the interface, not speech accuracy.",
   "apiKey": null,

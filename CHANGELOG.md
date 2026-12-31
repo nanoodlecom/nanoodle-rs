@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.0 (2026-12-31)
+
+### Added
+- **Voice Network** gives a Game an offline English voice. Connect `voicenet.network` to `game.voice` through the same Network input as Collision, Effects and Steering for spoken announcements or character dialogue. Pick Bright or Warm, delivery and pace. Set pronunciations for names and abbreviations. The game uses embedded ParticleGAN models and needs no speech service.
+- **Lip Sync 3D** can prepare a fitted face for live dialogue in `game` mode. Wire the model to Game alongside Voice Network. Recording mode still follows one audio file.
+
+### Changed
+- **Effects Network** now draws individual particles from its learned ParticleGAN rows. Each event keeps its overall profile, count and forces. Replays are deterministic, though the individual sparks differ from earlier builds.
+
 ## 0.17.1 (2026-12-31)
 
 ### Fixed

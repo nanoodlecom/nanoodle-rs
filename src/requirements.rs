@@ -61,7 +61,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
         "facerig" => &[("mesh", "Connect a GLB model to Face Rig.")],
-        "lipsync3d" => &[("mesh", "Connect a face rig to Lip Sync 3D."), ("audio", "Connect a voice to Lip Sync 3D.")],
+        "lipsync3d" => &[("mesh", "Connect a face rig to Lip Sync 3D.")],
         "animated" => &[("mesh", "Connect a GLB model to Animated.")],
         "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
         "slice-3d" => &[("model", "Wire a 3D model into Slice 3D.")],
@@ -135,8 +135,8 @@ pub(crate) struct Given<'a> {
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
     pub catalog: Option<&'a Value>,
-    /// Does a wire leave the port `text` of this step?
-    pub text_wired: bool,
+    /// Does a wire leave this output?
+    pub taken: &'a dyn Fn(&str) -> bool,
     /// The text that a wire is sure to bring to a Speech step.
     pub spoken: Option<&'a str>,
 }
@@ -201,6 +201,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         }
         check.limits()?; // Check speed before a missing mesh, like the other Moveset options.
     }
+    if ty == "game" && !trimmed(node, "voice").is_empty() {
+        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Connect Voice Network to Network on Game."));
+    }
     if matches!(ty, "facerig" | "lipsync3d") { check.face()?; }
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));
@@ -220,7 +223,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         }
         if ty == "dupload" {
             if check.known(field) && !check.is_empty(field) {
-                check_document(&node.field_str(field).unwrap_or_default(), given.text_wired)?;
+                check_document(
+                    &node.field_str(field).unwrap_or_default(),
+                    (given.taken)("text"),
+                )?;
             }
         } else if check.known(field) {
             input_media(node, field)?;
@@ -426,6 +432,11 @@ impl Check<'_> {
             return Ok(());
         }
         let value = |k| self.node.fields.get(k).filter(|_| self.known(k)).and_then(number);
+        let source = text("mode");
+        let mode = js_trim(&source);
+        if !matches!(mode, "" | "recording" | "game") {
+            return Err(bad("Choose Recording or Game dialogue in Lip Sync 3D."));
+        }
         if value("take").is_some_and(|v| v.fract() != 0.0 || !(1.0..=8.0).contains(&v)) {
             return Err(bad("Pick a gesture take from 1 to 8."));
         }
@@ -437,6 +448,25 @@ impl Check<'_> {
         }
         if !matches!(js_trim(&text("blink")).to_ascii_lowercase().as_str(), "" | "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0") {
             return Err(bad("Set Blink to true or false."));
+        }
+        if !self.known("mode") {
+            return Ok(());
+        }
+        if mode == "game" {
+            let incompatible = ["audio", "dialogue", "cues"].iter().any(|port| {
+                self.has(port) || self.given.sources.iter().any(|source| source.0 == *port)
+            });
+            if incompatible || (self.given.taken)("audio") || (self.given.taken)("cues") {
+                return Err(bad(
+                    "Game dialogue takes only a fitted face. Connect Voice Network to Game for speech or choose Recording here.",
+                ));
+            }
+            return Ok(());
+        }
+        if self.has("mesh") && !self.has("audio") {
+            return Err(missing(
+                "Connect a voice to Lip Sync 3D or choose Game dialogue.",
+            ));
         }
         let cues = text("cues");
         let words = text("dialogue");
