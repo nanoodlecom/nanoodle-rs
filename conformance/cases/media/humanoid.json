@@ -415,6 +415,119 @@
   }
  },
  {
+  "name": "speed-missing-mesh-saved",
+  "note": "Check an out-of-range speed before asking for a mesh.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "move",
+     "type": "moveset",
+     "name": "Move",
+     "fields": {
+      "speed": 0.24
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "move",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "speed-missing-mesh-wired",
+  "note": "Check the speed from Text even when the mesh is missing.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "rate",
+     "type": "text",
+     "fields": {
+      "text": "4"
+     }
+    },
+    {
+     "id": "move",
+     "type": "moveset",
+     "name": "Move",
+     "fields": {
+      "speed": 1
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "rate-speed",
+     "from": {
+      "node": "rate",
+      "port": "text"
+     },
+     "to": {
+      "node": "move",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "move",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "speed-missing-mesh-replaced",
+  "note": "A valid wire replaces the bad saved speed. Only the mesh is missing.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "rate",
+     "type": "text",
+     "fields": {
+      "text": "3"
+     }
+    },
+    {
+     "id": "move",
+     "type": "moveset",
+     "name": "Move",
+     "fields": {
+      "speed": 4
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "rate-speed",
+     "from": {
+      "node": "rate",
+      "port": "text"
+     },
+     "to": {
+      "node": "move",
+      "port": "speed"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "move",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
   "name": "missing-model-moveset",
   "graph": {
    "nodes": [
@@ -755,6 +868,160 @@
    "refused": true,
    "runError": {
     "code": "invalid-target-port"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "fitting-notes-after-unicode",
+  "note": "Reject inline media next to a non-ASCII word before sending the fitting instructions.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "肩部data:image/png;base64,AAAA"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "fitting-notes-before-mesh",
+  "note": "Invalid fitting notes take precedence over a missing mesh.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {
+      "prompt": "blob:local-ref"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "fitting-notes-line-break",
+  "note": "U+0085 does not separate words in the editor's data URL check.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "Notes data:text/plain\u0085,abc"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "fitting-notes-space",
+  "note": "U+FEFF separates words in the editor. The comma belongs to a later word.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock",
+      "prompt": "Notes data:plain\ufefflabel, arms raised"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "fitting-notes-ordinary-word",
+  "note": "A data suffix inside an ASCII word is ordinary text.",
+  "graph": {
+   "nodes": [
+    {
+     "id": "fit",
+     "type": "localskeleton",
+     "name": "Fit",
+     "fields": {
+      "prompt": "metadata:pose, walk"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "fit",
+   "runError": {
+    "code": "missing-input"
    },
    "requests": []
   }

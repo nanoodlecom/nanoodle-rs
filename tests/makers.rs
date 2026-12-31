@@ -19,6 +19,52 @@ use std::time::{Duration, Instant};
 const GAME: &str = include_str!("../conformance/fixtures/small-game.html");
 
 #[test]
+fn skeleton_text_uses_editor_word_and_space_boundaries() {
+    let provider = Provider::echo();
+    let invalid = (ErrorCode::InvalidSetting, "Use text for Skeleton’s model and fitting notes. (node fit)");
+    let missing = (ErrorCode::MissingInput, "Connect a standing character GLB to Skeleton. (node fit)");
+    for (kind, field) in [("localskeleton", "prompt"), ("skeleton", "prompt"), ("skeleton", "model")] {
+        for (text, (code, message)) in [
+            ("肩部data:image/png;base64,AAAA", invalid),
+            ("caféBLOB:local", invalid),
+            ("note data:text\u{85},example", invalid),
+            ("note data:text\u{feff},example", missing),
+            ("Keep metadata:hips, shoulders", missing),
+        ] {
+            let mut fields = json!({ "model": "mock" });
+            fields[field] = json!(text);
+            let flow = provider.workflow(common::graph(&[node("fit", kind, fields)], &[]));
+            let error = flow.run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(code), "{kind} {field} {text:?}: {error}");
+            assert_eq!(error.message, message);
+            assert_eq!(error.node_id.as_deref(), Some("fit"));
+            assert!(error.result.is_none());
+            assert!(provider.requests().is_empty());
+        }
+    }
+}
+
+#[test]
+fn moveset_checks_the_effective_speed_before_the_mesh() {
+    let provider = Provider::echo();
+    let invalid = (ErrorCode::InvalidSetting, "Choose a Moveset speed from 0.25 to 3. (node moves)");
+    let missing = (ErrorCode::MissingInput, "Connect the model from Skeleton to Moveset. (node moves)");
+    for (speed, wired, (code, message)) in [
+        (json!("0.24"), None, invalid), (json!(4), None, invalid),
+        (json!(0.25), None, missing), (json!("3"), None, missing), (Value::Null, None, missing),
+        (json!(" "), None, missing), (json!(4), Some("1"), missing), (json!(1), Some("0"), invalid),
+    ] {
+        let mut nodes = vec![node("moves", "moveset", json!({ "speed": speed }))];
+        if let Some(text) = wired { nodes.push(node("rate", "text", json!({ "text": text }))); }
+        let wires: &[&str] = if wired.is_some() { &["rate.text > moves.speed"] } else { &[] };
+        let error = provider.workflow(common::graph(&nodes, wires)).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(code), "{speed} wired={wired:?}: {error}");
+        assert_eq!(error.message, message);
+        assert!(provider.requests().is_empty());
+    }
+}
+
+#[test]
 fn an_invalid_moveset_take_stops_before_the_skeleton_request() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let provider = Provider::echo();
