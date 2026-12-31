@@ -155,7 +155,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 
 | runs | node types |
 |---|---|
-| local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
+| local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment, collisionnet, effectsnet, steeringnet |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d, lipsync3d, livingworlds |
 | local media† | localskeleton, moveset, resize, composite, mask, depthshift, qr, lettering, vlettering, particles, spellforge, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
 | NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, animated¶, skeleton, facerig¶, motiondirector, artdirector |
@@ -351,6 +351,21 @@ nanoodle-rs run game.json --input "Game to change=@./frog/Game.html" --input "Ga
 
 Wire pictures into `image`, `image2` and so on, 3D models (GLB files) into `mesh`, `mesh2`, and a
 sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
+
+To add a local network, connect its `network` output to the matching input on Game.
+For example, connect `effectsnet.network` to `game.effects`, choose `bloom` and ask
+Game to show a burst of petals whenever the frog lands.
+
+| Local step | Game input | Choices for `style`, default first |
+| --- | --- | --- |
+| `collisionnet` | `collision` | `rubber`, `stone`, `gel` |
+| `effectsnet` | `effects` | `sparks`, `dust`, `bloom` |
+| `steeringnet` | `steering` | `seek`, `orbit`, `evade` |
+
+All three accept a whole-number `strength` from 0 to 100 (default 70) and a `seed`
+from 0 to 9999 (default 1). Running just these steps makes repeatable JSON recipes
+without a browser or API key. Game still uses paid chat for the build. The saved
+page runs the selected networks locally through `window.kitNetwork`.
 
 `draw2d` gives a picture with a see-through background and a sprite sheet with every clip.
 `build3d` gives a GLB file with named parts and animations. Both can change what they made too.

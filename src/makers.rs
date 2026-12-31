@@ -150,6 +150,14 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
         "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
     });
+    // Recipes travel as text, outside the ports a page can ask us to fetch.
+    if maker == Maker::Game {
+        for (port, _) in crate::game_networks::NETWORKS {
+            if let Some(text) = inputs.text(port) {
+                value["networks"][port] = Value::from(text);
+            }
+        }
+    }
     let most_chats = match maker {
         Maker::SpellForge | Maker::LivingWorlds | Maker::ArtDirector => {
             // Only registered settings belong in this job. The director gets no palette image.

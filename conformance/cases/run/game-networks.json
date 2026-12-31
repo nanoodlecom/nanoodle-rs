@@ -1,0 +1,232 @@
+[
+  {
+    "name": "three-local-recipes",
+    "graph": {
+      "nodes": [
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {}
+        },
+        {
+          "id": "e",
+          "type": "effectsnet",
+          "fields": {
+            "seed": 9999,
+            "strength": "0",
+            "style": " bloom "
+          }
+        },
+        {
+          "id": "s",
+          "type": "steeringnet",
+          "fields": {
+            "strength": 100,
+            "seed": "000",
+            "style": "evade"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Collision Network": "{\"version\":1,\"kind\":\"collision\",\"style\":\"rubber\",\"strength\":70,\"seed\":1}",
+        "Effects Network": "{\"version\":1,\"kind\":\"effects\",\"style\":\"bloom\",\"strength\":0,\"seed\":9999}",
+        "Steering Network": "{\"version\":1,\"kind\":\"steering\",\"style\":\"evade\",\"strength\":100,\"seed\":0}"
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "override-with-text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": " 42 "
+          }
+        },
+        {
+          "id": "s",
+          "type": "steeringnet",
+          "fields": {
+            "seed": "bad",
+            "style": "orbit"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "t", "port": "text"},
+          "to": {"node": "s", "port": "seed"}
+        }
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Steering Network": "{\"version\":1,\"kind\":\"steering\",\"style\":\"orbit\",\"strength\":70,\"seed\":42}"
+      },
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "bad-style-0",
+    "graph": {
+      "nodes": [
+        {
+          "id": "paid",
+          "type": "llm",
+          "fields": {
+            "model": "chat",
+            "prompt": "Must never run"
+          }
+        },
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {
+            "style": "sparks"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "c",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "bad-seed-1",
+    "graph": {
+      "nodes": [
+        {
+          "id": "paid",
+          "type": "llm",
+          "fields": {
+            "model": "chat",
+            "prompt": "Must never run"
+          }
+        },
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {
+            "seed": -1
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "c",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "bad-strength-2",
+    "graph": {
+      "nodes": [
+        {
+          "id": "paid",
+          "type": "llm",
+          "fields": {
+            "model": "chat",
+            "prompt": "Must never run"
+          }
+        },
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {}
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "5e1"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {"node": "t", "port": "text"},
+          "to": {"node": "c", "port": "strength"}
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "c",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "bad-seed-3",
+    "graph": {
+      "nodes": [
+        {
+          "id": "paid",
+          "type": "llm",
+          "fields": {
+            "model": "chat",
+            "prompt": "Must never run"
+          }
+        },
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {
+            "seed": true
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "c",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "bad-strength-4",
+    "graph": {
+      "nodes": [
+        {
+          "id": "paid",
+          "type": "llm",
+          "fields": {
+            "model": "chat",
+            "prompt": "Must never run"
+          }
+        },
+        {
+          "id": "c",
+          "type": "collisionnet",
+          "fields": {
+            "strength": 100.1
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "c",
+      "requestCount": 0
+    }
+  }
+]

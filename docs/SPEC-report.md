@@ -146,6 +146,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 
 - The main output is the first port of the step. For `endpoint`, `render3d` and `compare` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
 - A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
+- The `network` output of a [Game network](SPEC-engine.md#game-networks) is JSON text. `--save-step` writes a `.json` file.
 - `plan` and the `map` of Living Worlds are JSON text. `--save-step` saves them as `.json` files, including the main plan of Art Director. The `map` of Game remains a picture.
 - `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and `dupload`, the `report` of `game`, `draw2d` and `build3d`, and all results of `split`, whatever they are called, are `.txt` files.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.

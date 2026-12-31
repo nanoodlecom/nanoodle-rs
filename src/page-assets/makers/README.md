@@ -77,6 +77,7 @@ Several questions can be open at once. An executor may answer them one after the
 | `clip`, `duration`, `loop` | Animated only. The requested name, seconds and loop setting, defaulting to `Motion`, 2 and true |
 | `effort` | The setting `reasoningEffort` as it stands in the step, or `null` |
 | `sees` | Whether the model takes pictures: `false` only when the catalog says so |
+| `networks` | Optional for Game. A map from `collision`, `effects` and `steering` to the corresponding Network step's JSON text. These small recipes travel in the job. The loop page holds the generators, validates each recipe and supplies only the selected helpers in the game's HTML. |
 | `ports` | The ports that bring a file: `image`, `image2`…; `mesh`, `mesh2`…; `vid1`, `vid2`…; `audio`, `game`, `drawing`. A saved game in the field `game` counts as the port `game`, unless one is wired |
 
 ### The questions

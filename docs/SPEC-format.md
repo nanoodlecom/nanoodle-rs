@@ -241,6 +241,9 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
+| `collisionnet` | Collision Network | — | network | style, strength, seed | — |
+| `effectsnet` | Effects Network | — | network | style, strength, seed | — |
+| `steeringnet` | Steering Network | — | network | style, strength, seed | — |
 | `spellforge` | Spell Forge | image | image, sheet, layout, plan, report | spell, blendWith, blend, intensity, seed, duration, frames, color, plan | Chromium |
 | `livingworlds` | Living Worlds | image | model, image, sheet, map, plan, report | biome, seed, relief, forest, village, river, color, plan | Chromium |
 | `localskeleton` | Local Skeleton | mesh | model, image, sheet, report | prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
@@ -270,7 +273,7 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
 | `llm` | LLM | img1…, audio, video, document | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
-| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game, collision, effects, steering | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `skeleton` | Skeleton | mesh | model, image, sheet, report | model, prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
