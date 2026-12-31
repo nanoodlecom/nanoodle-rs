@@ -296,7 +296,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `motiondirector` | target | select | `animate2d` | animate2d, particlemorph, inktransition |
 | `motiondirector` | plan | textarea | — | — |
 | `moveset` | moves | select | `All` | suggested: All, Starter, Travel, Combat, Reactions, Gestures, Idle, Walk, Run, Jump, Punch, Kick, Slash, Block, Dodge, Flinch, Jab, Duck, Sneak, Limp, Backpedal, Sidestep, Look, Wave, Recoil, Stagger, Throw, Taunt, Laugh, Bow |
-| `moveset` | take | number | `1` | 0 to 8 |
+| `moveset` | take | select | `1` | 1, 2, 3, 4, 5, 6, 7, 8, 0 |
 | `moveset` | speed | number | `1` | 0.25 to 3 |
 | `music` | lyrics | textarea | — | — |
 | `music` | instrumental | boolean | — | true, false |
