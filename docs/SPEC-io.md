@@ -124,7 +124,9 @@ A choice that is not in the list goes to the step unchanged, whether it was save
 
 For `moveset`, the `moves` choice also accepts a comma-separated list of packs and clips.
 A clip can carry its own take as in `Starter, Walk@3, Kick@7` when the card's `take` is
-1 through 8. See [Skeleton and Moveset](SPEC-engine.md#skeleton-and-moveset) for ordering and conflicts.
+1 through 8. A saved take must resolve to an integer from 0 through 8. Blank uses 1.
+Reject malformed takes and lists in any of these three fields with `invalid-setting`
+before the first request when the value is known. See [Skeleton and Moveset](SPEC-engine.md#skeleton-and-moveset) for ordering and conflicts.
 
 Any other wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 

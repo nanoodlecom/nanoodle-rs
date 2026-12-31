@@ -196,7 +196,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                     return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Animated needs a number for {field}.")).at_node(&node.id));
                 }
                 Some(value) if node.ty == "moveset" && matches!(field, "take" | "speed")
-                    && !is_blank(Some(value)) && number(value).is_none() => {
+                    && (value.is_array() || !is_blank(Some(value))) && number(value).is_none() => {
                     return Err(NanoodleError::with_code(ErrorCode::InvalidSetting,
                         format!("node {}: Moveset needs a number for {field}.", node.id)).blaming(&node.id));
                 }

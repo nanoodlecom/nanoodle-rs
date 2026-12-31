@@ -2903,5 +2903,350 @@
     "mime": "model/gltf-binary"
    }
   }
+ },
+ {
+  "name": "invalid-take-above-eight",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "take": 9
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-take-text",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "take": "bad"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-take-list",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "take": []
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-speed-list",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "speed": []
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
+ },
+ {
+  "name": "invalid-moves-list",
+  "graph": {
+   "nodes": [
+    {
+     "id": "mesh",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {
+      "model": "{{data:data}}"
+     }
+    },
+    {
+     "id": "fit",
+     "type": "skeleton",
+     "name": "Fit",
+     "fields": {
+      "model": "mock"
+     }
+    },
+    {
+     "id": "library",
+     "type": "moveset",
+     "name": "Library",
+     "fields": {
+      "moves": []
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "mesh-mesh",
+     "from": {
+      "node": "mesh",
+      "port": "model"
+     },
+     "to": {
+      "node": "fit",
+      "port": "mesh"
+     }
+    },
+    {
+     "id": "fit-mesh",
+     "from": {
+      "node": "fit",
+      "port": "model"
+     },
+     "to": {
+      "node": "library",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "library",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  },
+  "assets": {
+   "data": {
+    "fixture": "fixtures/standing.glb",
+    "mime": "model/gltf-binary"
+   }
+  }
  }
 ]

@@ -169,10 +169,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     if ty == "moveset" {
         let take = node.fields.get("take").and_then(number).filter(|_| check.known("take"));
-        if take.is_some_and(|x| x.fract() != 0.0) {
+        if take.is_some_and(|x| x.fract() != 0.0 || !(0.0..=8.0).contains(&x)) {
             return Err(invalid("Choose take 1 to 8 or use 0 for all takes."));
         }
-        if check.known("moves") && !check.is_empty("moves") {
+        if check.known("moves") && (!check.is_empty("moves") || node.fields.get("moves").is_some_and(Value::is_array)) {
             let options = &spec.settings.iter().find(|s| s.field == "moves").unwrap().options;
             let list = node.fields.get("moves").and_then(Value::as_str).unwrap_or_default();
             let mut choices = BTreeMap::new();
