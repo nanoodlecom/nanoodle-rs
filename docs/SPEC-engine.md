@@ -1292,10 +1292,11 @@ Any other model that is not in the catalog gets every wire. The names are `last_
 
 This is for executors with a cost estimate. The cases are in `conformance/estimates/video.json`. *Rate* means the price of one second, taken for the resolution of the run. A `size` such as `720p_9:16` names that resolution when the row has no `resolution` of its own. The estimate prices the job and the references that the rules above send, so references over the limit of the model cost nothing. An optional input that is still empty counts as filled: the estimate is made before a run, and the run can fill it. A wire from [`images`](#media-on-a-wire) into an input that takes the whole list brings as many pictures as [its step will make](#picture-sets). When that is not known, the price is the dearer one of a single picture and of as many as the model takes. It is a guess when these two differ. That holds for `edit` and `model3d` too.
 
-When a job gives a formula for source seconds, use the measured length of the video on the wire or a positive numeric duration from its step. With no clip or no positive length the step is unpriced. An uncertain length gives a guess. Ignore spaces in the two formulas below. Use the rate for the requested resolution in the job's own `per_second_by_resolution` table.
+When a job gives a formula for source seconds, use the measured length of the video on the wire or a positive numeric duration from its step. With no clip or no positive length the step is unpriced. An uncertain length gives a guess. Ignore spaces in the formulas below. Use the rate for the requested resolution in the job's own `per_second_by_resolution` table.
 
 | Job on `vedit` | Catalog `billing` | Seconds to charge |
 | --- | --- | --- |
+| `reference-to-video` using `with_video_reference` | `output + max(ceil(2 * output / 3), ceil(sum(max(2, clip))))` | For a single wired source, add to the output the greatest of two seconds, the source rounded up and two thirds of the output rounded up. A clip over `max_reference_seconds` or another video input leaves the step unpriced |
 | `video_extend` | `new + max(ceil(2 * new / 3), min(30, ceil(source)))` | New seconds plus the greater of two thirds of the new seconds rounded up and the source seconds rounded up and capped at 30 |
 | `video_edit` or `motion_control` | `max(4, ceil(source))` | Source seconds rounded up, at least four. The output duration has no effect |
 
