@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.16.0 (2026-12-30)
+## 0.16.0 (2026-12-31)
 
 ### Added
 - **Local Skeleton** uses a compact model and Patchling in your browser. No key is required.
