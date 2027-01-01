@@ -5,7 +5,7 @@
 use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
 use crate::inputs::{is_provider_path, Inputs, Supplier};
 use crate::local_links::Origin;
-use crate::media::{bytes_to_data_url, holds_file, if_expired, is_generic, is_no_file};
+use crate::media::{bytes_to_data_url, has_inline_bytes, if_expired, is_generic, is_no_file};
 use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
@@ -19,7 +19,7 @@ use url::Url;
 /// A routed model returns the file itself. Never let its answer choose a
 /// download, or resolve a relative path against the default provider.
 pub(crate) fn require_inline(file: &str) -> Result<()> {
-    if !holds_file(js_trim(file)) {
+    if !has_inline_bytes(js_trim(file)) {
         return Err(empty_result("the model endpoint must return media inline"));
     }
     Ok(())
@@ -57,7 +57,8 @@ pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<Strin
             texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
         }
         let mut pictures = texts;
-        pictures.retain(|text| ports.iter().any(|port| port == "images") && has_prefix(text, "data:"));
+        let images = ports.iter().any(|port| port == "images");
+        pictures.retain(|text| images && if files.inline_only { has_inline_bytes(text) } else { has_prefix(text, "data:") });
         pictures.dedup();
         step.salvage(pictures);
     }
@@ -354,6 +355,28 @@ mod tests {
             let result = failure.result.unwrap();
             assert_eq!((result.cost_usd, result.cost_exact), (0.03, true));
             assert!(result.nodes["work"].unfetched.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_routed_model_must_supply_nonempty_decodable_inline_data() {
+        let default = Provider::echo();
+        for (ty, answer) in [
+            ("image", json!({ "data": [{ "b64_json": "https://files.example.invalid/picture" }] })),
+            ("image", json!({ "data": [{ "url": "data:image/png;base64,AA?" }] })),
+            ("tts", json!({ "audioUrl": "data:audio/wav;base64," })),
+        ] {
+            let routed = Provider::start(move |_| Reply::from(answer.clone()).header("x-cost", "0.01"));
+            let mut ctx = default.ctx();
+            ctx.set_model_endpoint("work", ModelEndpoint::new(&routed.url).unwrap());
+            let result = default.workflow(graph(&[model(ty)], &[])).with_ctx(ctx).run(Default::default());
+            assert_eq!(routed.routes(), ["POST /"]);
+            assert!(default.routes().is_empty());
+            let failure = result.unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::EmptyResult));
+            let result = failure.result.unwrap();
+            assert_eq!(result.cost_usd, 0.01);
+            assert!(result.nodes["work"].salvaged.is_empty());
         }
     }
 
