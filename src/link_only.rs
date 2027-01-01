@@ -18,8 +18,8 @@ use crate::values::{has_prefix, number, truthy};
 use crate::{cat_item, ErrorCode, Link, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
-/// Steps that always make a new file here. What a model makes can be a link or
-/// a file, which shows only when it has run.
+/// Steps that always make a new file here. A default model may instead
+/// return a link, which shows only when it has run.
 const MAKES_FILE: &[&str] = &[
     "trim", "extractaudio", "mixaudio", "soundtrack", "combine", "transitionvideo", "overlayvideo", "animate2d", "particles", "transitionimage",
     "vlettering", "vframes", "resize", "mask", "composite", "lettering", "qr",
@@ -70,16 +70,19 @@ impl<'p> SureLinks<'p> {
     pub fn new(plan: &'p Plan, settled: &'p [Settled], opens_all: bool, clients: &ModelClients) -> Self {
         let mut links = SureLinks { plan, settled, opens_all, made: vec![None; plan.nodes.len()] };
         for &index in &plan.order {
-            links.made[index] = links.make(index, clients.catalog(&plan.nodes[index]));
+            links.made[index] = links.make(index, clients);
         }
         links
     }
 
-    fn make(&self, index: usize, catalog: Option<&Value>) -> Option<Address> {
+    fn make(&self, index: usize, clients: &ModelClients) -> Option<Address> {
         let Settled { node, later } = &self.settled[index];
         let known = |field: &str| !later.contains(&field);
         match node.ty.as_str() {
-            ty if MAKES_FILE.contains(&ty) || self.plan.is_joined(index, catalog) => Some(Address::File),
+            // A routed model must return media inline, whatever the model
+            // name or how many parts a speech request takes.
+            "tts" | "image" | "edit" | "inpaint" if clients.host.endpoints.contains_key(&node.id) => Some(Address::File),
+            ty if MAKES_FILE.contains(&ty) || self.plan.is_joined(index, clients.catalog(node)) => Some(Address::File),
             // Some of these models answer with a link.
             "image" | "edit" | "inpaint" => Some(Address::Drawn).filter(|_| known("model") && !has_prefix(&model_of(node), "recraft-ai/")),
             "decide" => self.best(self.handed_on(index).into_iter()),
@@ -177,8 +180,9 @@ pub(crate) fn takes_links_only(port: &str) -> NanoodleError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mock::{Provider, Reply};
     use crate::spec::{node_spec, node_type_names, Runs};
-    use crate::{Graph, Kind, Workflow};
+    use crate::{run, Graph, Kind, ModelEndpoint, Workflow};
     use serde_json::json;
 
     const FILE: &str = "data:video/mp4;base64,AAAA";
@@ -243,6 +247,66 @@ mod tests {
         let goes = |format: Value| check_background(json!({ "output_format": format }).as_object().unwrap(), Some(Address::Https)).is_ok();
         assert!([json!("mp4"), json!(""), json!(null), json!(0)].into_iter().all(goes));
         assert!(![json!("webm"), json!("MP4"), json!(5), json!(["mp4"])].into_iter().any(goes));
+    }
+
+    #[test]
+    fn short_routed_speech_cannot_feed_clean_voice_even_without_a_catalog() {
+        let graph = graph(&[
+            ("s", "tts", json!({ "model": "voice", "prompt": "Hello" })), ("c", "cleanvoice", json!({})),
+        ], &["s.audio > c.audio"]);
+        let default = Provider::start(|_| json!({ "audioUrl": "https://files.example/talk.mp3", "cost": 0.01 }));
+        let routed = Provider::start(|_| Reply::file("audio/mpeg", b"ID3").header("x-cost", "0.06"));
+        let mut ctx = default.ctx();
+        ctx.set_model_endpoint("s", ModelEndpoint::new(&routed.url).unwrap());
+        let error = run(&graph, &ctx).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidInput));
+        assert!(error.message.contains("Clean voice needs a hosted file"), "{error}");
+        assert!(routed.routes().is_empty(), "{:?}", routed.routes());
+        assert!(default.routes().is_empty());
+        assert!(error.result.is_none());
+
+        // A default model may still return a hosted recording.
+        run(&graph, &default.ctx()).unwrap();
+        assert_eq!(default.routes(), ["POST /api/v1/audio/speech", "POST /api/v1/audio/speech"]);
+        assert_eq!(default.requests()[1].body["audio"], "https://files.example/talk.mp3");
+    }
+
+    #[test]
+    fn routed_pictures_are_files_even_for_models_that_normally_return_links() {
+        let routed = Provider::start(|_| json!({ "data": [{ "b64_json": "iVBORw0KGgo=" }], "cost": 0.01 }));
+        let picture = crate::media::bytes_to_data_url(include_bytes!("../tests/fixtures/media/pixel.png"), Some("image/png"));
+        for ty in ["image", "edit", "inpaint"] {
+            let default = Provider::start(|request| match request.path.as_str() {
+                "/v1/images/generations" => json!({ "data": [{ "url": "https://files.example/p.png" }], "cost": 0.01 }).into(),
+                "/api/v1/audio/speech" => Reply::file("audio/mpeg", b"ID3"),
+                _ => Reply::status(400),
+            });
+            let client = || default.ctx().with_catalog(json!({ "audio": [{ "id": "picture", "supported_parameters": { "image_url": {} } }] }));
+            let mut ctx = client();
+            ctx.set_model_endpoint("p", ModelEndpoint::new(&routed.url).unwrap());
+            let mut source = json!({ "model": "recraft-ai/test", "prompt": "a drawing" });
+            let mut wires = vec!["p.image > m.image"];
+            if ty == "inpaint" {
+                source["mask"] = json!(picture);
+            }
+            if ty != "image" {
+                wires.push("input.image > p.image");
+            }
+            let graph = graph(&[
+                ("input", "upload", json!({ "image": picture })), ("p", ty, source),
+                ("m", "music", json!({ "model": "picture", "prompt": "rain" })),
+            ], &wires);
+            let error = run(&graph, &ctx).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{ty}: {error}");
+            assert!(error.message.contains("picture by public link only"), "{ty}: {error}");
+            assert!(routed.routes().is_empty(), "{ty}: {:?}", routed.routes());
+            assert!(default.routes().is_empty());
+            assert!(error.result.is_none());
+
+            run(&graph, &client()).unwrap();
+            assert_eq!(default.routes(), ["POST /v1/images/generations", "POST /api/v1/audio/speech"]);
+            assert_eq!(default.requests()[1].body["image_url"], "https://files.example/p.png");
+        }
     }
 
     #[test]
