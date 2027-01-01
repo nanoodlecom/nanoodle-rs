@@ -9,7 +9,7 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | `motion.mjs` | Written for the executors. Draws the films of [animations and transitions](#animations-and-transitions) |
 | `film-out.mjs` | Written for the executors. How the pages of all these films hand over their pictures |
 | `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
-| `face/` | English acoustic timing, spelling, lip motion and 18 individual gesture generators used by Face Rig and Lip Sync 3D. See [credits](face/NOTICE.md). |
+| `face/` | Eleven conditional ParticleGAN generators for Game speech, plus acoustic timing, spelling, lip motion and 18 individual gesture generators for Face Rig and Lip Sync 3D. See [credits](face/NOTICE.md). |
 | `humanoid/net.mjs` | Three quantized ParticleGAN generators, their particles and PCA bases for Moveset. They cover travel, action and gesture. The recording list, credit and training scripts live in the website repository under `vendor/humanoid/` and `scripts/humanoid/`. |
 | `motion/` | Particle backdrop, Animate 2D and both Transition image effects (`card.mjs`, `director.mjs`), the Patchling edit shared with Animated and Skeleton (`patch.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
 | `qr/` | QR codes out of two colors, pictures, or materials that `texture/` grows: [the job](#a-qr-code). The executors draw the black and white look themselves |
