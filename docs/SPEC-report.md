@@ -556,6 +556,7 @@ This is the only list. Anything else that differs is a bug.
 | Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart, more at the edges between colors of a JPEG | its own. A few levels apart, more at the edges between colors of a JPEG |
 | A picture near the [limit of a request](SPEC-engine.md#size) that is encoded again | each encoder makes another size of the same picture. So one executor can send it as it is where another makes it smaller, or refuses it with `body-too-large` | the same | the same |
 | The sound of `soundtrack` with `keepSound`, and of `overlayvideo` with `sound` “both” | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
+| A Motion director answer in one of [these rare forms](SPEC-motion-diff.md#what-may-differ) | as Patchling reads it | it can be refused where JavaScript applies it, or the other way | the same |
 | The pictures of `depthshift` | — | a color value may differ by one before the film is encoded, and the encoder makes more of it | the same |
 | Slice 3D: the last digits of the sizes in the `layout`, and single points on the edge of a layer in the sheet, mostly for a model that moves | — | may differ | may differ |
 | `--input` with a value that is no picture, for the `image` of a `model3d` whose model takes no picture, which the list of inputs leaves out | `unknown-input` | `invalid-input` | `unknown-input` |
