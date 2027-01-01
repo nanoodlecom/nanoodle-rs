@@ -161,6 +161,130 @@
   }
  },
  {
+  "name": "parts",
+  "note": "a repair in five parts. One has no line number. One has a number that is one too high, below lines that another part adds, and the same lines stand further up. Two do not fit and go to the small model, which mends one of them. The next repair request names the other",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 9000,\n};\nconst GOAL = flag.at, SPEED = 100;",
+     "    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";": "    if (p.x >= GOAL && p.x < 0) scene = \"won\";\n    if (left <= 0 && t < 0) scene = \"lost\";"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "2"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ -5,1 +5,4 @@\n let scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\n+// The tree is only a picture.\n+// The flag is the goal.\n+// Both count from the left.\n@@ -11,2 +14,2 @@\n-  at: 9000,\n+  at: 800,\n };\n@@\n-const GOAL = flag.at, SPEED = 100;\n+const GOAL = flag.at, SPEED = 200;\n@@ -25,1 +28,1 @@\n-    if (p.x > GOAL && p.x < 0) scene = \"won\";\n+    if (p.x >= GOAL) scene = \"won\";\n@@ -26,1 +29,1 @@\n-    if (left < 0 && t < 0) scene = \"lost\";\n+    if (left <= 0) scene = \"lost\";\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ -28,1 +28,1 @@\n-    if (p.x >= GOAL && p.x < 0) scene = \"won\";\n+    if (p.x >= GOAL) scene = \"won\";\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ -29,1 +29,1 @@\n-    if (left <= 0 && t < 0) scene = \"lost\";\n+    if (left <= 0) scene = \"lost\";\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.04,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "tencent/hy4-flash",
+      "messages": [
+       {
+        "role": "user",
+        "content": {
+         "$re": "PARTS THAT DO NOT FIT\\n@@ -28,1 \\+28,1 @@\\n.*p\\.x > GOAL.*\\n.*\\n@@ -29,1 \\+29,1 @@\\n.*left < 0 && t < 0.*\\n.*$"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "These parts of your last diff match no lines of the file[^\\n]*\\n@@ -26,1 \\+29,1 @@\\n.*left < 0 && t < 0"
+          }
+         },
+         {
+          "type": "image_url"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
   "name": "blind-model",
   "note": "a model that takes no pictures gets the report in words only",
   "requires": [
