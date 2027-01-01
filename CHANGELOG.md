@@ -6,6 +6,7 @@
 - The default provider's catalog no longer changes a routed model's picture count, input limits, settings or speech language when both run in one workflow.
 - Each model uses its own address when checking local inputs. A routed model cannot choose a file for the default provider's key to open.
 - Routed chat accepts streamed replies without a progress listener. A converted price fills a missing cost, and failed speech or transcription jobs keep their IDs without polling.
+- A connection from routed speech or pictures to a step that only takes public links now fails before either model is called.
 - Routed images and speech must arrive inline. An invalid batch still preserves the inline pictures it returned. A refused URL transcription no longer causes a second upload to a routed model.
 
 ## 0.19.0 (2027-01-01)
