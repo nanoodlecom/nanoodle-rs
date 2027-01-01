@@ -510,6 +510,93 @@ fn equal_recipes_of_a_run_are_drawn_once() {
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 2);
 }
 
+// Follow box sizes in our writer's MP4. A compressed picture can contain
+// any four letters, including a box name or the string "Lavc".
+fn trim_fields(mut boxes: &[u8]) -> Vec<(&[u8], &[u8])> {
+    let mut fields = Vec::new();
+    while !boxes.is_empty() {
+        let size = u32::from_be_bytes(boxes[..4].try_into().unwrap()) as usize;
+        let (name, body) = (&boxes[4..8], &boxes[8..size]);
+        match name {
+            b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" => fields.extend(trim_fields(body)),
+            b"stsd" => fields.extend(trim_fields(&body[8..])),
+            b"avc1" => fields.push((name, &body[42..74])), // compressor name
+            b"mvhd" | b"tkhd" | b"mdhd" => {
+                let width = match body[0] { 0 => 4, 1 => 8, _ => panic!("unexpected time field version") };
+                fields.push((name, &body[4..4 + 2 * width])); // creation and modification
+            }
+            _ => {}
+        }
+        boxes = &boxes[size..];
+    }
+    fields
+}
+
+fn has_sei(mut packet: &[u8]) -> bool {
+    while !packet.is_empty() {
+        let size = u32::from_be_bytes(packet[..4].try_into().unwrap()) as usize;
+        let unit = &packet[4..4 + size];
+        if unit[0] & 31 == 6 { return true; }
+        packet = &packet[4 + size..];
+    }
+    false
+}
+
+// FFmpeg can also put its name at the start of an AAC fill element.
+fn aac_name(packet: &[u8]) -> bool {
+    let count = (packet[0] >> 1) & 15;
+    // The fill starts at bit 7. Five bytes end one bit short of a name at byte 2.
+    if packet[0] >> 5 != 6 || count < 6 { return false; }
+    let start = if count == 15 { 3 } else { 2 }; // an extended count takes one more byte
+    packet.get(start..start + 4).is_some_and(|s| s.eq_ignore_ascii_case(b"Lavc"))
+}
+
+// Ask ffprobe for every packet, even ones outside the played interval.
+// In this pair of clips the video comes first and the NAL lengths take four bytes.
+fn encoder_marks(path: &Path, file: &[u8]) -> Vec<&'static str> {
+    std::fs::write(path, file).unwrap();
+    let output = Command::new("ffprobe").args(["-v", "error", "-ignore_editlist", "1", "-of", "json", "-show_entries",
+        "stream=codec_name,nal_length_size:format_tags=encoder:stream_tags=encoder:packet=stream_index,pos,size"])
+        .arg(path).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let probe: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let streams = probe["streams"].as_array().unwrap();
+    assert_eq!(streams[0]["codec_name"], "h264");
+    assert_eq!(streams[0]["nal_length_size"], "4");
+    assert_eq!(streams[1]["codec_name"], "aac");
+    let mut marks = Vec::new();
+    if streams.iter().chain([&probe["format"]]).any(|part| !part["tags"]["encoder"].is_null()) {
+        marks.push("encoder tag");
+    }
+    let packets = |stream: usize| probe["packets"].as_array().unwrap().iter().filter(move |p| p["stream_index"] == stream).map(|p| {
+        let number = |key: &str| p[key].as_str().unwrap().parse::<usize>().unwrap();
+        &file[number("pos")..][..number("size")]
+    });
+    assert!(packets(0).next().is_some() && packets(1).next().is_some());
+    if packets(0).any(has_sei) { marks.push("H.264 SEI"); }
+    if packets(1).any(aac_name) { marks.push("AAC encoder"); }
+    marks
+}
+
+#[test]
+fn trim_checks_tell_encoder_metadata_from_picture_bytes() {
+    // The dates are 1 and 2. The second box only contains the letters "tkhd".
+    let dated = b"\0\0\0\x14mvhd\0\0\0\0\0\0\0\x01\0\0\0\x02\0\0\0\x0cmdattkhd";
+    assert_eq!(trim_fields(dated), [(b"mvhd".as_slice(), &[0, 0, 0, 1, 0, 0, 0, 2][..])]);
+    assert!(!has_sei(b"\0\0\0\x09\x65lAVcmvhd"));
+    assert!(has_sei(b"\0\0\0\x01\x09\0\0\0\x02\x06\x80"));
+    assert!(!aac_name(b"\x01\0Lavc"));
+    assert!(!aac_name(b"\xca\0Lavc"));
+    assert!(aac_name(b"\xcc\0lAVc\0"));
+    assert!(aac_name(b"\xde\0\0Lavc"));
+    let file = include_bytes!("fixtures/media/picture.mp4");
+    assert!(trim_fields(file).iter().any(|(name, bytes)| *name == b"avc1" && bytes[1..].starts_with(b"Lavc")));
+    if on_path("ffprobe").is_some() {
+        let bench = Bench::new("encoder-names");
+        assert_eq!(encoder_marks(&bench.0.join("named.mp4"), file), ["encoder tag", "H.264 SEI", "AAC encoder"]);
+    }
+}
+
 /// A paid step after this one finds a job it already paid for by exactly what
 /// it sent.
 #[test]
@@ -534,14 +621,12 @@ fn separate_runs_trim_a_video_to_the_same_file_without_a_date_or_a_program_in_it
         };
         let file = run();
         assert!(run() == file && run() == file, "size {size}");
-        let places = |name: &[u8]| file.windows(name.len()).enumerate().filter(|(_, bytes)| bytes.eq_ignore_ascii_case(name)).map(|(at, _)| at).collect::<Vec<_>>();
-        for name in ["x264", "openh264", "Lavc", "Lavf"] {
-            assert_eq!(places(name.as_bytes()), [0; 0], "{name}");
+        let fields = trim_fields(&file);
+        assert_eq!(fields.iter().map(|(name, _)| *name).collect::<Vec<_>>(), [b"mvhd", b"tkhd", b"mdhd", b"avc1", b"tkhd", b"mdhd"]);
+        for (name, bytes) in fields {
+            assert!(bytes.iter().all(|&b| b == 0), "nonzero {} field", String::from_utf8_lossy(name));
         }
-        for name in ["mvhd", "tkhd", "mdhd"] {
-            for at in places(name.as_bytes()) {
-                assert_eq!(file[at + 8..at + 16], [0; 8], "{name} has no date");
-            }
-        }
+        let marks = encoder_marks(&bench.0.join("trim.mp4"), &file);
+        assert!(marks.is_empty(), "unexpected encoder metadata: {marks:?}");
     }
 }

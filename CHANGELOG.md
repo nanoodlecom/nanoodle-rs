@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.20.3 (2027-01-01)
+## 0.21.1 (2027-01-01)
 
 ### Changed
 - Motion director places edits by the rules of Patchling 0.4.0. It accepts more diffs: mixed line endings, a blank line between two hunks, a hunk that starts with `@@ @@`. It now refuses an edit with a wrong end-of-file mark, a last hunk that looks cut off, and a few edits whose place is in doubt. The rules are in [SPEC-motion-diff](docs/SPEC-motion-diff.md).
@@ -9,6 +9,14 @@
 ### Fixed
 - In Game, Draw 2D and Build 3D, an edit that is already in the page a few lines from its number no longer goes to a second copy of the same code. This includes an edit that only removes lines.
 - A part that the end of the answer cuts off is no longer applied. The next repair request names it, without a request to the small model. This also goes for a part that belongs to another file, which was dropped without a word before.
+
+## 0.21.0 (2027-01-01)
+
+### Added
+- A game can give a character four readings of a line. Pass `{ take: 2 }` to `prepare` and `say` to use the second reading. Each take has its own timing for captions and mouth movements.
+
+### Changed
+- Voice Network games use a new offline English model. The same four speakers can change rhythm and emphasis across repeated phrases. Existing cast assignments and voice wires still work.
 
 ## 0.20.2 (2027-01-01)
 
