@@ -1,10 +1,24 @@
 # Changelog
 
-## 0.19.0 (2027-01-01)
+## 0.20.0 (2027-01-01)
 
 ### Added
 - One Voice Network can give a Game up to four persistent characters. Set Cast to one assignment per line, such as `Pip = bright` and `Sol = deep`. Use `kitNetwork.voice("Pip")` for Pip’s speech, captions and mouth. Each character can speak or stop independently.
 - Clear and Deep join Bright and Warm. A shared conditional ParticleGAN model speaks English locally. Existing games can keep using `kitNetwork.voice()`.
+
+## 0.19.1 (2027-01-01)
+
+### Fixed
+- The default provider's catalog no longer changes a routed model's picture count, input limits, settings or speech language when both run in one workflow.
+- Each model uses its own address when checking local inputs. A routed model cannot choose a file for the default provider's key to open.
+- Routed chat accepts streamed replies without a progress listener. A converted price fills a missing cost, and failed speech or transcription jobs keep their IDs without polling.
+- A connection from routed speech or pictures to a step that only takes public links now fails before either model is called.
+- Routed images and speech must arrive inline. An invalid batch still preserves the inline pictures it returned. A refused URL transcription no longer causes a second upload to a routed model.
+
+## 0.19.0 (2027-01-01)
+
+### Added
+- Library callers can use `Ctx::set_model_endpoint` to send individual chat, image, speech and transcription steps to a fixed synchronous API. Graphs cannot choose this connection or its headers. The CLI and default client keep their existing behavior.
 
 ## 0.18.1 (2026-12-31)
 

@@ -114,13 +114,16 @@ pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     BASE64.encode(bytes)
 }
 
-pub(crate) fn b64_decode(text: &str) -> Result<Vec<u8>> {
-    let compact: Cow<[u8]> = if text.bytes().any(|b| b.is_ascii_whitespace()) {
+fn compact_base64(text: &str) -> Cow<'_, [u8]> {
+    if text.bytes().any(|b| b.is_ascii_whitespace()) {
         text.bytes().filter(|b| !b.is_ascii_whitespace()).collect()
     } else {
         text.as_bytes().into()
-    };
-    BASE64.decode(&compact).map_err(|_| NanoodleError::with_code(ErrorCode::InvalidInput, "this file is damaged: its base64 text cannot be read"))
+    }
+}
+
+pub(crate) fn b64_decode(text: &str) -> Result<Vec<u8>> {
+    BASE64.decode(compact_base64(text)).map_err(|_| NanoodleError::with_code(ErrorCode::InvalidInput, "this file is damaged: its base64 text cannot be read"))
 }
 
 /// Bytes as a `data:` URL. Without a type, their first bytes tell it.
@@ -135,6 +138,18 @@ pub(crate) fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
 pub(crate) fn holds_file(text: &str) -> bool {
     let head = text.get(5..).filter(|_| has_prefix(text, "data:")).and_then(|rest| rest.split_once(',')).map(|(head, _)| head);
     head.is_some_and(|head| !head.split(';').next().unwrap_or_default().contains(js_space))
+}
+
+/// Can we read any bytes from this inline reply? Check the full encoding
+/// without keeping a second copy of a large picture or recording.
+pub(crate) fn has_inline_bytes(text: &str) -> bool {
+    let Some((head, body)) = text.split_once(',').filter(|_| holds_file(text)) else { return false };
+    if !head.split(';').skip(1).any(|part| part.eq_ignore_ascii_case("base64")) {
+        return !body.is_empty();
+    }
+    let compact = compact_base64(body);
+    let mut reader = base64::read::DecoderReader::new(compact.as_ref(), &BASE64);
+    std::io::copy(&mut reader, &mut std::io::sink()).is_ok_and(|count| count > 0)
 }
 
 /// The bytes and type of a `data:` URL.
@@ -696,6 +711,19 @@ mod tests {
             assert_eq!(data_url_bytes(url).unwrap_err().code, Some(code), "{url}");
         }
         assert_eq!(b64_encode(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn inline_replies_must_decode_through_the_last_byte() {
+        for text in ["data:,a", "data:text/plain,%20", "data:;base64,YQ", "DATA:image/png;BASE64,Y\nQ=="] {
+            assert!(has_inline_bytes(text), "{text}");
+        }
+        for text in ["data:,", "data:;base64,", "data:;base64,A", "data:;base64,  ", "data:;base64,YQ==!"] {
+            assert!(!has_inline_bytes(text), "{text}");
+        }
+        let large = format!("data:image/png;base64,{}", "YWFh".repeat(20_000));
+        assert!(has_inline_bytes(&large));
+        assert!(!has_inline_bytes(&(large + "!")));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! known before the run in most cases, so that a wire from a picture that
 //! nobody makes stops it before anything is paid.
 
+use crate::model_lists::ModelClients;
 use crate::nodes::model_of;
 use crate::planned_settings::Settled;
 use crate::setting_ports::option_key;
@@ -102,10 +103,10 @@ pub(crate) fn count_pictures(ports: usize, lists: &[(&str, usize)]) -> (usize, u
 
 /// Fails for a wire that is sure to stay empty. `wires` are those into one
 /// step, each with its source.
-pub(crate) fn check_pictures_planned<'s>(wires: impl Iterator<Item = (&'s Link, &'s Settled<'s>)>, catalog: Option<&Value>) -> Result<()> {
+pub(crate) fn check_pictures_planned<'s>(wires: impl Iterator<Item = (&'s Link, &'s Settled<'s>)>, clients: &ModelClients) -> Result<()> {
     for (link, source) in wires {
         let Some(number) = picture_number(&source.node.ty, &link.from_port).filter(|number| *number > 1) else { continue };
-        if let Some(planned) = pictures_planned(source, catalog).filter(|planned| number > *planned) {
+        if let Some(planned) = pictures_planned(source, clients.catalog(&source.node)).filter(|planned| number > *planned) {
             return Err(NanoodleError::with_code(ErrorCode::MissingInput, format!(
                 "There will be no picture {number}: {} is set to make {planned}. Change that or remove the wire.", source.node.display_name()
             )));

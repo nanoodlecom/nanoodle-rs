@@ -5,7 +5,7 @@ use super::*;
 use crate::client::STAND_IN;
 use crate::media::{data_url_bytes, sound_format};
 use crate::mock::{chat, graph, node, Provider, Reply, Request};
-use crate::{RunFailure, RunResult, Workflow};
+use crate::{Ctx, RunFailure, RunResult, Workflow};
 use base64::Engine as _;
 use serde_json::{json, Value};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -93,7 +93,8 @@ fn a_file_on_the_users_own_network_is_read_as_what_its_port_takes() {
     ] {
         let _net = Net::new(move |_| Reply::file(mime, "file"));
         let user = &crate::materialize(&graph(&[node("u", "upload", json!({ "image": link }))], &[])).unwrap().nodes[0];
-        let open = |files: LocalFiles| files.open(&Ctx::new("https://nano-gpt.com", "k"), ty, port, link.into(), Origin::Step).map(Cow::into_owned);
+        let ctx = Ctx::new("https://nano-gpt.com", "k");
+        let open = |files: LocalFiles| files.open(&Step::detached(&ctx), ty, port, link.into(), Origin::Step).map(Cow::into_owned);
         assert_eq!(open(LocalFiles::new([user].into_iter())).unwrap(), format!("data:{mime};base64,ZmlsZQ=="), "{ty}.{port}");
         // One that no input step holds may have come from a model.
         assert_eq!(open(LocalFiles::default()).unwrap_err().code, Some(ErrorCode::Download));
@@ -145,6 +146,89 @@ fn a_local_link_that_another_step_wrote_is_never_opened_and_stops_the_step_befor
 }
 
 const LAN: &str = "http://192.168.1.10/camera.png";
+
+#[test]
+fn local_input_links_follow_the_receiving_model_endpoint() {
+    for default_local in [true, false] {
+        let net = Net::new(|r| if r.method == "GET" { png() } else { chat("ok", 0.0).into() });
+        let remote = "https://model.example.invalid";
+        let mut ctx = Ctx::new(if default_local { &net.mock.url } else { remote }, "");
+        for (id, host) in [("near", net.mock.url.as_str()), ("far", remote)] {
+            ctx.set_model_endpoint(id, crate::ModelEndpoint::new(&format!("{host}/{id}")).unwrap());
+        }
+        let nodes = [
+            node("p", "upload", json!({ "image": LAN })),
+            node("near", "vision", json!({ "model": "m" })),
+            node("far", "vision", json!({ "model": "m" })),
+        ];
+        let result = net.run_in(ctx, graph(&nodes, &["p.image > near.image", "p.image > far.image"])).unwrap();
+        let posts = net.posts();
+        assert_eq!(posts.len(), 2);
+        assert_eq!(net.opened(), [rest(LAN)]);
+        for (id, expected) in [("near", LAN), ("far", PNG_URL)] {
+            assert_eq!(result.text(id).unwrap(), "ok");
+            let post = posts.iter().find(|p| p.path.ends_with(id)).unwrap();
+            assert_eq!(post.body["messages"][0]["content"][1]["image_url"]["url"], expected);
+        }
+    }
+}
+
+#[test]
+fn a_remote_model_rejects_a_written_local_link_before_any_paid_step() {
+    let net = Net::new(|_| chat("ok", 0.0).into());
+    let mut ctx = Ctx::new(&net.mock.url, "key");
+    ctx.set_model_endpoint("v", crate::ModelEndpoint::new("https://model.example.invalid/vision").unwrap());
+    let nodes = [
+        node("other", "llm", json!({ "model": "m", "prompt": "hello" })),
+        node("t", "text", json!({ "text": LAN })), node("v", "vision", json!({ "model": "m" })),
+    ];
+    let result = net.run_in(ctx, graph(&nodes, &["t.text > v.image"]));
+    assert_eq!(code(&result), Some(ErrorCode::Download));
+    assert!(net.mock.requests().is_empty());
+}
+
+#[test]
+fn voice_sample_preflight_uses_the_speech_endpoint() {
+    let net = Net::new(|_| Reply::file("audio/mpeg", "ID3"));
+    let remote = "https://model.example.invalid";
+    let sample = "https://voice.local/sample.wav";
+    let nodes = [
+        node("s", "aupload", json!({ "audio": sample })),
+        node("v", "tts", json!({ "model": "f5-tts", "prompt": "Hello" })),
+    ];
+    let mut ctx = Ctx::new(&net.mock.url, "");
+    ctx.set_model_endpoint("v", crate::ModelEndpoint::new(&format!("{remote}/tts")).unwrap());
+    let result = net.run_in(ctx, graph(&nodes, &["s.audio > v.audio"]));
+    assert_eq!(code(&result), Some(ErrorCode::UnsupportedModelInput));
+    assert!(net.mock.requests().is_empty());
+
+    // The same link is usable when the model runs on the local network.
+    let mut ctx = Ctx::new(remote, "");
+    ctx.set_model_endpoint("v", crate::ModelEndpoint::new(&format!("{}/tts", net.mock.url)).unwrap());
+    net.run_in(ctx, graph(&nodes, &["s.audio > v.audio"])).unwrap();
+    assert_eq!(net.mock.requests().len(), 1);
+    assert_eq!(net.posts()[0].body["ref_audio_url"], sample);
+}
+
+#[test]
+fn model_text_cannot_choose_a_file_for_the_default_providers_key() {
+    let link = "https://default.example.invalid/api/images/content?id=picture";
+    let net = Net::new(move |r| match (&*r.method, r.body["model"].as_str()) {
+        ("GET", _) => png(),
+        (_, Some("writer")) => chat(link, 0.0).into(),
+        _ => chat("ok", 0.0).into(),
+    });
+    let mut ctx = Ctx::new("https://default.example.invalid", "test-key");
+    ctx.set_model_endpoint("t", crate::ModelEndpoint::new("https://model.example.invalid/chat").unwrap());
+    let nodes = [
+        node("t", "llm", json!({ "model": "writer", "prompt": "p" })),
+        node("v", "vision", json!({ "model": "m" })),
+    ];
+    let result = net.run_in(ctx, graph(&nodes, &["t.text > v.image"])).unwrap();
+    assert_eq!(result.text("v").unwrap(), "ok");
+    assert!(net.opened().is_empty());
+}
+
 /// Stands for the address of the mock itself, which is on this computer.
 const AT_HOME: &str = "http://home/make";
 

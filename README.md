@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.18.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.19.1. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -104,7 +104,7 @@ A quoted [share link](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/
 
 ## API key and cost
 
-Models need a key from [nano-gpt.com](https://nano-gpt.com) with balance. **Every run
+By default, models need a key from [nano-gpt.com](https://nano-gpt.com) with balance. **Every run
 with model steps spends money.** Loading, inspecting and local steps are free. Nothing
 is collected about you, and the key goes only to the provider.
 
@@ -112,6 +112,23 @@ is collected about you, and the key goes only to the provider.
 - `costExact` is `false` when a price is missing, so that the total is a minimum.
 - `runId` of a step is the job id of a video, 3D or audio step, also after a failure.
 - What is certain to fail is refused before anything is sent.
+
+Library applications can route individual chat, image, speech or transcription
+steps to a synchronous API with `Ctx::set_model_endpoint`. The application sets
+the HTTPS address and headers and supplies any request or response conversions
+with `ModelEndpoint`. Supply any needed model rows in `Ctx::catalog`. Workflows
+and CLI flags cannot set these connections. Each endpoint handles only its own
+step, without redirects, polling or a fallback to the default provider.
+Rows fetched for other steps describe only the default provider, even if
+the two providers use the same model ID.
+
+Return the full response in the same request. Chat accepts JSON or a standard
+chat completion stream, even without a progress listener. Images accept
+`b64_json` or a `data:` URL. Speech accepts bytes or a `data:` URL. Use
+`map_response` for other JSON layouts. The executor rejects a media link
+from a routed model and never retries a refused transcription as an upload.
+An explicit price in the original answer or headers takes precedence over
+a converted price. Without either, the total stays a lower bound.
 
 ## Try a saved example
 

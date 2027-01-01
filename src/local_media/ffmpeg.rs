@@ -202,6 +202,9 @@ pub(super) fn is_final(error: &NanoodleError) -> bool {
 /// that the step ends as cancelled and not with the program's own error.
 pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
+    for name in ["NANOGPT_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"] {
+        command.env_remove(name);
+    }
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     #[cfg(target_os = "linux")]
