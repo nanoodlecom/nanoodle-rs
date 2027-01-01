@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.1 (2027-01-01)
+## 0.21.2 (2027-01-01)
 
 ### Changed
 - Motion director places edits by the rules of Patchling 0.4.0. It accepts more diffs: mixed line endings, a blank line between two hunks, a hunk that starts with `@@ @@`. It now refuses an edit with a wrong end-of-file mark, a last hunk with too few lines when nothing closes the fence of the diff, and a few edits whose place is in doubt. The rules are in [SPEC-motion-diff](docs/SPEC-motion-diff.md).
@@ -11,6 +11,11 @@
 - When a part of an answer is in the page already, its lines now count for the line numbers of the parts below it. One of those could go to a wrong copy of the same line before.
 - Several edit blocks in one fence, each with the name of the file, are now applied.
 - A part that the end of the answer cuts off is no longer applied. The next repair request names it, without a request to the small model. This also goes for a part that belongs to another file, which was dropped without a word before.
+
+## 0.21.1 (2027-01-01)
+
+### Fixed
+- LLM steps now keep the temperature within the limits the final model declares for automatic routes. A saved number or `--set` override that needs adjustment gives a warning. Wires and the default fit the same range, and the saved graph stays unchanged.
 
 ## 0.21.0 (2027-01-01)
 

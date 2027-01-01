@@ -595,6 +595,10 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 
 **Text** (`llm`). A row whose `capabilities` do not have `reasoning` leaves `reasoningEffort` out. Where the row has `reasoning_efforts`, a list that is not empty, and the effort is not in it, the first of these that the list has goes out instead: the row's `reasoning.default_effort`, `medium`, the first entry. A first entry `none` is not used, because it would switch the thinking off: then no effort goes out, and the model's default applies. `default` always means that no effort is sent. Without such a row the effort goes out as it was saved. Some models have a temperature of their own, and NanoGPT ignores another one: those whose id fits `(^|/)(azure-)?o(1|3|4)(-|$)|(^|/)gpt-5(?![.\d-]*chat)|(^|/)gpt-latest$|-search-preview$|^google/gemini-4-carbon$`. A wire into `temperature` does nothing there.
 
+For an adjustable `llm` temperature use the [model's sampling limits](https://docs.nano-gpt.com/api-reference/endpoint/models#discovering-sampling-parameter-support) when the final model is known, including a model named by a wire. Use only its own `sampling_parameters` with `status` equal to `declared`, `scope` equal to `automatic_routes` and a `supported_parameters` array of strings that includes `temperature`. A provider-specific limit only covers one route. Absence from the shared list does not say that every route ignores the setting.
+
+Use the `minimum` and `maximum` in `sampling_parameters.constraints.temperature` when at least one is present. A missing end is 0 or 2 respectively. Ignore both if a supplied end is not a finite number in [0, 2], or the minimum exceeds the maximum. With valid limits, keep the temperature within that inclusive range, including the default 0.8 and values from wires. A saved number or an override that has to move to a limit gives a `setting-dropped` warning with the value used. Leave the graph as saved. Without valid limits the usual rules still apply.
+
 **Number of samples** (`tvideo`, `ivideo`, `vedit`, `lipsync` and `music`). Every sample is billed.
 
 - The name in `pricing.multiplier_parameter` is the key in the request and the name of the field in the graph, `num_samples` as a rule. Without that name the model has no such setting.
@@ -1674,7 +1678,7 @@ A text on a wire can set what a control of the editor sets: a length, a shape, a
 | `start` of `overlayvideo`, "Start (s)" | A number from 0. A time. |
 | `scale`, "Size (%)"; `x`, "Left to right (%)"; `y`, "Top to bottom (%)" | 1 to 400; 0 to 100; 0 to 100. In percent. |
 | `width`, "width (px)"; `height`, "height (px)" | A whole number from 1 |
-| `temperature`, "temperature" | 0 to 2. None for a [model with a temperature of its own](#settings-that-only-some-models-take). |
+| `temperature`, "temperature" | 0 to 2, within the [limits of the model](#settings-that-only-some-models-take). None for a model with a temperature of its own. |
 | `showThinking`, "show thinking" | A switch. None when the row says that the model has no `reasoning`. |
 | `instrumental`, "Instrumental (no vocals)" | A switch. None for a [sound effect model](#settings-that-only-some-models-take). |
 | An option of a picture model, its key with a capital letter and spaces for `_` | One that the model [declares](#settings-when-a-wire-names-the-model) with several values or a range, unless it has `settings`. With `"type": "boolean"` it is a switch. |

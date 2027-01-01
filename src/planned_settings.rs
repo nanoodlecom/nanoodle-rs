@@ -159,8 +159,8 @@ pub(crate) fn needs_entry(node: &Node, model: Option<&str>, wires: &[&Link], tex
 
 /// The list that this step waits for because its model is not in it. Without
 /// it nothing says how to read a text for a setting, or whether the model
-/// takes a voice sample, a picture or a video. The settings of a chat model
-/// are always the same. `counts`: something else of the list matters, such as
+/// takes a voice sample, a picture or a video. Chat uses a supplied list
+/// without requesting one. `counts` also covers other details, such as
 /// how many pictures the model makes, or how to ask for a job.
 pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>, counts: bool) -> Option<&'static str> {
     let kind = list_of(ty).filter(|kind| !matches!(*kind, "chat" | "decision"))?;

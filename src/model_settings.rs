@@ -287,6 +287,26 @@ fn on_step(n: f64, range: Range, step: f64) -> f64 {
 
 // ---- chat ----
 
+/// Only a declared range shared by automatic routes applies to the model.
+/// A missing end inherits the usual bound, but an invalid one voids the range.
+pub(crate) fn temperature_range(row: Option<&Value>) -> Option<Range> {
+    let sampling = &row?["sampling_parameters"];
+    if sampling["status"] != "declared" || sampling["scope"] != "automatic_routes" {
+        return None;
+    }
+    let keys = sampling["supported_parameters"].as_array()?;
+    if !keys.iter().all(Value::is_string) || !keys.iter().any(|key| key == "temperature") {
+        return None;
+    }
+    let limits = sampling["constraints"]["temperature"].as_object()?;
+    if !limits.contains_key("minimum") && !limits.contains_key("maximum") {
+        return None;
+    }
+    let min = limits.get("minimum").map_or(Some(0.0), Value::as_f64)?;
+    let max = limits.get("maximum").map_or(Some(2.0), Value::as_f64)?;
+    (0.0 <= min && min <= max && max <= 2.0).then_some((min, max))
+}
+
 /// Can the model think? One that says nothing about it may.
 pub(crate) fn reasons(row: Option<&Value>) -> bool {
     listing(row, "capabilities").is_none_or(|can| can.get("reasoning").is_some_and(is_yes))
@@ -613,6 +633,36 @@ pub(crate) fn sample_rule<'c>(node: &Node, row: Option<&'c Value>) -> Option<Sam
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temperature_limits_must_be_numeric_and_cover_automatic_routes() {
+        let mut row = json!({ "sampling_parameters": {
+            "status": "declared", "scope": "automatic_routes", "supported_parameters": ["top_p", "temperature"],
+            "providers": [{ "constraints": { "temperature": { "minimum": 1 } } }]
+        }});
+        assert_eq!(temperature_range(Some(&row)), None);
+        for (limits, expected) in [
+            (json!({ "minimum": 0.25 }), Some((0.25, 2.0))),
+            (json!({ "maximum": 0 }), Some((0.0, 0.0))),
+            (json!({ "minimum": 2, "maximum": 2 }), Some((2.0, 2.0))),
+            (json!({ "minimum": 1.5, "maximum": 1 }), None),
+            (json!({}), None),
+        ] {
+            row["sampling_parameters"]["constraints"]["temperature"] = limits;
+            assert_eq!(temperature_range(Some(&row)), expected, "{row}");
+        }
+        for bad in [Value::Null, json!(false), json!("0.5"), json!([1]), json!({}), json!(-0.1), json!(2.01)] {
+            for limits in [json!({ "minimum": bad, "maximum": 1 }), json!({ "minimum": 1, "maximum": bad })] {
+                row["sampling_parameters"]["constraints"]["temperature"] = limits;
+                assert_eq!(temperature_range(Some(&row)), None, "{row}");
+            }
+        }
+        row["sampling_parameters"]["constraints"]["temperature"] = json!({ "maximum": 1 });
+        for keys in [json!("temperature"), json!(["top_p"]), json!(["temperature", null])] {
+            row["sampling_parameters"]["supported_parameters"] = keys;
+            assert_eq!(temperature_range(Some(&row)), None, "{row}");
+        }
+    }
 
     #[track_caller]
     fn check(parameter: Value, cases: &[(Value, Value)]) {

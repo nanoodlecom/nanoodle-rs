@@ -5,18 +5,20 @@ use crate::client::chat_model_can;
 use crate::documents::{check_document_fits, document_too_much, with_document};
 use crate::inputs::Inputs;
 use crate::media::{check_inline_clip, clip_type, sound_format, Sizes};
-use crate::model_rules::FIXED_SAMPLING_MODELS;
-use crate::model_settings::chat_settings;
+use crate::model_rules::{ignores_temperature, FIXED_SAMPLING_MODELS};
+use crate::model_settings::{chat_settings, clamp, temperature_range};
 use crate::nodes::pictures::{send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::reply::reply_text;
 use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
-use crate::values::{has_prefix, is_hosted, is_true, json_number, number, object};
+use crate::values::{has_prefix, is_hosted, is_true, json_number, number, number_text, object};
 use crate::{Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
+
+const DEFAULT_TEMPERATURE: f64 = 0.8;
 
 /// The knobs of a chat request.
 #[derive(Default)]
@@ -52,7 +54,7 @@ pub(crate) fn ask(step: &Step, model: &str, messages: Value, options: &ChatOptio
     }
     let tunable = !FIXED_SAMPLING_MODELS.contains(&model);
     if tunable {
-        body["temperature"] = json_number(options.temperature.unwrap_or(0.8));
+        body["temperature"] = json_number(options.temperature.unwrap_or(DEFAULT_TEMPERATURE));
     }
     // A model without it bills for JSON and answers nothing.
     if options.json && chat_model_can(step.catalog.as_ref(), model, "structured_output") {
@@ -120,8 +122,19 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     // Blank means none. The editor's default was filled in with the inputs.
     let system = trimmed(node, "system");
     let model = model_of(node);
-    let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
-    let options = ChatOptions::of(node, own.remove("reasoning_effort"));
+    let row = step.cat_item("chat", &model);
+    let mut own = chat_settings(node, row);
+    let mut options = ChatOptions::of(node, None);
+    // A wire has already been fitted to the final model's control. Only a
+    // saved number or an override needs a warning when it has to move.
+    if let Some(range) = temperature_range(row).filter(|_| !ignores_temperature(&model)) {
+        let used = clamp(options.temperature.unwrap_or(DEFAULT_TEMPERATURE), range);
+        if let Some(chosen) = options.temperature.filter(|&n| n != used) {
+            own.replaced("temperature", &json_number(chosen), Some(&number_text(used)));
+        }
+        options.temperature = Some(used);
+    }
+    options.reasoning_effort = own.send(step).remove("reasoning_effort");
     // A chat model reads whole documents, so here the text needs room too.
     let mut beside = Sizes { text: text_length(&prompt) + text_length(&system), ..Sizes::default() };
     let parts: Vec<Value> = audio.into_iter().chain(video).chain(file).collect();
