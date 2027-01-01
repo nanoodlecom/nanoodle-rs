@@ -7,7 +7,7 @@ use crate::image_options::{row_options, Declared};
 use crate::lora::has_lora;
 use crate::model_lists::list_of;
 use crate::model_rules::{ignores_temperature, makes_sound_effects};
-use crate::model_settings::{choices_of, image_lists, image_settings, range_of, range_values, sample_rule, supported, video_settings, Settings};
+use crate::model_settings::{choices_of, image_lists, image_settings, range_of, range_values, sample_rule, supported, temperature_range, video_settings, Settings};
 use crate::nodes::model_of;
 use crate::source_shape::source_choice;
 use crate::unset::js_space;
@@ -265,7 +265,8 @@ fn local_settings<'c>(ty: &str) -> Vec<Control<'c>> {
 fn chat_settings<'c>(model: &str, row: Option<&Value>) -> Vec<Control<'c>> {
     let mut out = Vec::new();
     if !ignores_temperature(model) {
-        out.push(Control { min: Some(0.0), max: Some(2.0), ..control("temperature", "temperature") });
+        let (min, max) = temperature_range(row).unwrap_or((0.0, 2.0));
+        out.push(Control { min: Some(min), max: Some(max), ..control("temperature", "temperature") });
     }
     let capabilities = row.and_then(|row| truthy(row.get("capabilities")));
     if capabilities.is_none_or(|listed| truthy(listed.get("reasoning")).is_some()) {
