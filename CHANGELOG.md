@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1 (2027-01-01)
+
+### Fixed
+- LLM steps now keep the temperature within the limits the final model declares for automatic routes. A saved number or `--set` override that needs adjustment gives a warning. Wires and the default fit the same range, and the saved graph stays unchanged.
+
 ## 0.21.0 (2027-01-01)
 
 ### Added

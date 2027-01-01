@@ -31,6 +31,43 @@ fn answer(request: &Request) -> Reply {
 }
 
 #[test]
+fn temperature_limits_follow_the_final_model_without_changing_the_workflow() {
+    let provider = Provider::echo();
+    let catalog = json!({ "chat": [{ "id": "cool", "reasoning_efforts": ["medium"],
+        "sampling_parameters": { "status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"],
+            "constraints": { "temperature": { "minimum": 0.1, "maximum": 0.5 } } }
+    }] });
+    let load = |graph| {
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(catalog.clone());
+        provider.workflow(graph).with_ctx(ctx)
+    };
+    let nodes = [
+        node("m", "text", json!({ "text": "cool" })),
+        node("n", "llm", json!({ "model": "wide", "prompt": "n", "temperature": 1.5, "reasoningEffort": "high" })),
+    ];
+    let workflow = load(graph(&nodes, &["m.text > n.model"]));
+    let first = workflow.run(RunOptions::new()).unwrap();
+    let warnings: Vec<_> = first.warnings.iter().map(|w| (w.code, w.message.split_whitespace().next().unwrap())).collect();
+    assert_eq!(warnings, [(Some(ErrorCode::SettingDropped), "reasoningEffort"), (Some(ErrorCode::SettingDropped), "temperature")]);
+    let next = workflow.run(RunOptions::new().input("m", "wide")).unwrap();
+    assert!(next.warnings.is_empty());
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].body["temperature"], 0.5);
+    assert!(requests[0].body.get("reasoning_effort").is_none());
+    assert_eq!(requests[1].body["temperature"], 1.5);
+    assert_eq!(requests[1].body["reasoning_effort"], "high");
+
+    let nodes = [node("t", "text", json!({ "text": "warm" })), node("n", "llm", json!({ "model": "cool", "prompt": "n" }))];
+    let wired = load(graph(&nodes, &["t.text > n.temperature"]));
+    let bad = wired.run(RunOptions::new()).unwrap_err();
+    assert_eq!(bad.code, Some(ErrorCode::InvalidSetting));
+    assert!(bad.message.contains("from 0.1 to 0.5"), "{}", bad.message);
+    assert_eq!(provider.requests().len(), 2);
+}
+
+#[test]
 fn the_list_of_models_is_asked_for_without_the_key_and_again_by_the_next_run() {
     let provider = Provider::start(answer);
     let workflow = provider.workflow(graph(
