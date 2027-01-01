@@ -249,7 +249,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     // that an answer or "run only if" can keep from running, or that skips its
     // own failure, is checked when it runs.
     let certain: Vec<bool> = nodes.iter().zip(&conditional).map(|(node, conditional)| !conditional && !skips_failure(node)).collect();
-    let foreign = foreign_writers(graph, &wiring, &order);
+    let foreign = foreign_writers(graph, &wiring, &order, |id| ctx.endpoints.contains_key(id));
     for link in &graph.links {
         let (source, target) = (wiring.source(link), wiring.target(link));
         if is_mesh_link(&graph.nodes[target], link, || sure_text(&nodes[source], &link.from_port, !wiring.inbound[source].is_empty()).text()) {
@@ -878,8 +878,10 @@ impl Plan<'_> {
         };
         let settled: Vec<Settled> = self.nodes.iter().enumerate().map(settle).collect::<Result<_>>()?;
         // A provider on this network can open the links that lead there.
-        let opens_all = is_local_link(&ctx.base_url);
-        let links = SureLinks::new(self, &settled, opens_all, catalog);
+        // Compute at most two views of the wires, even for many endpoints.
+        let default_local = is_local_link(&ctx.base_url);
+        let default_links = SureLinks::new(self, &settled, default_local, catalog);
+        let mut other_links = None;
         let users = LocalFiles::new(self.nodes.iter().map(Cow::as_ref));
         for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
             let at_node = |e: NanoodleError| e.at_node(&node.id);
@@ -923,7 +925,18 @@ impl Plan<'_> {
             let name = |port: &str| mover.as_ref().map_or_else(|| Ok(port.to_owned()), |place| place(port));
             let names: Vec<String> = ports.iter().map(|(port, ..)| name(port)).collect::<Result<_>>().map_err(at_node)?;
             let filled: Vec<(&str, bool)> = names.iter().map(String::as_str).zip(ports.iter().map(|(_, filled, _)| *filled)).collect();
-            if !opens_all && node.spec().is_some_and(|spec| spec.runs == Runs::Network) {
+            let network = node.spec().is_some_and(|spec| spec.runs == Runs::Network);
+            let opens_all = if network {
+                ctx.endpoints.get(&node.id).map_or(default_local, |endpoint| is_local_link(&endpoint.url))
+            } else {
+                default_local
+            };
+            let links = if opens_all == default_local {
+                &default_links
+            } else {
+                other_links.get_or_insert_with(|| SureLinks::new(self, &settled, opens_all, catalog))
+            };
+            if !opens_all && network {
                 let filled: Vec<(&str, bool)> = ports.iter().map(|(port, filled, _)| (*port, *filled)).collect();
                 self.check_written_links(index, &filled, &users).map_err(at_node)?;
             }
@@ -1040,7 +1053,7 @@ impl<'g> Plan<'g> {
         let order = wiring.order(graph).unwrap();
         Plan {
             branches: BranchPlan::new(graph, &wiring, &order).unwrap(), nodes: graph.nodes.iter().map(Cow::Borrowed).collect(),
-            pending: wired_fields(graph, &wiring), certain: vec![true; graph.nodes.len()], foreign: foreign_writers(graph, &wiring, &order),
+            pending: wired_fields(graph, &wiring), certain: vec![true; graph.nodes.len()], foreign: foreign_writers(graph, &wiring, &order, |_| false),
             defaults: true, sounds: Vec::new(), graph, wiring, order,
         }
     }

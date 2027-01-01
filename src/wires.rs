@@ -93,14 +93,21 @@ pub(crate) fn conditional_nodes(graph: &Graph, wiring: &Wiring, order: &[usize],
 
 /// The custom endpoints that wrote what each step puts out, also when a local
 /// step or a Decide only passed it on. Indexed like `Graph::nodes`.
-pub(crate) fn foreign_writers(graph: &Graph, wiring: &Wiring, order: &[usize]) -> Vec<BTreeSet<usize>> {
+pub(crate) fn foreign_writers(graph: &Graph, wiring: &Wiring, order: &[usize], routed: impl Fn(&str) -> bool) -> Vec<BTreeSet<usize>> {
     let mut writers = vec![BTreeSet::new(); graph.nodes.len()];
     for &index in order {
-        writers[index] = match graph.nodes[index].spec().map(|spec| spec.runs) {
+        let node = &graph.nodes[index];
+        let runs = node.spec().map(|spec| spec.runs);
+        writers[index] = match runs {
             Some(Runs::Endpoint) => BTreeSet::from([index]),
-            Some(Runs::Network) if graph.nodes[index].ty != "decide" => BTreeSet::new(),
+            Some(Runs::Network) if node.ty != "decide" => BTreeSet::new(),
             _ => wiring.inbound[index].iter().flat_map(|&link| &writers[wiring.source(&graph.links[link])]).copied().collect(),
         };
+        // A host-selected model cannot choose what the default provider's
+        // key opens, even when its text becomes media several steps later.
+        if runs == Some(Runs::Network) && routed(&node.id) {
+            writers[index].insert(index);
+        }
     }
     writers
 }

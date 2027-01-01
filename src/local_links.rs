@@ -11,9 +11,10 @@ use crate::inputs::Ports;
 use crate::media::{bytes_to_data_url, download, is_generic, is_no_file, sniff_mime};
 use crate::once::Once;
 use crate::spec::{node_spec, port_number, Runs};
+use crate::step::Step;
 use crate::unset::js_trim;
 use crate::values::has_prefix;
-use crate::{client::redacted, stop, Ctx, ErrorCode, NanoodleError, Node, Result};
+use crate::{client::redacted, stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -140,7 +141,7 @@ impl LocalFiles {
 
     /// What this port of a step of type `ty` gets for a link that a wire
     /// brings: the link, or the file behind it.
-    pub fn open<'l>(&self, ctx: &Ctx, ty: &str, port: &str, link: Cow<'l, str>, origin: Origin) -> Result<Cow<'l, str>> {
+    pub fn open<'l>(&self, step: &Step, ty: &str, port: &str, link: Cow<'l, str>, origin: Origin) -> Result<Cow<'l, str>> {
         if !is_local_link(&link) {
             return Ok(link);
         }
@@ -149,7 +150,7 @@ impl LocalFiles {
             Origin::Home => paid || ty == "endpoint",
             Origin::Stranger if ty != "endpoint" => return Err(strangers_link(&link)),
             Origin::Stranger => false, // it gets the link as text
-            Origin::Step => paid && !is_local_link(&ctx.base_url),
+            Origin::Step => paid && !is_local_link(step.model_address(step.id)),
         };
         if !is_wanted {
             return Ok(link);

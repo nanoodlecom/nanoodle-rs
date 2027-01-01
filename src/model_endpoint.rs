@@ -141,6 +141,12 @@ impl ModelEndpoint {
 }
 
 impl Ctx {
+    /// The model receiving this step's inputs. The default and a per-step
+    /// model may be on opposite sides of the user's network.
+    pub(crate) fn model_address(&self, id: &str) -> &str {
+        self.endpoints.get(id).map_or(&self.base_url, |endpoint| &endpoint.url)
+    }
+
     /// Route this step's model calls to a fixed synchronous endpoint. Use
     /// for chat, image, speech or transcription steps only. Other steps keep
     /// using the original client and cannot inherit the endpoint's headers.
