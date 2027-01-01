@@ -6,6 +6,7 @@ use crate::audio::CLEANVOICE_FILE;
 use crate::audio_params::{opens_track, track_link};
 use crate::linked_sound::{CLIP_FILE, SONG_FILE};
 use crate::local_links::is_local_link;
+use crate::model_lists::ModelClients;
 use crate::nodes::model_of;
 use crate::nodes::decide::Mode;
 use crate::planned_settings::Settled;
@@ -66,10 +67,10 @@ pub(crate) struct SureLinks<'p> {
 }
 
 impl<'p> SureLinks<'p> {
-    pub fn new(plan: &'p Plan, settled: &'p [Settled], opens_all: bool, catalog: Option<&Value>) -> Self {
+    pub fn new(plan: &'p Plan, settled: &'p [Settled], opens_all: bool, clients: &ModelClients) -> Self {
         let mut links = SureLinks { plan, settled, opens_all, made: vec![None; plan.nodes.len()] };
         for &index in &plan.order {
-            links.made[index] = links.make(index, catalog);
+            links.made[index] = links.make(index, clients.catalog(&plan.nodes[index]));
         }
         links
     }
@@ -196,7 +197,8 @@ mod tests {
         let graph = graph(steps, wires);
         let plan = Plan::unchecked(&graph);
         let settled: Vec<_> = (0..steps.len()).map(|step| plan.saved(step)).collect();
-        SureLinks::new(&plan, &settled, false, None).at(steps.len() - 1, port)
+        let ctx = crate::Ctx::new("", "");
+        SureLinks::new(&plan, &settled, false, &ModelClients::new(&ctx)).at(steps.len() - 1, port)
     }
 
     #[test]

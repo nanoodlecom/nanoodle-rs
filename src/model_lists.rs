@@ -6,7 +6,7 @@
 use crate::client::{fetch_file, http_error, parse_json, read_error, Redirects, Request, USER_AGENT};
 use crate::once::Once;
 use crate::values::object;
-use crate::{cat_item, stop, Ctx, ErrorCode, NanoodleError, Result};
+use crate::{cat_item, stop, Ctx, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -62,6 +62,40 @@ fn load(ctx: &Ctx, kind: &str) -> Result<Vec<Value>> {
 /// The lists that the steps of a run ask for, by kind.
 pub(crate) type Lists = Once<Arc<Value>>;
 
+/// The application supplies the catalog for its own endpoints. A list read
+/// during this run describes only the default provider, even when two models
+/// have the same name. Preflight and execution must use the same client.
+pub(crate) struct ModelClients<'a> {
+    pub host: &'a Ctx,
+    with_lists: Option<Ctx>,
+}
+
+impl<'a> ModelClients<'a> {
+    pub fn new(host: &'a Ctx) -> Self {
+        Self { host, with_lists: None }
+    }
+
+    pub fn load(&mut self, kinds: &[&'static str]) {
+        self.with_lists = Some(with_model_lists(self.host, kinds));
+    }
+
+    /// No list will arrive later for a host-selected endpoint.
+    pub fn final_catalog(&self, node: &Node) -> bool {
+        self.with_lists.is_some() || self.host.endpoints.contains_key(&node.id)
+    }
+
+    pub fn for_node(&self, node: &Node) -> &Ctx {
+        match &self.with_lists {
+            Some(ctx) if !self.host.endpoints.contains_key(&node.id) => ctx,
+            _ => self.host,
+        }
+    }
+
+    pub fn catalog(&self, node: &Node) -> Option<&Value> {
+        self.for_node(node).catalog.as_ref()
+    }
+}
+
 /// The catalog row of a model that no list has: of the provider's own list.
 pub(crate) fn listed_row(ctx: &Ctx, lists: &Lists, kind: &'static str, model: &str) -> Result<Option<Value>> {
     let list = lists.get(kind.into(), || Arc::new(object(kind, load(ctx, kind).unwrap_or_default()).into()))?;
@@ -70,7 +104,7 @@ pub(crate) fn listed_row(ctx: &Ctx, lists: &Lists, kind: &'static str, model: &s
 
 /// The client with these lists behind the rows that were given. One that does
 /// not come adds nothing.
-pub(crate) fn with_model_lists(ctx: &Ctx, kinds: &[&'static str]) -> Ctx {
+fn with_model_lists(ctx: &Ctx, kinds: &[&'static str]) -> Ctx {
     let stop = stop::current();
     let lists: Vec<Vec<Value>> = std::thread::scope(|scope| {
         let loading: Vec<_> = kinds.iter().map(|kind| {

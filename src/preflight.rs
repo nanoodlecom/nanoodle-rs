@@ -15,7 +15,7 @@ use crate::long_recording::limits_matter;
 use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
 use crate::mesh_file::held_mesh;
 use crate::missing_outputs::{check_still_render, makes_still};
-use crate::model_lists::list_of;
+use crate::model_lists::{list_of, ModelClients};
 use crate::model_rules::SVG_MODELS;
 use crate::model3d_request::{is_mesh_link, needs_model3d_row, view_mover};
 use crate::nodes::model_of;
@@ -112,7 +112,8 @@ pub(crate) fn time_limit(value: Option<&Value>) -> Result<Option<Duration>> {
 }
 
 /// Check everything, then return what the engine needs.
-pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Result<Plan<'g>> {
+pub(crate) fn plan<'g>(graph: &'g Graph, clients: &ModelClients, supplied: Supplied) -> Result<Plan<'g>> {
+    let ctx = clients.host;
     check_nodes(graph)?;
     let wiring = Wiring::new(graph);
     if let Some(issue) = graph.links.iter().find_map(|link| wire_issue(graph, &wiring, link)) {
@@ -257,7 +258,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         }
     }
     let mut plan = Plan { graph, wiring, order, branches, nodes, pending, certain, foreign, defaults: supplied.defaults, sounds: Vec::new() };
-    let (tools, films, sounds) = plan.check_requirements(ctx, catalog, false)?;
+    let (tools, films, sounds) = plan.check_requirements(clients)?;
     plan.check_avatar_sounds(&supplied_nodes)?;
     check_tools(tools)?;
     for Film { node, fields, wired } in films {
@@ -494,8 +495,8 @@ impl Plan<'_> {
     }
 
     /// Check again, now that the missing lists have been asked for.
-    pub fn check_with_lists(&mut self, ctx: &Ctx, catalog: Option<&Value>) -> Result<()> {
-        let (tools, _, sounds) = self.check_requirements(ctx, catalog, true)?;
+    pub fn check_with_lists(&mut self, clients: &ModelClients) -> Result<()> {
+        let (tools, _, sounds) = self.check_requirements(clients)?;
         check_tools(tools)?;
         self.sounds = sounds;
         Ok(())
@@ -503,8 +504,8 @@ impl Plan<'_> {
 
     /// Measure the sounds that are too large for a request, the last thing
     /// before the run.
-    pub fn check_sounds(&self, catalog: Option<&Value>) -> Result<()> {
-        self.sounds.iter().try_for_each(|(node, held)| check_held(node, held, catalog).map_err(|e| e.at_node(&node.id)))
+    pub fn check_sounds(&self, clients: &ModelClients) -> Result<()> {
+        self.sounds.iter().try_for_each(|(node, held)| check_held(node, held, clients.catalog(node)).map_err(|e| e.at_node(&node.id)))
     }
 
     /// Does a wire decide this field?
@@ -686,13 +687,13 @@ impl Plan<'_> {
 
     /// What is known of the picture that reaches the port `image`. Of several,
     /// one comes, because the others may fail.
-    fn picture(&self, node: usize, settled: &[Settled], catalog: Option<&Value>) -> KnownPicture {
+    fn picture(&self, node: usize, settled: &[Settled], clients: &ModelClients) -> KnownPicture {
         let mut wires = self.wires(node).filter(|link| link.to_port == "image");
         let (Some(link), None) = (wires.next(), wires.next()) else { return KnownPicture::default() };
         let source = self.wiring.source(link);
         let Settled { node, later } = &settled[source];
         let drawn = |short| KnownPicture { solid: true, short };
-        let before = || self.picture(source, settled, catalog);
+        let before = || self.picture(source, settled, clients);
         match node.ty.as_str() {
             "upload" => match node.fields.get("image").and_then(texture_recipe) {
                 Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
@@ -700,7 +701,7 @@ impl Plan<'_> {
             },
             "image" | "edit" | "inpaint" => {
                 let is_known = !["model", "modelOpts", "modelOpts.output_format"].iter().any(|field| later.contains(field));
-                KnownPicture { solid: is_known && makes_jpeg(node, catalog), short: None }
+                KnownPicture { solid: is_known && makes_jpeg(node, clients.catalog(node)), short: None }
             }
             "lettering" => {
                 let can_be = |field: &str, value: &str| later.contains(&field) || node.fields.get(field).is_some_and(|own| own == value);
@@ -861,18 +862,19 @@ impl Plan<'_> {
     /// films that only the page can check, and the steps with sounds that have
     /// to be measured.
     #[allow(clippy::type_complexity)]
-    fn check_requirements(&self, ctx: &Ctx, catalog: Option<&Value>, is_last: bool) -> Result<(Vec<NeededTool<'_>>, Vec<Film<'_>>, Vec<(Node, Held)>)> {
+    fn check_requirements(&self, clients: &ModelClients) -> Result<(Vec<NeededTool<'_>>, Vec<Film<'_>>, Vec<(Node, Held)>)> {
+        let ctx = clients.host;
         let (mut tools, mut films, mut sounds) = (Vec::new(), Vec::new(), Vec::new());
         for (index, node) in self.nodes.iter().enumerate() {
             let answers: Vec<&Link> = self.wires(index).filter(|link| is_answer(link, self.source(link))).collect();
             if let Some(model) = self.model(index).filter(|_| !answers.is_empty()) {
-                refuse_answers(node, &model, &answers, catalog).map_err(|e| e.at_node(&node.id))?;
+                refuse_answers(node, &model, &answers, clients.catalog(node)).map_err(|e| e.at_node(&node.id))?;
             }
         }
         // The settings of all steps first: what one step needs can depend on
         // what another one makes. What is wrong with a step that may never run
         // is said at its turn.
-        let settle = |(index, node): (usize, &'_ Cow<Node>)| match self.settle(index, catalog, is_last) {
+        let settle = |(index, node): (usize, &'_ Cow<Node>)| match self.settle(index, clients.catalog(node), clients.final_catalog(node)) {
             Err(e) if self.certain[index] => Err(e.at_node(&node.id)),
             settled => Ok(settled.unwrap_or_else(|_| self.saved(index))),
         };
@@ -880,10 +882,11 @@ impl Plan<'_> {
         // A provider on this network can open the links that lead there.
         // Compute at most two views of the wires, even for many endpoints.
         let default_local = is_local_link(&ctx.base_url);
-        let default_links = SureLinks::new(self, &settled, default_local, catalog);
+        let default_links = SureLinks::new(self, &settled, default_local, clients);
         let mut other_links = None;
         let users = LocalFiles::new(self.nodes.iter().map(Cow::as_ref));
         for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
+            let catalog = clients.catalog(node);
             let at_node = |e: NanoodleError| e.at_node(&node.id);
             let film = self.director_controls(index, &settled);
             let Settled { node: own, later } = film.as_ref().unwrap_or(&settled[index]);
@@ -911,7 +914,8 @@ impl Plan<'_> {
             let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, _, held)| Some((*port, held.as_deref()?))).collect();
             let mut lists: Vec<(&str, usize)> = Vec::new();
             for link in wires.iter().filter(|link| link.from_port == "images" && takes_list(own, &link.to_port, catalog)) {
-                let count = if node.ty == "model3d" { list_asked_for } else { planned_list }(&settled[self.wiring.source(link)], catalog);
+                let source = &settled[self.wiring.source(link)];
+                let count = if node.ty == "model3d" { list_asked_for } else { planned_list }(source, clients.catalog(&source.node));
                 match lists.iter_mut().find(|(port, _)| *port == link.to_port) {
                     // Two sides of a Decide can share the port. Then one that
                     // nobody knows leaves it open.
@@ -934,7 +938,7 @@ impl Plan<'_> {
             let links = if opens_all == default_local {
                 &default_links
             } else {
-                other_links.get_or_insert_with(|| SureLinks::new(self, &settled, opens_all, catalog))
+                other_links.get_or_insert_with(|| SureLinks::new(self, &settled, opens_all, clients))
             };
             if !opens_all && network {
                 let filled: Vec<(&str, bool)> = ports.iter().map(|(port, filled, _)| (*port, *filled)).collect();
@@ -963,7 +967,7 @@ impl Plan<'_> {
                 sources: &origins,
                 ports: &filled, lists: &lists, media: &media, link: &|port| links.at(index, port),
                 meshes: &|port| held_meshes(self, index).into_iter().filter(|(wired, _)| *wired == port).map(|(_, kind)| kind).collect(),
-                picture: &|| self.picture(index, &settled, catalog), pending: later,
+                picture: &|| self.picture(index, &settled, clients), pending: later,
                 catalog,
                 taken: &|port| {
                     self.wiring.outbound[index]
@@ -1019,7 +1023,7 @@ impl Plan<'_> {
         for (index, node) in self.nodes.iter().enumerate() {
             let arriving = self.wiring.arriving[index].iter().map(|&link| &self.graph.links[link]);
             let wires = arriving.filter(|link| is_run_if(link) || self.certain[index]).map(|link| (link, &settled[self.wiring.source(link)]));
-            check_pictures_planned(wires, catalog).map_err(|e| e.at_node(&node.id))?;
+            check_pictures_planned(wires, clients).map_err(|e| e.at_node(&node.id))?;
         }
         Ok((tools, films, sounds))
     }
