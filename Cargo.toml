@@ -1,6 +1,6 @@
 [package]
 name = "nanoodle"
-version = "0.20.2"
+version = "0.20.3"
 rust-version = "1.95"
 edition = "2021"
 description = "Run nanoodle AI workflow graphs from Rust or the command line"
