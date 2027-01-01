@@ -460,10 +460,11 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `vlettering` | duration | number | — | — |
 | `vlettering` | color | color | `#efe6d2` | — |
 | `vlettering` | backgroundColor | color | `#101522` | — |
-| `voicenet` | speaker | select | `bright` | bright, warm |
+| `voicenet` | speaker | select | `bright` | bright, warm, clear, deep |
 | `voicenet` | delivery | select | `natural` | natural, upbeat, gentle |
 | `voicenet` | pace | number | `100` | 75 to 125 |
 | `voicenet` | pronunciations | textarea | — | — |
+| `voicenet` | cast | textarea | — | — |
 
 Voice Network reads `pace` as a whole percentage of the usual speaking rate. Its optional `pronunciations` holds up to eight [respellings](SPEC-engine.md#voice-network) such as `Nyx = nicks`.
 

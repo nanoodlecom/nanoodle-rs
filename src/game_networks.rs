@@ -68,15 +68,16 @@ fn voice_settings(node: &Node, known: impl Fn(&str) -> bool) -> Result<Value> {
     };
     let speaker = pick("speaker", "bright");
     let delivery = pick("delivery", "natural");
-    for field in ["speaker", "delivery", "pace", "pronunciations"] {
+    for field in ["speaker", "delivery", "pace", "pronunciations", "cast"] {
         if known(field) && node.fields.get(field).is_some_and(|v| !v.is_null() && !v.is_number() && !v.is_string()) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("Check the Voice Network {field}.")));
         }
     }
     let pace = number(&Value::String(pick("pace", "100"))).unwrap_or(f64::NAN);
     let bad = |message| NanoodleError::with_code(ErrorCode::InvalidSetting, message);
-    if !matches!(speaker.as_str(), "bright" | "warm") {
-        return Err(bad("Choose Bright or Warm in Voice Network."));
+    let profile = |s: &str| matches!(s, "bright" | "warm" | "clear" | "deep");
+    if !profile(&speaker) {
+        return Err(bad("Choose Bright, Warm, Clear or Deep in Voice Network."));
     }
     if !matches!(delivery.as_str(), "natural" | "upbeat" | "gentle") {
         return Err(bad("Choose Natural, Upbeat or Gentle in Voice Network."));
@@ -105,5 +106,24 @@ fn voice_settings(node: &Node, known: impl Fn(&str) -> bool) -> Result<Value> {
         lines.push(format!("{name} = {}", words.join(" ")));
     }
     if !lines.is_empty() { voice["pronunciations"] = Value::String(lines.join("\n")); }
+    let mut people = std::collections::HashSet::new();
+    let mut cast = Vec::new();
+    for raw in pick("cast", "").split(['\r', '\n']) {
+        let line = js_trim(raw);
+        if line.is_empty() { continue; }
+        let (left, right) = line.split_once('=').unwrap_or((line, ""));
+        let name = js_trim(left).to_ascii_lowercase();
+        let role = js_trim(right).to_ascii_lowercase();
+        if name.len() > 24 || !name.starts_with(|c: char| c.is_ascii_alphabetic())
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            || !profile(&role) {
+            return Err(bad("Write one character per line, like Pip = bright. Choose Bright, Warm, Clear or Deep."));
+        }
+        if people.len() == 4 || !people.insert(name.clone()) {
+            return Err(bad("Use up to four different names in Cast."));
+        }
+        cast.push(format!("{name} = {role}"));
+    }
+    if !cast.is_empty() { voice["cast"] = Value::String(cast.join("\n")); }
     Ok(voice)
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 (2027-01-01)
+
+### Added
+- One Voice Network can give a Game up to four persistent characters. Set Cast to one assignment per line, such as `Pip = bright` and `Sol = deep`. Use `kitNetwork.voice("Pip")` for Pip’s speech, captions and mouth. Each character can speak or stop independently.
+- Clear and Deep join Bright and Warm. A shared conditional ParticleGAN model speaks English locally. Existing games can keep using `kitNetwork.voice()`.
+
 ## 0.18.1 (2026-12-31)
 
 ### Fixed

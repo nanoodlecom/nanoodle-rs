@@ -244,7 +244,7 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `collisionnet` | Collision Network | — | network | style, strength, seed | — |
 | `effectsnet` | Effects Network | — | network | style, strength, seed | — |
 | `steeringnet` | Steering Network | — | network | style, strength, seed | — |
-| `voicenet` | Voice Network | — | network | speaker, delivery, pace, pronunciations | — |
+| `voicenet` | Voice Network | — | network | speaker, delivery, pace, pronunciations, cast | — |
 | `spellforge` | Spell Forge | image | image, sheet, layout, plan, report | spell, blendWith, blend, intensity, seed, duration, frames, color, plan | Chromium |
 | `livingworlds` | Living Worlds | image | model, image, sheet, map, plan, report | biome, seed, relief, forest, village, river, color, plan | Chromium |
 | `localskeleton` | Local Skeleton | mesh | model, image, sheet, report | prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
