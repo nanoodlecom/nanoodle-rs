@@ -677,7 +677,7 @@ One `game` step sends several chat requests, one after another:
 
 1. The build: the game idea and the wired pictures. The answer is one HTML page.
 2. The step plays the page in Chromium. This costs nothing.
-3. A repair, when a check failed: the page, the report and, for a model that sees, a picture of the play. The answer is a diff. A part of the diff that does not fit is asked for once more, from a small model. Then the step plays the page again.
+3. A repair, when a check failed: the page, the report and, for a model that sees, a picture of the play. The answer is a diff. If it does not fit as a whole, its parts go in one by one, also those under a bare `@@`. When the same lines stand in several places, a part goes to the place nearest to its line number. It is left out when the next place is at most twice as far away, or when it has no line number. The parts that are left out or fit nowhere are asked for once more, from a small model. A part that is still not in the page is named in the next repair request. Then the step plays the page again.
 
 It ends when every check holds, or after `rounds` repairs. The default is 3, the most is 8, and 0 only builds and plays. A repair that lowers the score is undone. A failed repair request ends the step with the best game so far.
 
