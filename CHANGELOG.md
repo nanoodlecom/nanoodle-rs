@@ -1,9 +1,14 @@
 # Changelog
 
-## 0.19.0
+## 0.19.0 (2027-01-01)
 
 ### Added
 - Library callers can use `Ctx::set_model_endpoint` to send individual chat, image, speech and transcription steps to a fixed synchronous API. Graphs cannot choose this connection or its headers. The CLI and default client keep their existing behavior.
+
+## 0.18.1 (2026-12-31)
+
+### Fixed
+- Game now rejects an object or array saved in `voice`. Lip Sync 3D does the same for `mode`, `expression` and `blink`. These values return `invalid-setting` before any paid request. Blank and null fields remain valid. Lip Sync 3D still uses connected settings in place of saved values.
 
 ## 0.18.0 (2026-12-31)
 

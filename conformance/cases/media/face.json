@@ -2111,5 +2111,377 @@
     }
    }
   }
+ },
+ {
+  "name": "fit-request",
+  "note": "Check the four views sent to the provider. A rejected request stops before the local gesture model runs.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 240000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "mupload",
+     "name": "b",
+     "fields": {
+      "model": "{{data:head}}"
+     }
+    },
+    {
+     "id": "r",
+     "type": "facerig",
+     "name": "r",
+     "fields": {
+      "model": "m",
+      "prompt": "Place a mouth on the front."
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "b-r-mesh",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "r",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "assets": {
+   "head": {
+    "fixture": "fixtures/block.glb",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "status": 400,
+    "json": {
+     "error": {
+      "message": "No fit for this fixture."
+     }
+    }
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "b": "done",
+    "r": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "r",
+     "code": "http"
+    }
+   ],
+   "runError": {
+    "code": "http"
+   },
+   "requestCount": 1,
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/v1/chat/completions",
+     "body": {
+      "model": "m"
+     }
+    }
+   ],
+   "costUsd": 0,
+   "outputs": {
+    "r": {
+     "$none": true
+    }
+   },
+   "costExact": false
+  }
+ },
+ {
+  "name": "speech-source-recording",
+  "apiKey": null,
+  "graph": {
+   "v": 1,
+   "nodes": [
+    {
+     "id": "text",
+     "type": "text",
+     "fields": {
+      "text": "Hello"
+     }
+    },
+    {
+     "id": "lip",
+     "type": "lipsync3d",
+     "fields": {
+      "mode": "game"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "wire-text-lip",
+     "from": {
+      "node": "text",
+      "port": "text"
+     },
+     "to": {
+      "node": "lip",
+      "port": "dialogue"
+     }
+    }
+   ]
+  },
+  "settings": {
+   "lip.mode": "recording"
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "lip",
+   "runError": {
+    "code": "missing-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "speech-source-game",
+  "apiKey": null,
+  "graph": {
+   "v": 1,
+   "nodes": [
+    {
+     "id": "text",
+     "type": "text",
+     "fields": {
+      "text": "Hello"
+     }
+    },
+    {
+     "id": "lip",
+     "type": "lipsync3d",
+     "fields": {
+      "mode": "recording"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "wire-text-lip",
+     "from": {
+      "node": "text",
+      "port": "text"
+     },
+     "to": {
+      "node": "lip",
+      "port": "dialogue"
+     }
+    }
+   ]
+  },
+  "settings": {
+   "lip.mode": "game"
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "lip",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "mode-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "mode": [
+       "game"
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "take-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "take": [
+       2
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "strength-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "strength": [
+       1
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "expression-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "expression": [
+       "happy"
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "blink-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "blink": [
+       true
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "dialogue-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "dialogue": [
+       "Hello"
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-input"
+   },
+   "requests": []
+  }
+ },
+ {
+  "name": "cues-array",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "n",
+     "type": "lipsync3d",
+     "fields": {
+      "cues": []
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "refused": "n",
+   "runError": {
+    "code": "invalid-input"
+   },
+   "requests": []
+  }
  }
 ]
