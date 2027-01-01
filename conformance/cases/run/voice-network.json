@@ -963,5 +963,244 @@
    "warnings": 0,
    "requests": []
   }
+ },
+ {
+  "name": "named-cast",
+  "apiKey": null,
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "speaker": "clear",
+      "cast": "  Pip = Bright \r\n\n Gate-2=DEEP \n liv   =  cleAR\nD_4 = warm "
+     }
+    },
+    {
+     "id": "n",
+     "type": "voicenet",
+     "name": "Narrator",
+     "fields": {
+      "speaker": "deep",
+      "delivery": "upbeat"
+     }
+    }
+   ],
+   "links": []
+  },
+  "settings": {
+   "n.pace": "86"
+  },
+  "expect": {
+   "statuses": {
+    "v": "done",
+    "n": "done"
+   },
+   "outputs": {
+    "Pilot": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"clear\",\"delivery\":\"natural\",\"pace\":100,\"cast\":\"pip = bright\\ngate-2 = deep\\nliv = clear\\nd_4 = warm\"}",
+    "Narrator": "{\"version\":1,\"kind\":\"voice\",\"speaker\":\"deep\",\"delivery\":\"upbeat\",\"pace\":86}"
+   },
+   "costUsd": 0,
+   "costExact": true,
+   "errors": [],
+   "warnings": 0,
+   "requests": []
+  }
+ },
+ {
+  "name": "duplicate-person",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": "Pip = warm\npip = deep"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "bad-id",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": "X# = warm"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "unknown-profile",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": "Kit = fake"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "bad-label",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": "Pip = deep=warm"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "too-many-people",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": "a0 = clear\na1 = clear\na2 = clear\na3 = clear\na4 = clear"
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
+ },
+ {
+  "name": "array-cast",
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "llm",
+     "fields": {
+      "model": "mock",
+      "prompt": "Not charged."
+     }
+    },
+    {
+     "id": "v",
+     "type": "voicenet",
+     "name": "Pilot",
+     "fields": {
+      "cast": [
+       "Pip = warm"
+      ]
+     }
+    }
+   ],
+   "links": []
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "invalid-setting"
+   },
+   "requests": [],
+   "refused": "v"
+  }
  }
 ]

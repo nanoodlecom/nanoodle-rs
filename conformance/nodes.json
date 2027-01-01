@@ -6005,6 +6005,7 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "cast",
     "delivery",
     "pace",
     "pronunciations",
@@ -6030,7 +6031,9 @@
      "kind": "select",
      "options": [
       "bright",
-      "warm"
+      "warm",
+      "clear",
+      "deep"
      ],
      "default": "bright"
     },
@@ -6056,6 +6059,11 @@
     {
      "field": "pronunciations",
      "label": "Pronunciations",
+     "kind": "textarea"
+    },
+    {
+     "field": "cast",
+     "label": "Cast",
      "kind": "textarea"
     }
    ]
