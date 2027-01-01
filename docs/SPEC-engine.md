@@ -677,7 +677,7 @@ One `game` step sends several chat requests, one after another:
 
 1. The build: the game idea and the wired pictures. The answer is one HTML page.
 2. The step plays the page in Chromium. This costs nothing.
-3. A repair, when a check failed: the page, the report and, for a model that sees, a picture of the play. The answer is a diff. If it does not fit as a whole, its parts go in one by one, also those under a bare `@@`. When the same lines stand in several places, a part goes to the place nearest to its line number. It is left out when the next place is at most twice as far away, or when it has no line number. The parts that are left out or fit nowhere are asked for once more, from a small model. A part that is still not in the page is named in the next repair request. Then the step plays the page again.
+3. A repair, when a check failed: the page, the report and, for a model that sees, a picture of the play. The answer is a diff. If the diff does not fit as a whole, its parts go in one by one, including those under a bare `@@`. Even when the whole diff fits, a part that quotes the same lines in several places must identify one of them. The nearest place to its line number wins unless the next place is at most twice as far away. In that case, or with no line number, the part is left out. The parts that are left out or fit nowhere are asked for once more, from a small model. A part that is still not in the page is named in the next repair request. Then the step plays the page again.
 
 It ends when every check holds, or after `rounds` repairs. The default is 3, the most is 8, and 0 only builds and plays. A repair that lowers the score is undone. A failed repair request ends the step with the best game so far.
 
@@ -730,6 +730,8 @@ The game page provides `window.kitNetwork` with only the connected methods and t
 | --- | --- | --- | --- |
 | `draw2d` | The first frame, a PNG with a see-through background | Every frame of every clip, one row for each clip, a PNG | `layout`: JSON with `cell` (width and height) and `clips`, each with `row`, `frames`, `seconds` and `loop` |
 | `build3d` | A picture of the model, a PNG | The model in the poses of its clips, a JPEG | `model`: a GLB file with named parts and its animations |
+
+Game, Draw 2D and Build 3D use the same rules for repairs. A repeated numbered part in one reply counts once, including in the reply to a repair request. When a numbered replacement already appears at its target, it stays there. When a numbered part adds new lines after its context, those lines can already be in place immediately after that context. In that case they are kept once. To add another copy deliberately, show both copies in the new lines of the diff. A position-only insertion or a deletion with no context cannot by itself show that an earlier reply made the change.
 
 The Draw 2D sheet also carries its `layout` JSON in an uncompressed PNG `iTXt` chunk named `nanoodle.sheet`. Game checks the rows and frame counts against the actual sheet dimensions before using them.
 

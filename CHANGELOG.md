@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.2 (2027-01-01)
+
+### Fixed
+- In Game, Draw 2D and Build 3D, an edit that fits several places needs a clear line number or more context. Even a single ambiguous edit now gets one repair attempt before it is reported.
+- Repeating a numbered change in the same reply no longer sends it to a second copy of the code. A change already visible at its numbered lines can stay in place when the rest of the reply is applied.
+
 ## 0.20.1 (2027-01-01)
 
 ### Fixed

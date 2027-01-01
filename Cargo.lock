@@ -426,7 +426,7 @@ dependencies = [
 
 [[package]]
 name = "nanoodle"
-version = "0.20.1"
+version = "0.20.2"
 dependencies = [
  "base64",
  "cc",
