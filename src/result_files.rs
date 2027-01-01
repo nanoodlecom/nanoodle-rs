@@ -6,11 +6,12 @@ use crate::local_links::is_local_link;
 use crate::job_status::asset_kind;
 use crate::media::{data_url_bytes, download, download_start, is_no_file, sniff_mime};
 use crate::mesh_file::mesh_format;
-use crate::provider_media::{absolute, download_recording, file_id, refused, resolve_file};
+use crate::provider_media::{absolute, download_recording, file_id, refused, require_inline, resolve_file};
+use crate::spec::Runs;
 use crate::step::Step;
 use crate::unset::{js_space, js_trim};
 use crate::values::has_prefix;
-use crate::{stop, NanoodleError, Result};
+use crate::{stop, NanoodleError, Node, Result};
 use std::cell::RefCell;
 
 /// As many bytes of a file as its kind needs.
@@ -22,22 +23,34 @@ const NO_FILE: &str = "the host answered with a page or nothing instead of a fil
 /// nothing.
 pub(crate) type Found = std::result::Result<String, NanoodleError>;
 
-/// In every method the outer error is that the step has to stop.
+/// In every method the outer error is that the step has to stop, including
+/// an endpoint returning a link that the executor must never open.
 pub(crate) struct ResultFiles<'s> {
     pub step: &'s Step<'s>,
+    pub inline_only: bool,
     /// In the order in which they were asked for.
     found: RefCell<Vec<(String, Found)>>,
 }
 
 impl<'s> ResultFiles<'s> {
     pub fn new(step: &'s Step<'s>) -> Self {
-        ResultFiles { step, found: RefCell::default() }
+        ResultFiles { step, inline_only: false, found: RefCell::default() }
+    }
+
+    /// Only routed model outputs require inline media. An input step can
+    /// still carry a provider link even if its id has an endpoint configured.
+    pub fn for_node(step: &'s Step<'s>, node: &Node) -> Self {
+        let inline_only = step.endpoints.contains_key(step.id) && node.spec().is_some_and(|spec| spec.runs == Runs::Network);
+        Self { inline_only, ..Self::new(step) }
     }
 
     /// With `json` the file may be a report in JSON, which is otherwise what a
     /// server says when it has no file.
     pub fn collect(&self, given: &str, json: bool) -> Result<Found> {
         let link = js_trim(given);
+        if self.inline_only {
+            require_inline(link)?;
+        }
         if link.is_empty() || has_prefix(link, "data:") {
             return Ok(Ok(link.to_owned()));
         }
@@ -211,6 +224,22 @@ mod tests {
         let ctx = Ctx::new("https://nano-gpt.com", "test-key");
         let step = Step::detached(&ctx);
         check(&ResultFiles::new(&step));
+    }
+
+    #[test]
+    fn a_routed_step_cannot_open_an_old_speech_link_or_a_report() {
+        let net = Net::new(|_| Reply::file("audio/mpeg", b"ID3"));
+        let mut ctx = net.mock.ctx();
+        ctx.set_model_endpoint("s", crate::ModelEndpoint::new(&format!("{}/speak", net.mock.url)).unwrap());
+        let graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "s", "type": "tts" }] })).unwrap();
+        let step = Step::new(&ctx, "s", "Speech", &|_| {});
+        let files = ResultFiles::for_node(&step, &graph.nodes[0]);
+        let refused = Some(crate::ErrorCode::EmptyResult);
+        assert_eq!(files.open("/v1/audio/content?id=part").unwrap_err().code, refused);
+        assert_eq!(files.read(LINK).unwrap_err().code, refused);
+        assert_eq!(files.kind_of(LINK, false).unwrap_err().code, refused);
+        assert_eq!(files.read("data:text/plain,hello").unwrap().unwrap(), "hello");
+        assert!(net.mock.routes().is_empty());
     }
 
     #[test]

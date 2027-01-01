@@ -12,6 +12,7 @@ use crate::media::{bytes_to_data_url, is_page};
 use crate::model_rules::{takes_audio_prompt, takes_audio_style};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::prompt_caps::{is_long_speech, speech_cap};
+use crate::provider_media::require_inline;
 use crate::reply::first_link;
 use crate::result_files::ResultFiles;
 use crate::speech_parts::{speak_in_parts, texts_to_speak};
@@ -93,6 +94,10 @@ fn ask_for_sound(step: &Step, model: &str, input: &str, extra: Map<String, Value
     match answer.content {
         Content::Json(submitted) => {
             if let Some(url) = first_link(&submitted, &["/url", "/audioUrl", "/data/url", "/data/audioUrl"]) {
+                // Speech can cache and open each part before the step finishes.
+                if step.endpoints.contains_key(step.id) {
+                    require_inline(url)?;
+                }
                 return Ok(Asked::Made(url.to_owned()));
             }
             job_id(&submitted).ok_or_else(|| empty_result("no audio url in response"))?;

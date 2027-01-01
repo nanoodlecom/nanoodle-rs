@@ -57,7 +57,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 }
 
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let files = ResultFiles::new(step);
+    let files = ResultFiles::for_node(step, node);
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "dupload" | "choice" | "join" | "split" | "compare" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
