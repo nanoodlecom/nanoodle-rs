@@ -5093,7 +5093,7 @@
           "nodeId": "a37",
           "name": "the last bracket alone does not say where",
           "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
+          "message": "Motion director returned invalid JSON. Try a smaller change."
         },
         {
           "nodeId": "a38",
@@ -6536,13 +6536,13 @@
           "nodeId": "a39",
           "name": "answer 39",
           "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
+          "message": "Motion director removed a setting. Try a smaller change."
         },
         {
           "nodeId": "a40",
           "name": "answer 40",
           "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
+          "message": "Motion director removed a setting. Try a smaller change."
         },
         {
           "nodeId": "a47",
@@ -6596,7 +6596,7 @@
           "nodeId": "a65",
           "name": "answer 65",
           "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
+          "message": "Motion director removed a setting. Try a smaller change."
         },
         {
           "nodeId": "a66",
@@ -6666,7 +6666,7 @@
   },
   {
     "name": "answers-with-small-mistakes",
-    "note": "mistakes that models make: numbers, spaces, lines that are left out, and points that are mixed up. An answer that leaves the place in doubt is refused",
+    "note": "mistakes that models make: numbers, spaces, lines that are left out, and points that are mixed up. An answer that leaves the place in doubt is refused, and so is one that may have been cut off",
     "graph": {
       "nodes": [
         {
@@ -6773,10 +6773,46 @@
         {
           "id": "a12",
           "type": "motiondirector",
-          "name": "a last hunk that lacks an added line",
+          "name": "a line count that is too high, in a fence that is closed",
           "fields": {
             "model": "m",
             "prompt": "a12: change it"
+          }
+        },
+        {
+          "id": "a13",
+          "type": "motiondirector",
+          "name": "the same, in a fence that is left open",
+          "fields": {
+            "model": "m",
+            "prompt": "a13: change it"
+          }
+        },
+        {
+          "id": "a14",
+          "type": "motiondirector",
+          "name": "the same, without a fence",
+          "fields": {
+            "model": "m",
+            "prompt": "a14: change it"
+          }
+        },
+        {
+          "id": "a15",
+          "type": "motiondirector",
+          "name": "only the old lines counted too high, in a fence that is closed",
+          "fields": {
+            "model": "m",
+            "prompt": "a15: change it"
+          }
+        },
+        {
+          "id": "a16",
+          "type": "motiondirector",
+          "name": "right counts, in a fence that is left open",
+          "fields": {
+            "model": "m",
+            "prompt": "a16: change it"
           }
         }
       ],
@@ -6842,6 +6878,26 @@
         "path": "chat",
         "match": "\"a12: ",
         "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,3 +7,4 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a13: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,3 +7,4 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,"
+      },
+      {
+        "path": "chat",
+        "match": "\"a14: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -7,3 +7,4 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,"
+      },
+      {
+        "path": "chat",
+        "match": "\"a15: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,3 +7,2 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```\nDone."
+      },
+      {
+        "path": "chat",
+        "match": "\"a16: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,2 +7,2 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,"
       }
     ],
     "expect": {
@@ -6859,7 +6915,11 @@
         "a9": "done",
         "a10": "done",
         "a11": "error",
-        "a12": "error"
+        "a12": "done",
+        "a13": "error",
+        "a14": "error",
+        "a15": "done",
+        "a16": "done"
       },
       "outputs": {
         "a wrong line number for lines that stand once": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
@@ -6867,7 +6927,10 @@
         "a blank line behind the last one": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a context line that is a copy of the added one": "{\n  \"path\": \"drift\",\n  \"x\": 5,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "two hunks with right numbers, one with a blank line": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 42,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 1,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "an empty line within a hunk": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+        "an empty line within a hunk": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "a line count that is too high, in a fence that is closed": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "only the old lines counted too high, in a fence that is closed": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "right counts, in a fence that is left open": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
         {
@@ -6901,14 +6964,20 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a12",
-          "name": "a last hunk that lacks an added line",
+          "nodeId": "a13",
+          "name": "the same, in a fence that is left open",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a14",
+          "name": "the same, without a fence",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         }
       ],
-      "requestCount": 12,
-      "costUsd": 0.12,
+      "requestCount": 16,
+      "costUsd": 0.16,
       "costExact": true
     }
   }

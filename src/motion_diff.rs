@@ -23,7 +23,7 @@ pub(crate) fn apply(plan: &str, answer: &str) -> Result<String> {
     if crate::motion_plan::too_long(answer) {
         return Err(empty_result("Motion director needs a text reply of at most 16,384 characters. Try a smaller change."));
     }
-    let diff = extract(answer);
+    let (diff, closed) = extract(answer);
     if js_trim(&diff).is_empty() {
         return Err(empty_result("Motion director returned no diff. Ask for a specific change."));
     }
@@ -34,7 +34,7 @@ pub(crate) fn apply(plan: &str, answer: &str) -> Result<String> {
         return Err(cannot_apply());
     }
 
-    let hunks = parse(&diff).ok_or_else(cannot_apply)?;
+    let hunks = parse(&diff, closed).ok_or_else(cannot_apply)?;
     let file: Vec<_> = plan.split('\n').collect();
     if let Some(lines) = exact(&file, &hunks)? {
         return Ok(lines.join("\n"));
@@ -82,10 +82,12 @@ fn opens(line: &str) -> bool {
     js_trim(line).strip_prefix("```").is_some_and(|tail| js_trim(tail) == "diff")
 }
 
-fn extract(answer: &str) -> String {
+/// The diff, and whether the answer itself closes the last fence. An open one may have been cut off.
+fn extract(answer: &str) -> (String, bool) {
     let answer = js_trim(answer);
     let wrapped;
-    let text = if (answer.starts_with("diff --git ") || answer.starts_with("--- ")) && !answer.contains("```") {
+    let fenced = answer.contains("```");
+    let text = if (answer.starts_with("diff --git ") || answer.starts_with("--- ")) && !fenced {
         wrapped = format!("```diff\n{answer}\n```");
         &wrapped
     } else {
@@ -113,7 +115,7 @@ fn extract(answer: &str) -> String {
             indent = Some(&line[..line.find("```").unwrap()]);
         }
     }
-    diff
+    (diff, fenced && indent.is_none())
 }
 
 fn is_index(line: &str) -> bool {
@@ -234,7 +236,7 @@ fn parse_header(header: &str) -> Option<Option<(usize, u64, u64)>> {
     Some(Some((hint.min(1 << 20) as usize, old, new)))
 }
 
-fn parse_hunk<'a>(header: &str, mut lines: &[&'a str], indexed: bool, is_last: bool) -> Option<Hunk<'a>> {
+fn parse_hunk<'a>(header: &str, mut lines: &[&'a str], indexed: bool, open_end: bool) -> Option<Hunk<'a>> {
     let numbers = parse_header(header)?;
     while let [rest @ .., ""] = lines {
         lines = rest;
@@ -271,7 +273,7 @@ fn parse_hunk<'a>(header: &str, mut lines: &[&'a str], indexed: bool, is_last: b
         return None;
     }
     if let Some((_, want_old, want_new)) = numbers {
-        let cut = is_last && last + 1 == rows.len() && want_old >= old && want_new >= new && want_old - old != want_new - new;
+        let cut = open_end && last + 1 == rows.len() && want_old >= old && want_new >= new && want_old - old != want_new - new;
         if cut || (indexed && (want_old, want_new) != (old, new)) {
             return None;
         }
@@ -307,7 +309,7 @@ fn keeps_returns(diff: &str) -> bool {
     false
 }
 
-fn parse(diff: &str) -> Option<Vec<Hunk<'_>>> {
+fn parse(diff: &str, closed: bool) -> Option<Vec<Hunk<'_>>> {
     let bare = |line| str::strip_suffix(line, '\r').unwrap_or(line);
     let keep = keeps_returns(diff);
     let lines: Vec<_> = diff.split('\n').map(|line| if keep { line } else { bare(line) }).collect();
@@ -320,7 +322,7 @@ fn parse(diff: &str) -> Option<Vec<Hunk<'_>>> {
     let mut groups = rows.chunk_by(|_, next| !next.starts_with("@@")).peekable();
     let mut hunks = Vec::new();
     while let Some(group) = groups.next() {
-        hunks.push(parse_hunk(bare(group[0]), &group[1..], indexed, groups.peek().is_none())?);
+        hunks.push(parse_hunk(bare(group[0]), &group[1..], indexed, groups.peek().is_none() && !closed)?);
     }
     Some(hunks)
 }
@@ -1128,7 +1130,10 @@ mod tests {
     fn a_last_hunk_that_lost_rows_is_cut_off() {
         let size = "@@ -5,4 +5,5 @@\n-  \"size\": 42,\n+  \"size\": 30,";
         assert!(failure(&format!("{HEAD}{size}")).contains("could not apply"));
+        assert!(failure(&format!("```diff\n{HEAD}{size}")).contains("could not apply"));
         assert!(apply(&plan(), &format!("{HEAD}{size}\n{EDIT}")).unwrap().contains("\"size\": 30"));
+        // The fence shows that the answer is whole, and that only the numbers are wrong.
+        assert!(apply(&plan(), &format!("```diff\n{HEAD}{size}\n```")).unwrap().contains("\"size\": 30"));
     }
 
     #[test]

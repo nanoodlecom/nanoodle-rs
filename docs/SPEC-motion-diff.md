@@ -127,14 +127,14 @@ An answer of more than 16384 characters is refused. Otherwise go through these s
 Words used here:
 
 - **Spaces** are what JavaScript's `trim` takes away: tab, line ends, space, no-break space, `U+1680`, `U+2000` to `U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+205F`, `U+3000` and `U+FEFF`. A **blank** line has nothing else.
-- **Mixed line ends.** An answer is mixed when it holds a `\r`, and `diff --git `, `--- ` or `@@` stands somewhere at its start or right behind a `\n`, `\r`, `U+2028` or `U+2029`, with a `\n` as the next line end, not a `\r`. In a mixed answer only `\n` ends a line, and each `\r` is a character of its line. In every other answer `\r\n`, `\r` and `\n` end a line.
+- **Mixed line ends.** An answer is mixed when it holds a `\r`, and `diff --git `, `--- `, `@@` or `*** Begin Patch` stands somewhere at its start or right behind a `\n`, `\r`, `U+2028` or `U+2029`, with a `\n` as the next line end, not a `\r`. In a mixed answer only `\n` ends a line, and each `\r` is a character of its line. In every other answer `\r\n`, `\r` and `\n` end a line.
 - **Dots** are a line that is `..`, `...`, `....` or `…` without outer spaces.
 
 ### The diff
 
 1. Take away outer spaces. If the answer then starts with `diff --git ` or `--- ` and holds no three backticks, read it as if it stood in a block like the ones below.
 2. Take out each block of thinking, the shortest that starts with `>`, spaces and `Reasoning`, goes on to `Reasoned` and ends with the next `seconds`.
-3. A line that is three backticks and `diff`, with or without spaces around either, opens a block. The first line after it that is three backticks alone closes it, with any spaces at its end, and with nothing before them or exactly what stood before the backticks that opened the block. The end of the answer closes a block too.
+3. A line that is three backticks and `diff`, with or without spaces around either, opens a block. The first line after it that is three backticks alone closes it, with any spaces at its end, and with nothing before them or exactly what stood before the backticks that opened the block. The end of the answer ends a block too. The diff is **closed** if such a line closes its last block. It is not if the answer ends first, and not if step 1 had to add the block.
 4. The diff is the lines of each block with a `\n` behind every one, and one more `\n` between two blocks.
 
 A diff that is empty or blank is refused: “Motion director returned no diff. Ask for a specific change.”
@@ -154,7 +154,9 @@ Everything else is “Motion director needs a diff for motion.json alone.”
 
 ### Hunks
 
-Cannot apply: a zero character anywhere, or a `\r` that no `\n` follows. `\r\n` and `\n` end a line, also side by side. Cannot apply when a hunk removes and adds the same line with another line end.
+Cannot apply: a zero character anywhere, or spaces in front of `diff --git`. In front of `---` they do no harm.
+
+`\r\n` and `\n` end a line, also side by side. There are two exceptions: a `\r` somewhere that no `\n` follows, and a hunk that removes and adds the same line with another line end. With either, only `\n` ends a line of the diff, and each `\r` is a character of its line, except in the lines up to the first `@@` and in those that start with `@@`.
 
 A hunk starts at each line that starts with `@@`. That line is `@@` alone, perhaps with spaces behind it, or it starts with `@@ @@` or with `@@ -A,B +C,D @@`, where `,B` and `,D` may be missing and then count as 1. What follows does not count. A hunk can be applied only if:
 
@@ -162,7 +164,7 @@ A hunk starts at each line that starts with `@@`. That line is `@@` alone, perha
 - each of its lines is a **context** line (starts with a space), a **removed** one (`-`), an **added** one (`+`), or `\ No newline at end of file`. Empty lines at its end do not count. Elsewhere one counts as an empty context line, unless `\ No newline at end of file` is the next line that is not empty;
 - `\ No newline at end of file` stands right below one of the others. It gives that line an **end mark**. Of the old lines only the last may have one, and of the new lines only the last;
 - it adds or removes something, and has old lines;
-- its numbers fit. In a diff with an `index` line in small letters below a `diff --git` line, `B` and `D` are the numbers of old and new lines. Otherwise this matters only for the last hunk, when it ends with an added or a removed line. It is **cut off** when old or new lines are missing, not the same number of both, and neither are too many.
+- its numbers fit. In a diff with an `index` line in small letters below a `diff --git` line, `B` and `D` are the numbers of old and new lines. Otherwise this matters only for the last hunk of a diff that is not closed, when the hunk ends with an added or a removed line. It is **cut off** when old or new lines are missing, not the same number of both, and neither are too many.
 
 The **old lines** of a hunk are its context and removed lines, the **new lines** its context and added ones, each without its first character. The **line hint** is the line `A`, or the one behind it when `,B` is `,0`. A hunk without numbers has none.
 
@@ -181,7 +183,7 @@ If the first and the last line of the hunk are context lines, and its old and ne
 - No place, and the hunk ends with blank context lines: leave out the fewest of these with which the old lines are the last of the file. The hunk goes there.
 - Still no place: the hunk is **missing**. Cannot apply when its old lines can be found one by one, each behind the one before, but with a gap. Then let each old line vote. Wherever it stands in the file, it votes for the place that the hunk would have, if all of the hunk fits into the file there. Cannot apply when several places have the most votes, or when the old lines stand at the one with the most, which only an end mark can keep from being a place. Otherwise the hunk counts as standing there. Without a vote, skip it.
 
-Cannot apply when a hunk starts before the end of the one above it, or when it is there [twice](#twice). Cannot apply when a hunk is missing and the diff has an end mark.
+Cannot apply when a hunk starts before the end of the one above it, or when it is there [twice](#twice). Cannot apply when a hunk is missing and the diff has an end mark, also one behind a lone `\r`.
 
 #### 2. With other lines around
 
@@ -192,7 +194,7 @@ A hunk whose old lines stand at its line hint, exactly, goes there. Every other 
 1. Compare lines without spaces and tabs at both ends and without `;` at the end. Cannot apply when the new lines stand in the file one below the other, and the old lines do not. For a hunk with removed lines, this counts only if its first and last line are context lines with a letter or digit.
 2. Look for it [under other names](#under-other-names), then by its [removed](#removed-lines) or [added](#added-lines) lines.
 3. Cannot apply when a hunk with numbers points elsewhere: there is a place up to 3 lines from the line hint, further from the place found than the hunk has old lines. Every old line is more than 0.55 [alike](#alike) the one there, and one with a letter or digit differs at most in its words.
-4. The added lines get the [names](#names) of the file. Cannot apply when the change is there [twice](#twice). Take the file from the first to the last context line with a known place, if they are outside the change.
+4. The added lines get the [names](#names) of the file. Cannot apply when the change is there [twice](#twice). Take the file from the first to the last context line with a known place, if they are outside the change. After a search by removed lines, only the context lines right beside the change that equal their lines in the file have one.
 
 A **word** is a letter or `_`, then letters, digits and `_`, all ASCII.
 
@@ -214,9 +216,9 @@ This needs a context line and exactly one place. When a context line stands betw
 
 The changed lines have to stand together, with no context line between them. Find the places where the removed lines stand one below the other, compared as in check 1.
 
-Of several places, count for each the context lines above the change that are found between the end of the hunk above and the place, and those below it that are found behind it. Look for one after the other, each behind the last one found, and pass over those that are not there. No spaces count here, nor `;` at the end. Dots are left out. The place with the highest count wins. Two with the same count fail. Then move the added lines sideways.
+Of several places, count for each the context lines above the change that are found between the end of the hunk above and the place, and those below it that are found behind it. Look for one after the other, each behind the last one found, and pass over those that are not there. No spaces count here, nor `;` at the end. Dots are left out. The place with the highest count wins. Of two with the same count, the one where the removed lines stand exactly wins. If there is no such place, or several, the hunk fails. Then move the added lines sideways.
 
-The place also fails when the context tells of another point of the path. Look at the context lines with a letter or digit, but not at dots, and compare them without spaces and `;`. A line is **near** if it stands on its side of the place, up to 2n + 3 lines away, where n is how far it is from the change in the hunk. A line above the change is **elsewhere** if it is in the file once, above the place, and it is not near or is indented less than the place. Also, a line between it and the place has to be indented less than the place, no more than the context line, and be more than a closing bracket. The place fails if a context line is elsewhere and no other one is near.
+The place also fails when the lines have [changed elsewhere](#changed-elsewhere), or when the context tells of another point of the path. Look at the context lines with a letter or digit, but not at dots, and compare them without spaces and `;`. A line is **near** if it stands on its side of the place, up to 2n + 3 lines away, where n is how far it is from the change in the hunk. A line above the change is **elsewhere** if it is in the file once, above the place, and it is not near or is indented less than the place. Also, a line between it and the place has to be indented less than the place, no more than the context line, and be more than a closing bracket. The place fails if a context line is elsewhere and no other one is near.
 
 ##### Added lines
 
@@ -225,10 +227,18 @@ A hunk without removed lines goes to the lines around it.
 1. Go down the hunk. Look for each context line in the file, below the changes of the hunk above and behind the line found before. The one that is most [alike](#alike) counts, the first of several, if that is 0.91 or more. Dots are left out. The added lines above a context line that is found go right before it. Those below the last one found go right behind it.
 2. Go up the hunk in the same way, from the end of the file. Here the added lines go right behind the context line that is found below which they stand, and those above the topmost one found right before it.
 3. Both ways, at least one context line and at least half of them have to be found, and each added line has to go to the same place in both.
+4. Of the next context line above and below an added line, one has to be found at the same line both ways, right beside the place.
+5. The lines must not have [changed elsewhere](#changed-elsewhere).
+
+##### Changed elsewhere
+
+Compare as in check 1. For a place of the hunk, count its old lines with a letter or digit that stand where they should. The edit fails if another place, at least as far away as the hunk has old lines, counts more than each place nearer than that, and each removed line is more than 0.55 [alike](#alike) the line there.
 
 #### Twice
 
 Put the new lines in place of the old ones. If these new lines already stand in the file somewhere, one below the other, at a place that overlaps the old lines but also reaches above or below them, the edit may be in the file already. This counts only for a hunk with added lines.
+
+For a hunk without removed lines, two more signs count: the added lines above its first or below its last context line stand right there in the file. Or each block of added lines has several lines, one of them with a letter or digit, and stands between the context lines or right beside them, compared as in check 1.
 
 #### Names
 
@@ -238,9 +248,12 @@ First find the line of the file for each context line. Go down from each change,
 
 Now compare each old line with its line. With as many words in both, each word is called what stands in the same position. Otherwise a word that is in both keeps its name there.
 
+A word counts on its own as a key with a colon behind it, in quotes, and as neither. Without a name for one use, the names of its other uses count.
+
 Look at each word of the added lines that the old lines have too, except those of a removed line that equals its line in the file as in check 1:
 
-- no name, or only its own: it stays, and has to be somewhere in the file;
+- no name, or only its own: it stays. Without a name it has to be somewhere in the file;
+- one other name that the edit removes and does not add: it stays too;
 - one other name: it gets this name, as a whole word, and must not be anywhere in the file itself.
 
 Otherwise, or with several names, cannot apply.
