@@ -42,6 +42,7 @@ pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Resul
 /// the model takes links. For any other source the file is uploaded. The
 /// provider refuses a link that it cannot open with status 400, before it does
 /// anything, and then the file is uploaded if it can be read from here.
+/// No other endpoint promises that a 400 makes a second POST safe.
 fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links: bool) -> Result<Heard> {
     if !takes_links || !has_prefix(source, "https:") {
         return upload(step, params, sound_file(source)?, source);
@@ -49,7 +50,7 @@ fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links
     let mut body = params.clone();
     body.insert("file_url".into(), source.into());
     match step.post(PATH, &body.into(), Expect::Json) {
-        Err(refusal) if step.free_refusal() == Some(400) => match sound_file(source) {
+        Err(refusal) if !step.endpoints.contains_key(step.id) && step.free_refusal() == Some(400) => match sound_file(source) {
             Ok(file) => upload(step, params, file, source),
             Err(_) => {
                 stop::current().check()?;
@@ -243,6 +244,22 @@ mod tests {
         let link = "https://files.example/my talk.webm";
         transcribe(&Step::detached(&ctx), Map::from_iter([("model".to_owned(), json!("m"))]), link, true).unwrap();
         assert_eq!((net.opened().len(), &net.posts()[0].body["file_url"]), (0, &json!(link)));
+    }
+
+    #[test]
+    fn a_model_endpoint_refusing_a_link_never_gets_a_second_request_or_opens_the_link() {
+        let net = Net::new(|request| match request.method.as_str() {
+            "GET" => Reply::file("audio/webm", [1, 2, 3]),
+            _ if request.body.is_null() => json!({ "text": "second upload" }).into(),
+            _ => Reply::status(400),
+        });
+        let mut ctx = net.mock.ctx();
+        ctx.set_model_endpoint("t", crate::ModelEndpoint::new(&format!("{}/listen", net.mock.url)).unwrap());
+        let step = Step::new(&ctx, "t", "Transcribe", &|_| {});
+        let result = transcribe(&step, Map::from_iter([("model".to_owned(), json!("m"))]), LINK, true);
+        assert_eq!(net.mock.routes(), ["POST /listen"]);
+        assert_eq!(net.posts()[0].body["file_url"], LINK);
+        assert_eq!(result.err().unwrap().code, Some(ErrorCode::Http));
     }
 
     #[test]

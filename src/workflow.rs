@@ -4,7 +4,7 @@ use crate::client::DEFAULT_BASE_URL;
 use crate::engine::{execute, Listener, DEFAULT_MAX_CONCURRENCY};
 use crate::graph::{from_value, parse_graph_json, Graph, Warning};
 use crate::io::{derive_inputs, derive_outputs, derive_settings, find_input, find_setting, Input, Output, Setting};
-use crate::model_lists::with_model_lists;
+use crate::model_lists::ModelClients;
 use crate::preflight::{plan, Supplied};
 use crate::result::{finish, RunResult};
 use crate::stop::{self, CancelToken, Deadline, Stop};
@@ -264,24 +264,23 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
         return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "max_concurrency expects a whole number of steps, 1 or more").into());
     }
     let stop = Stop::new(cancel, timeout.and_then(|limit| Deadline::after(limit, "run")));
-    let mut with_lists = None;
+    let mut clients = ModelClients::new(ctx);
     let (plan, asked) = {
         // Trying out an encoder takes a moment, and can be stopped too.
         let _current = stop::enter(stop.clone());
-        let mut plan = plan(graph, ctx, Supplied { inputs, settings, defaults })?;
+        let mut plan = plan(graph, &clients, Supplied { inputs, settings, defaults })?;
         let missing = plan.missing_lists(ctx);
         if !missing.is_empty() && stop.run_reason().is_none() {
-            let ctx = with_lists.insert(with_model_lists(ctx, &missing));
+            clients.load(&missing);
             if stop.run_reason().is_none() {
-                plan.check_with_lists(ctx, ctx.catalog.as_ref())?;
+                plan.check_with_lists(&clients)?;
             }
         }
-        if let Some(error) = plan.check_sounds(with_lists.as_ref().unwrap_or(ctx).catalog.as_ref()).err().filter(|_| stop.run_reason().is_none()) {
+        if let Some(error) = plan.check_sounds(&clients).err().filter(|_| stop.run_reason().is_none()) {
             return Err(error.into());
         }
         (plan, missing)
     };
-    let ctx = with_lists.as_ref().unwrap_or(ctx);
-    let outcome = execute(&plan, ctx, &asked, &stop, max_concurrency, listener);
+    let outcome = execute(&plan, &clients, &asked, &stop, max_concurrency, listener);
     finish(&plan, outcome, stop.run_reason())
 }

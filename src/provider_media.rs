@@ -5,16 +5,25 @@
 use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
 use crate::inputs::{is_provider_path, Inputs, Supplier};
 use crate::local_links::Origin;
-use crate::media::{bytes_to_data_url, if_expired, is_generic, is_no_file};
+use crate::media::{bytes_to_data_url, has_inline_bytes, if_expired, is_generic, is_no_file};
 use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
-use crate::step::Step;
+use crate::step::{empty_result, Step};
 use crate::unset::{js_number, js_trim};
 use crate::{Ctx, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
+
+/// A routed model returns the file itself. Never let its answer choose a
+/// download, or resolve a relative path against the default provider.
+pub(crate) fn require_inline(file: &str) -> Result<()> {
+    if !has_inline_bytes(js_trim(file)) {
+        return Err(empty_result("the model endpoint must return media inline"));
+    }
+    Ok(())
+}
 
 /// Fetch what a finished step made, or what an input step holds, when only the
 /// provider's key opens it.
@@ -44,9 +53,12 @@ pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<Strin
     let result = keep_what_arrives(files, main, &ports, out);
     if result.is_err() {
         let step = files.step;
-        texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
+        if !files.inline_only {
+            texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
+        }
         let mut pictures = texts;
-        pictures.retain(|text| ports.iter().any(|port| port == "images") && has_prefix(text, "data:"));
+        let images = ports.iter().any(|port| port == "images");
+        pictures.retain(|text| images && if files.inline_only { has_inline_bytes(text) } else { has_prefix(text, "data:") });
         pictures.dedup();
         step.salvage(pictures);
     }
@@ -310,7 +322,155 @@ fn file_url(response: Response, url: &Url, json: bool, page: bool) -> Result<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mock::{graph, node, Provider, Reply};
     use crate::spec::node_type_names;
+    use crate::ModelEndpoint;
+    use serde_json::json;
+
+    const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const SOUND: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
+
+    fn model(ty: &str) -> Value {
+        node("work", ty, json!({ "model": "m", "prompt": "Hello" }))
+    }
+
+    #[test]
+    fn routed_media_must_be_inline_and_never_uses_the_default_key() {
+        let default = Provider::start(|_| Reply::file("image/png", b"picture"));
+        for (ty, answer) in [
+            ("image", json!({ "data": [{ "url": "/api/images/content?id=picture" }] })),
+            ("image", json!({ "data": [{ "url": format!("{}/picture", default.url) }] })),
+            ("tts", json!({ "audioUrl": format!("{}/v1/audio/content?id=sound", default.url) })),
+            ("tts", json!({ "data": { "url": "/v1/media/content?id=sound" } })),
+        ] {
+            let routed = Provider::start(move |_| Reply::from(answer.clone()).header("x-cost", "0.03"));
+            let mut ctx = default.ctx();
+            ctx.set_model_endpoint("work", ModelEndpoint::new(&format!("{}/model", routed.url)).unwrap());
+            let result = default.workflow(graph(&[model(ty)], &[])).with_ctx(ctx).run(Default::default());
+            assert!(default.routes().is_empty(), "{ty}: {:?}", default.routes());
+            assert_eq!(routed.routes(), ["POST /model"]);
+            let failure = result.unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::EmptyResult));
+            assert!(failure.message.contains("inline"), "{failure}");
+            let result = failure.result.unwrap();
+            assert_eq!((result.cost_usd, result.cost_exact), (0.03, true));
+            assert!(result.nodes["work"].unfetched.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_routed_model_must_supply_nonempty_decodable_inline_data() {
+        let default = Provider::echo();
+        for (ty, answer) in [
+            ("image", json!({ "data": [{ "b64_json": "https://files.example.invalid/picture" }] })),
+            ("image", json!({ "data": [{ "url": "data:image/png;base64,AA?" }] })),
+            ("tts", json!({ "audioUrl": "data:audio/wav;base64," })),
+        ] {
+            let routed = Provider::start(move |_| Reply::from(answer.clone()).header("x-cost", "0.01"));
+            let mut ctx = default.ctx();
+            ctx.set_model_endpoint("work", ModelEndpoint::new(&routed.url).unwrap());
+            let result = default.workflow(graph(&[model(ty)], &[])).with_ctx(ctx).run(Default::default());
+            assert_eq!(routed.routes(), ["POST /"]);
+            assert!(default.routes().is_empty());
+            let failure = result.unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::EmptyResult));
+            let result = failure.result.unwrap();
+            assert_eq!(result.cost_usd, 0.01);
+            assert!(result.nodes["work"].salvaged.is_empty());
+        }
+    }
+
+    #[test]
+    fn a_routed_batch_with_a_link_keeps_only_its_inline_pictures_for_recovery() {
+        let default = Provider::echo();
+        let routed = Provider::start(|_| json!({ "cost": 0.02, "picture": PIXEL }));
+        let mut ctx = default.ctx();
+        ctx.set_model_endpoint("work", ModelEndpoint::new(&routed.url).unwrap().map_response(|answer| {
+            *answer = json!({ "data": [{ "b64_json": answer["picture"] }, { "url": "/api/images/content?id=private" }] });
+            Ok(())
+        }));
+        let failure = default.workflow(graph(&[model("image")], &[])).with_ctx(ctx).run(Default::default()).unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::EmptyResult));
+        assert!(!failure.message.contains("private"));
+        let result = failure.result.unwrap();
+        assert_eq!(result.nodes["work"].salvaged, [format!("data:image/png;base64,{PIXEL}")]);
+        assert!(result.nodes["work"].unfetched.is_empty());
+        assert_eq!(routed.routes(), ["POST /"]);
+        assert!(default.routes().is_empty());
+    }
+
+    #[test]
+    fn routed_speech_parts_reject_mapped_links_before_opening_or_buying_more() {
+        let default = Provider::start(|_| Reply::file("audio/mpeg", b"ID3"));
+        let routed = Provider::start(|_| json!({ "clip": "/v1/audio/content?id=segment", "cost": 0.02 }));
+        let mut ctx = default.ctx();
+        ctx.catalog = Some(json!({ "audio": [{ "id": "m", "supported_parameters": { "max_chars": 20 } }] }));
+        ctx.set_model_endpoint("work", ModelEndpoint::new(&routed.url).unwrap().map_response(|answer| {
+            *answer = json!({ "data": { "audioUrl": answer["clip"] } });
+            Ok(())
+        }));
+        let mut voice = model("tts");
+        voice["fields"]["prompt"] = "One two three four. Five six seven. Eight nine ten.".into();
+        let result = default.workflow(graph(&[voice], &[])).with_ctx(ctx).run(Default::default());
+        assert!(default.routes().is_empty());
+        assert_eq!(routed.routes(), ["POST /"]);
+        let failure = result.unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::EmptyResult));
+        assert_eq!(failure.result.unwrap().cost_usd, 0.02);
+    }
+
+    #[test]
+    fn routed_inline_images_and_speech_work_before_and_after_response_mapping() {
+        let default = Provider::echo();
+        let picture = format!("data:image/png;base64,{PIXEL}");
+        let routed = Provider::start(|request| match request.path.as_str() {
+            "/image" => json!({ "data": [{ "b64_json": PIXEL }] }).into(),
+            "/tts" => Reply::file("audio/mpeg", b"ID3"),
+            "/map/image" => json!({ "file": format!("data:image/png;base64,{PIXEL}") }).into(),
+            "/map/tts" => json!({ "file": SOUND }).into(),
+            _ => Reply::status(404),
+        });
+        for (ty, path, expected) in [
+            ("image", "/image", picture.as_str()), ("tts", "/tts", "data:audio/mpeg;base64,SUQz"),
+            ("image", "/map/image", picture.as_str()), ("tts", "/map/tts", SOUND),
+        ] {
+            let mut ctx = Ctx::new(&default.url, "");
+            let mut endpoint = ModelEndpoint::new(&format!("{}{path}", routed.url)).unwrap();
+            if path.starts_with("/map/") {
+                endpoint = endpoint.map_response(move |answer| {
+                    *answer = match ty {
+                        "image" => json!({ "data": [{ "url": answer["file"] }] }),
+                        _ => json!({ "audioUrl": answer["file"] }),
+                    };
+                    Ok(())
+                });
+            }
+            ctx.set_model_endpoint("work", endpoint);
+            let result = default.workflow(graph(&[model(ty)], &[])).with_ctx(ctx).run(Default::default()).unwrap();
+            assert_eq!(result.text("work").unwrap(), expected);
+        }
+        assert_eq!(routed.routes(), ["POST /image", "POST /tts", "POST /map/image", "POST /map/tts"]);
+        assert!(default.routes().is_empty());
+    }
+
+    #[test]
+    fn routing_an_edit_preserves_user_supplied_provider_files() {
+        let default = Provider::start(|_| Reply::file("image/png", include_bytes!("../tests/fixtures/media/pixel.png").to_vec()));
+        let routed = Provider::start(|_| json!({ "data": [{ "b64_json": PIXEL }] }));
+        let mut ctx = default.ctx();
+        ctx.set_model_endpoint("work", ModelEndpoint::new(&routed.url).unwrap());
+        ctx.set_model_endpoint("in", ModelEndpoint::new(&routed.url).unwrap());
+        let input = node("in", "upload", json!({ "image": format!("{}/api/images/content?id=input", default.url) }));
+        let graph = graph(&[input, model("edit")], &["in.image > work.image"]);
+        let result = default.workflow(graph).with_ctx(ctx).run(Default::default()).unwrap();
+        assert_eq!(result.text("work").unwrap(), format!("data:image/png;base64,{PIXEL}"));
+        assert_eq!(default.routes(), ["GET /api/images/content?id=input"]);
+        assert_eq!(default.requests()[0].header("authorization"), Some("Bearer test-key"));
+        assert_eq!(routed.routes(), ["POST /"]);
+        let request = &routed.requests()[0];
+        assert!(request.body["imageDataUrl"].as_str().unwrap().starts_with("data:image/png;base64,"));
+        assert_eq!(request.header("authorization"), None);
+    }
 
     /// A link that needs the key is no use as an output.
     #[test]

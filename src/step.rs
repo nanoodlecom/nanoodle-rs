@@ -323,7 +323,13 @@ impl<'a> Step<'a> {
         let content = match stream.filter(|_| is_chat_stream(headers)) {
             Some(stream) => {
                 let (answer, error) = stream.end(body.err());
-                broken = error;
+                // An in-stream error can echo the request, just like an HTTP refusal.
+                broken = match error {
+                    Some(e) if e.code == Some(ErrorCode::Http) && self.endpoints.contains_key(self.id) => {
+                        Some(NanoodleError::with_code(ErrorCode::Http, "the model endpoint stopped the answer"))
+                    }
+                    other => other,
+                };
                 Ok(Content::Json(answer))
             }
             None => body.and_then(|bytes| {
@@ -389,6 +395,14 @@ impl<'a> Step<'a> {
             let mut answer = self.send_billed(endpoint.post(content_type, body), expect, hear)?;
             if let Content::Json(value) = &mut answer.content {
                 endpoint.convert(value)?;
+                // An adapter can translate the server's price. The original
+                // body or headers, including an explicit zero, take priority.
+                if !answer.priced {
+                    if let Some(usd) = cost_of(value, None) {
+                        self.paid(usd);
+                        answer.priced = true;
+                    }
+                }
             }
             return Ok(answer);
         }
@@ -440,16 +454,23 @@ impl<'a> Step<'a> {
     /// Ask a chat model. `hear` hears the answer grow, when the body asks for
     /// a stream and the provider sends one.
     pub fn post_chat(&self, body: &Value, hear: Option<Hear>) -> Result<Value> {
-        self.post_heard("/api/v1/chat/completions", body, Expect::Json, hear)?.json()
+        // A routed chat can return a stream even when the step needs only
+        // the finished text. Parse it without changing what the step asks for.
+        let path = "/api/v1/chat/completions";
+        match hear {
+            None if self.endpoints.contains_key(self.id) => self.post_heard(path, body, Expect::Json, Some(&mut |_, _| Ok(()))),
+            listener => self.post_heard(path, body, Expect::Json, listener),
+        }?.json()
     }
 
     /// Wait for a job the provider accepted. `result` reads what it made.
     pub fn poll_job<T>(&self, job: &Job, result: impl Fn(&Value) -> Result<T>) -> Result<T> {
+        let Job { label, id, .. } = *job;
+        // Even an unexpected job at a synchronous endpoint can have billed.
+        self.accepted(id);
         if self.endpoints.contains_key(self.id) {
             return Err(NanoodleError::with_code(ErrorCode::JobFailed, "the model endpoint must return the result directly"));
         }
-        let Job { label, id, .. } = *job;
-        self.accepted(id);
         let start = Instant::now();
         let mut unknown = 0;
         self.poll_json(job, |answer, headers| {
