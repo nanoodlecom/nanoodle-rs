@@ -177,6 +177,13 @@
     "swap": {
      "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 9000,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
     }
+   },
+   "finished": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "<!doctype html>": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\"><script id=\"nanoodle-files\">window.art={};</script>",
+     "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 800,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
+    }
    }
   },
   "graph": {
@@ -251,7 +258,13 @@
      }
     }
    ],
-   "requestCount": 2
+   "requestCount": 2,
+   "outputs": {
+    "Game": {
+     "$media": "text/html",
+     "same": "{{data:finished}}"
+    }
+   }
   },
   "catalog": {
    "chat": [
@@ -280,6 +293,13 @@
     "fixture": "../../fixtures/small-game.html",
     "swap": {
      "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 9000,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
+    }
+   },
+   "finished": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "<!doctype html>": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\"><script id=\"nanoodle-files\">window.art={};</script>",
+     "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 800,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
     }
    }
   },
@@ -334,7 +354,13 @@
      }
     }
    ],
-   "requestCount": 1
+   "requestCount": 1,
+   "outputs": {
+    "Game": {
+     "$media": "text/html",
+     "same": "{{data:finished}}"
+    }
+   }
   },
   "catalog": {
    "chat": [
