@@ -812,7 +812,9 @@ If a short line is known in advance, `host.prepare(text, { rate: 1 })` asks a lo
 
 For timed captions, `host.word` gives `{text, index, start, end}` during a word and `null` otherwise. `index` starts at zero in the spoken line after expanding numbers and controls. Times are seconds from the start of that line. A sprite can select a mouth image from `host.viseme` each frame. Its values are `rest`, `aa`, `oh`, `ee`, `mbp`, `sh`, `dd`, `l`, `rr`, `fv`, `ih`, `ss` and `ou`. It returns `rest` during pauses and when stopped. Both properties work with muted speech and without a face.
 
-The game embeds its voice. ParticleGAN supplies the delivery, vocal pulses and breath from learned particles. Deterministic English pronunciation, timing and filtering turn these into sound and matching mouth cues. There is no system speech service, audio download or secondary sampler. Muted and blocked playback keep captions and face timing. Scripted playtests stay silent and use the virtual clock. A wired game must trigger a line in a playtest, and each character prepared for game dialogue must speak on screen.
+The game embeds eleven conditional ParticleGAN generators. Five supply vocal pulses, breath, delivery, accents and variation across vocal cycles. The other six handle unfamiliar spellings, timing and resonance, accent selection, waveform detail, vocal regularity and frequency bands. Each draws from its own learned particles. The spelling of a word selects the same row across characters and takes. The spoken line and take select the other temporal rows. Replaying the same text with the same settings in the same player gives the same performance.
+
+The dictionary, user pronunciations and signal processing run locally. The game uses no system speech service, audio download or secondary sampler. Muted and blocked playback keep captions and face timing. Scripted playtests stay silent and use the virtual clock. A wired game must trigger a line in a playtest, and each character prepared for game dialogue must speak on screen.
 
 #### Recording
 
