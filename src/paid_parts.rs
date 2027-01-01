@@ -350,7 +350,8 @@ pub(crate) fn in_parts<T>(
 ) -> Result<T> {
     let stop = stop::current();
     stop.check()?;
-    let mut used = step.parts.open(format!("{} {} {}", step.base_url, step.id, parts.name), parts.shared);
+    let address = step.endpoints.get(step.id).map_or(&step.base_url, |endpoint| &endpoint.url);
+    let mut used = step.parts.open(format!("{} {} {}", address, step.id, parts.name), parts.shared);
     let mut answers = Vec::new();
     while answers.len() < parts.count {
         stop.check()?;

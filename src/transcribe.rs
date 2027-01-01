@@ -93,6 +93,13 @@ fn upload(step: &Step, params: Map<String, Value>, mut file: SoundFile, url: &st
 
 /// Buy the transcript of one file.
 fn ask(step: &Step, params: &Map<String, Value>, file: SoundFile) -> Result<Value> {
+    let adapted;
+    let params = if let Some(endpoint) = step.endpoints.get(step.id) {
+        adapted = endpoint.prepare(&Value::Object(params.clone()))?;
+        adapted.as_object().ok_or_else(|| NanoodleError::new("expected a map of transcription fields"))?
+    } else {
+        params
+    };
     let (content_type, body) = form(file, params);
     let answer = step.submit(PATH, &content_type, body, Expect::Json, None)?;
     transcript_in(step, params, answer)

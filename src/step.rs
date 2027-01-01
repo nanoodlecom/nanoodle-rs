@@ -180,7 +180,7 @@ impl<'a> Step<'a> {
     pub fn find_row(&self, kind: &'static str, model: &str) -> Result<Option<Cow<'_, Value>>> {
         match self.cat_item(kind, model) {
             Some(row) => Ok(Some(Cow::Borrowed(row))),
-            None if self.asked.contains(&kind) => Ok(None),
+            None if self.asked.contains(&kind) || self.endpoints.contains_key(self.id) => Ok(None),
             None => Ok(listed_row(self, &self.lists, kind, model)?.map(Cow::Owned)),
         }
     }
@@ -310,6 +310,9 @@ impl<'a> Step<'a> {
                 None if !redirected && matches!(response.status, 401..=404) => self.settled(),
                 None => {}
             }
+            if let Some(endpoint) = self.endpoints.get(self.id) {
+                return Err(endpoint.refusal(response.status));
+            }
             return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
         }
         let body = response.body.map_err(|error| match error {
@@ -371,6 +374,8 @@ impl<'a> Step<'a> {
     }
 
     fn post_heard(&self, path: &str, body: &Value, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
+        let adapted = self.endpoints.get(self.id).map(|endpoint| endpoint.prepare(body)).transpose()?;
+        let body = adapted.as_ref().unwrap_or(body);
         let bytes = json_bytes(body);
         if bytes.len() > MEDIA_INLINE_MAX {
             return Err(Sizes::of_request(body, bytes.len()).too_large());
@@ -380,6 +385,13 @@ impl<'a> Step<'a> {
 
     /// POST to a NanoGPT path, once.
     pub fn submit(&self, path: &str, content_type: &str, body: Vec<u8>, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
+        if let Some(endpoint) = self.endpoints.get(self.id) {
+            let mut answer = self.send_billed(endpoint.post(content_type, body), expect, hear)?;
+            if let Content::Json(value) = &mut answer.content {
+                endpoint.convert(value)?;
+            }
+            return Ok(answer);
+        }
         let request = Request::post(format!("{}{path}", self.base_url), content_type, body);
         let answer = self.send_billed(self.authorized(request), expect, hear);
         // A refusal that names a job may have started it.
@@ -433,6 +445,9 @@ impl<'a> Step<'a> {
 
     /// Wait for a job the provider accepted. `result` reads what it made.
     pub fn poll_job<T>(&self, job: &Job, result: impl Fn(&Value) -> Result<T>) -> Result<T> {
+        if self.endpoints.contains_key(self.id) {
+            return Err(NanoodleError::with_code(ErrorCode::JobFailed, "the model endpoint must return the result directly"));
+        }
         let Job { label, id, .. } = *job;
         self.accepted(id);
         let start = Instant::now();
