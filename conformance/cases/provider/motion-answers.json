@@ -937,12 +937,13 @@
         "a22": "error",
         "a23": "error",
         "a24": "error",
-        "a25": "error"
+        "a25": "done"
       },
       "outputs": {
         "names without a and b": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "with the lines of git": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "a line of git in capitals": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+        "a line of git in capitals": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "only the first line indented": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
         {
@@ -1070,12 +1071,6 @@
           "name": "lines indented like the fence",
           "code": "empty-result",
           "message": "Motion director needs a diff for motion.json alone."
-        },
-        {
-          "nodeId": "a25",
-          "name": "only the first line indented",
-          "code": "empty-result",
-          "message": "The motion plan did not change. Ask for a specific change."
         }
       ],
       "requestCount": 25,
@@ -1300,9 +1295,9 @@
         "a5": "done",
         "a6": "done",
         "a7": "error",
-        "a8": "error",
+        "a8": "done",
         "a9": "error",
-        "a10": "error",
+        "a10": "done",
         "a11": "error",
         "a12": "error",
         "a13": "error",
@@ -1315,6 +1310,8 @@
         "no lengths": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "words behind the numbers": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "zeros in front": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "only two pairs of signs": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "a space behind the signs": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "wrong lines beside a line of git": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
@@ -1325,20 +1322,8 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a8",
-          "name": "only two pairs of signs",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
           "nodeId": "a9",
           "name": "dots for numbers",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a10",
-          "name": "a space behind the signs",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -2103,7 +2088,7 @@
         "a8": "error",
         "a9": "done",
         "a10": "done",
-        "a11": "done",
+        "a11": "error",
         "a12": "error",
         "a13": "error",
         "a14": "done",
@@ -2119,7 +2104,6 @@
         "a space behind the removed line": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a line around with an old value": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a line around that is not in the file": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "dots for the lines left out": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "added beside lines that are nearly right": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 9,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
@@ -2144,6 +2128,12 @@
         {
           "nodeId": "a8",
           "name": "a removed line with an old value",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a11",
+          "name": "dots for the lines left out",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -2175,7 +2165,7 @@
           "nodeId": "a17",
           "name": "the same name in two spellings",
           "code": "empty-result",
-          "message": "Motion director repeated a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a18",
@@ -2191,7 +2181,7 @@
   },
   {
     "name": "line-ends",
-    "note": "the line ends of the answer do not matter, and neither does the end of the file. A line of blanks in a hunk needs its space",
+    "note": "the line ends of the answer do not matter, and neither does the end of the file, nor empty lines at the end of a hunk",
     "graph": {
       "nodes": [
         {
@@ -2474,14 +2464,14 @@
         "a3": "done",
         "a4": "done",
         "a5": "done",
-        "a6": "error",
+        "a6": "done",
         "a7": "done",
-        "a8": "error",
+        "a8": "done",
         "a9": "done",
         "a10": "done",
-        "a11": "error",
+        "a11": "done",
         "a12": "done",
-        "a13": "error",
+        "a13": "done",
         "a14": "done",
         "a15": "done",
         "a16": "error",
@@ -2495,38 +2485,18 @@
         "CR everywhere": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "CRLF in the added line alone": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "CRLF in the lines around alone": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "CRLF in the removed line alone": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a blank line before the last fence": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "a blank line between two hunks": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a blank line below the first fence": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a line of one space in a hunk": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "two fences that share the hunks": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "one hunk with CRLF and one without": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "the same with old values around": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "the end of the file without a line end": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
         "only the old end of the file": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}"
       },
       "errors": [
-        {
-          "nodeId": "a6",
-          "name": "CRLF in the removed line alone",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a8",
-          "name": "a blank line between two hunks",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a11",
-          "name": "two fences that share the hunks",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a13",
-          "name": "the same with old values around",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
         {
           "nodeId": "a16",
           "name": "an end of the file in the middle",
@@ -4127,7 +4097,7 @@
         "a1": "done",
         "a2": "done",
         "a3": "error",
-        "a4": "error",
+        "a4": "done",
         "a5": "done",
         "a6": "error",
         "a7": "done"
@@ -4135,6 +4105,7 @@
       "outputs": {
         "a name that the file spells otherwise": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
         "the same with one hunk that is moved to the right": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
+        "two names for one word": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
         "an old value that is a word": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a name in single quotes": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 2,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
@@ -4144,12 +4115,6 @@
           "name": "a name that is like none in the file",
           "code": "empty-result",
           "message": "Motion director removed a setting. Try a smaller change."
-        },
-        {
-          "nodeId": "a4",
-          "name": "two names for one word",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a6",
@@ -4165,7 +4130,7 @@
   },
   {
     "name": "the-end-of-the-file",
-    "note": "with a mark for the end of the file the place nearest to the line number counts when the lines do not stand at the end",
+    "note": "a mark for the end of the file only fits a line at the end of the file. The line number does not help a wrong mark",
     "graph": {
       "nodes": [
         {
@@ -4266,13 +4231,12 @@
       "statuses": {
         "a1": "error",
         "a2": "error",
-        "a3": "done",
+        "a3": "error",
         "a4": "error",
         "a5": "done",
         "a6": "done"
       },
       "outputs": {
-        "a mark on a line that stands in several places": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      50\n    ],\n    [\n      25,\n      80,\n      50\n    ],\n    [\n      50,\n      50,\n      80\n    ],\n    [\n      75,\n      20,\n      40\n    ]\n  ]\n}",
         "the last brace taken out and put back": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
         "a line end put behind the last brace": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}"
       },
@@ -4286,6 +4250,12 @@
         {
           "nodeId": "a2",
           "name": "a mark on lines that stand once, higher up",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a3",
+          "name": "a mark on a line that stands in several places",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -4377,7 +4347,7 @@
         {
           "id": "a8",
           "type": "motiondirector",
-          "name": "a mark at the end, by the nearest line number",
+          "name": "a mark at the end, and the nearest line number",
           "fields": {
             "model": "m",
             "prompt": "a8: change it",
@@ -4576,7 +4546,7 @@
         {
           "id": "a29",
           "type": "motiondirector",
-          "name": "a length of zero counts from the next line",
+          "name": "a wrong mark below a hunk of length zero",
           "fields": {
             "model": "m",
             "prompt": "a29: change it",
@@ -4900,34 +4870,34 @@
       "runError": "empty-result",
       "statuses": {
         "a1": "error",
-        "a2": "error",
+        "a2": "done",
         "a3": "error",
-        "a4": "error",
+        "a4": "done",
         "a5": "error",
         "a6": "error",
         "a7": "error",
-        "a8": "done",
+        "a8": "error",
         "a9": "error",
         "a10": "error",
         "a11": "done",
         "a12": "error",
         "a13": "done",
-        "a14": "error",
-        "a15": "done",
-        "a16": "done",
+        "a14": "done",
+        "a15": "error",
+        "a16": "error",
         "a17": "error",
-        "a18": "error",
+        "a18": "done",
         "a19": "error",
-        "a20": "error",
+        "a20": "done",
         "a21": "error",
         "a22": "done",
         "a23": "error",
-        "a24": "done",
+        "a24": "error",
         "a25": "error",
         "a26": "error",
         "a27": "error",
         "a28": "error",
-        "a29": "done",
+        "a29": "error",
         "a30": "error",
         "a31": "error",
         "a32": "error",
@@ -4941,25 +4911,19 @@
         "a40": "error"
       },
       "outputs": {
-        "a mark at the end, by the nearest line number": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 50,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      30,\n      50\n    ],\n    [\n      6,\n      30,\n      50\n    ],\n    [\n      12,\n      50,\n      50\n    ],\n    [\n      18,\n      50,\n      50\n    ],\n    [\n      24,\n      50,\n      30\n    ],\n    [\n      30,\n      30,\n      20\n    ],\n    [\n      36,\n      50,\n      50\n    ],\n    [\n      42,\n      50,\n      30\n    ],\n    [\n      48,\n      50,\n      50\n    ],\n    [\n      54,\n      30,\n      30\n    ],\n    [\n      60,\n      50,\n      30\n    ],\n    [\n      66,\n      30,\n      30\n    ],\n    [\n      72,\n      50,\n      50\n    ],\n    [\n      78,\n      30,\n      50\n    ],\n    [\n      84,\n      50,\n      30\n    ],\n    [\n      90,\n      30,\n      30\n    ]\n  ]\n}",
+        "a context line between the changes, and one line end apart": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 50,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "two blocks and an empty line": "{\n  \"path\": \"figure8\",\n  \"x\": 0,\n  \"y\": 52,\n  \"size\": 79,\n  \"travel\": 33,\n  \"tilt\": 60.67,\n  \"cycles\": 1,\n  \"trail\": 6,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "an empty added line": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "a fence as far in as the first closes": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "a mark at a line that is not the last of the file": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      50\n    ],\n    [\n      10,\n      80,\n      30\n    ],\n    [\n      20,\n      50,\n      50\n    ]\n  ]\n}",
-        "a name from thirty lines above": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 9,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      60\n    ],\n    [\n      10,\n      50,\n      40\n    ],\n    [\n      20,\n      50,\n      60\n    ],\n    [\n      30,\n      50,\n      40\n    ],\n    [\n      40,\n      50,\n      60\n    ]\n  ]\n}",
-        "thinking ends with the first seconds": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "under other names and one space to the left": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 9,\n  \"cycles\": 2,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "a length of zero counts from the next line": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      50\n    ],\n    [\n      6,\n      30,\n      30\n    ],\n    [\n      12,\n      50,\n      50\n    ],\n    [\n      18,\n      30,\n      50\n    ],\n    [\n      24,\n      30,\n      50\n    ],\n    [\n      30,\n      20,\n      30\n    ],\n    [\n      36,\n      30,\n      30\n    ],\n    [\n      42,\n      50,\n      50\n    ],\n    [\n      48,\n      30,\n      50\n    ],\n    [\n      54,\n      30,\n      30\n    ]\n  ]\n}"
+        "an index and a fence in a context line": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "one line end of Windows below a line of git": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "line ends of Windows but for the line of git": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "thinking ends with the first seconds": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
         {
           "nodeId": "a1",
           "name": "a context line that no line is like",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a2",
-          "name": "a context line between the changes, and one line end apart",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -4970,16 +4934,10 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a4",
-          "name": "two blocks and an empty line",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
           "nodeId": "a5",
           "name": "a context line of three characters",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a6",
@@ -4994,10 +4952,16 @@
           "message": "Motion director removed a setting. Try a smaller change."
         },
         {
+          "nodeId": "a8",
+          "name": "a mark at the end, and the nearest line number",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
           "nodeId": "a9",
           "name": "an index in capitals, and a semicolon",
           "code": "empty-result",
-          "message": "Motion director repeated a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a10",
@@ -5012,20 +4976,20 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a14",
-          "name": "an index and a fence in a context line",
-          "code": "empty-result",
-          "message": "The motion plan did not change. Ask for a specific change."
-        },
-        {
-          "nodeId": "a17",
-          "name": "a name from fifty lines above",
+          "nodeId": "a15",
+          "name": "a mark at a line that is not the last of the file",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a18",
-          "name": "one line end of Windows below a line of git",
+          "nodeId": "a16",
+          "name": "a name from thirty lines above",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a17",
+          "name": "a name from fifty lines above",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -5036,22 +5000,22 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a20",
-          "name": "line ends of Windows but for the line of git",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
           "nodeId": "a21",
           "name": "a context line twice around an added one",
           "code": "empty-result",
-          "message": "Motion director returned invalid JSON. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a23",
           "name": "a line that is 0.55 alike",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a24",
+          "name": "under other names and one space to the left",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a25",
@@ -5063,7 +5027,7 @@
           "nodeId": "a26",
           "name": "a name for an added line behind a tab",
           "code": "empty-result",
-          "message": "Motion director repeated a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a27",
@@ -5078,6 +5042,12 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
+          "nodeId": "a29",
+          "name": "a wrong mark below a hunk of length zero",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
           "nodeId": "a30",
           "name": "a line end of Windows within a line",
           "code": "empty-result",
@@ -5087,7 +5057,7 @@
           "nodeId": "a31",
           "name": "a name from a line with fewer words",
           "code": "empty-result",
-          "message": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a32",
@@ -5099,7 +5069,7 @@
           "nodeId": "a33",
           "name": "dots at the end do not count",
           "code": "empty-result",
-          "message": "Motion director repeated a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a34",
@@ -5111,7 +5081,7 @@
           "nodeId": "a35",
           "name": "a name of a line that goes",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a36",
@@ -5135,7 +5105,7 @@
           "nodeId": "a39",
           "name": "only lines behind the hunk above count",
           "code": "empty-result",
-          "message": "Use 2 to 16 [time %, x %, y %] points. Start at 0 and increase time to less than 100. The last part returns to the start."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a40",
@@ -6330,8 +6300,8 @@
         "a13": "error",
         "a14": "error",
         "a15": "error",
-        "a16": "error",
-        "a17": "error",
+        "a16": "done",
+        "a17": "done",
         "a18": "error",
         "a19": "error",
         "a20": "done",
@@ -6339,7 +6309,7 @@
         "a22": "done",
         "a23": "error",
         "a24": "error",
-        "a25": "error",
+        "a25": "done",
         "a26": "error",
         "a27": "error",
         "a28": "done",
@@ -6348,7 +6318,7 @@
         "a31": "error",
         "a32": "done",
         "a33": "done",
-        "a34": "error",
+        "a34": "done",
         "a35": "done",
         "a36": "done",
         "a37": "done",
@@ -6368,7 +6338,7 @@
         "a51": "done",
         "a52": "done",
         "a53": "error",
-        "a54": "done",
+        "a54": "error",
         "a55": "done",
         "a56": "error",
         "a57": "done",
@@ -6376,32 +6346,36 @@
         "a59": "error",
         "a60": "done",
         "a61": "done",
-        "a62": "done",
+        "a62": "error",
         "a63": "error",
         "a64": "done",
-        "a65": "done",
-        "a66": "done",
+        "a65": "error",
+        "a66": "error",
         "a67": "done",
-        "a68": "done",
-        "a69": "done",
-        "a70": "done",
+        "a68": "error",
+        "a69": "error",
+        "a70": "error",
         "a71": "done",
-        "a72": "done",
-        "a73": "done",
-        "a74": "done",
-        "a75": "done",
-        "a76": "done",
-        "a77": "done"
+        "a72": "error",
+        "a73": "error",
+        "a74": "error",
+        "a75": "error",
+        "a76": "error",
+        "a77": "error"
       },
       "outputs": {
         "answer 4": "{\n  \"path\": \"bounce\",\n  \"x\": 84,\n  \"y\": 19,\n  \"size\": 74,\n  \"travel\": 38,\n  \"tilt\": -63,\n  \"cycles\": 2,\n  \"trail\": 2,\n  \"effect\": \"petals\",\n  \"points\": []\n}",
         "answer 6": "{\n  \"path\": \"drift\",\n  \"x\": 33,\n  \"y\": 75,\n  \"size\": 69,\n  \"travel\": 18.47,\n  \"tilt\": -209,\n  \"cycles\": 2,\n  \"trail\": 3,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
+        "answer 16": "{\n  \"path\": \"figure8\",\n  \"x\": 20,\n  \"y\": 93.03,\n  \"size\": 66,\n  \"travel\": 39.7,\n  \"tilt\": 328,\n  \"cycles\": 4,\n  \"trail\": 2,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
+        "answer 17": "{\n  \"path\": \"bounce\",\n  \"x\": 99,\n  \"y\": 66,\n  \"size\": 45,\n  \"travel\": 30,\n  \"tilt\": 68.62,\n  \"cycles\": 5,\n  \"trail\": 1,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
         "answer 20": "{\n  \"path\": \"drift\",\n  \"x\": 34,\n  \"y\": 60.63,\n  \"size\": 95.85,\n  \"travel\": 32.61,\n  \"tilt\": -283.26,\n  \"cycles\": 6,\n  \"trail\": 2,\n  \"effect\": \"current\",\n  \"points\": []\n}",
         "answer 22": "{\n  \"path\": \"still\",\n  \"x\": 40,\n  \"y\": 89,\n  \"size\": 12,\n  \"travel\": 25,\n  \"tilt\": -60,\n  \"cycles\": 4,\n  \"trail\": 1,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "answer 25": "{\n  \"path\": \"orbit\",\n  \"x\": 4.76,\n  \"y\": 29,\n  \"size\": 71,\n  \"travel\": 7,\n  \"tilt\": 328,\n  \"cycles\": 3,\n  \"trail\": 8,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
         "answer 28": "{\n  \"path\": \"drift\",\n  \"x\": 40,\n  \"y\": 27.2,\n  \"size\": 93,\n  \"travel\": 29,\n  \"tilt\": -34,\n  \"cycles\": 5,\n  \"trail\": 1,\n  \"effect\": \"fireflies\",\n  \"points\": []\n}",
         "answer 29": "{\n  \"path\": \"orbit\",\n  \"x\": 61,\n  \"y\": 97,\n  \"size\": 38,\n  \"travel\": 15,\n  \"tilt\": -246,\n  \"cycles\": 6,\n  \"trail\": 7,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
         "answer 32": "{\n  \"path\": \"bounce\",\n  \"x\": 30,\n  \"y\": 27,\n  \"size\": 42.03,\n  \"travel\": 18,\n  \"tilt\": -265,\n  \"cycles\": 2,\n  \"trail\": 6,\n  \"effect\": \"petals\",\n  \"points\": []\n}",
         "answer 33": "{\n  \"path\": \"orbit\",\n  \"x\": 0.11,\n  \"y\": 6,\n  \"size\": 94,\n  \"travel\": 41,\n  \"tilt\": 217,\n  \"cycles\": 4,\n  \"trail\": 4,\n  \"effect\": \"aurora\",\n  \"points\": []\n}",
+        "answer 34": "{\n  \"path\": \"orbit\",\n  \"x\": 66,\n  \"y\": 2,\n  \"size\": 71,\n  \"travel\": 42.58,\n  \"tilt\": 228,\n  \"cycles\": 3,\n  \"trail\": 8,\n  \"effect\": \"aurora\",\n  \"points\": []\n}",
         "answer 35": "{\n  \"path\": \"bounce\",\n  \"x\": 64.57,\n  \"y\": 54.47,\n  \"size\": 78,\n  \"travel\": 32,\n  \"tilt\": 20,\n  \"cycles\": 3,\n  \"trail\": 7,\n  \"effect\": \"aurora\",\n  \"points\": []\n}",
         "answer 36": "{\n  \"path\": \"still\",\n  \"x\": 100,\n  \"y\": 64,\n  \"size\": 61,\n  \"travel\": 40,\n  \"tilt\": -71,\n  \"cycles\": 2,\n  \"trail\": 4,\n  \"effect\": \"current\",\n  \"points\": []\n}",
         "answer 37": "{\n  \"path\": \"drift\",\n  \"x\": 19,\n  \"y\": 69,\n  \"size\": 19,\n  \"travel\": 42,\n  \"tilt\": -287,\n  \"cycles\": 2,\n  \"trail\": 3,\n  \"effect\": \"none\",\n  \"points\": []\n}",
@@ -6416,27 +6390,14 @@
         "answer 50": "{\n  \"path\": \"still\",\n  \"x\": 40,\n  \"y\": 26.72,\n  \"size\": 28,\n  \"travel\": 28,\n  \"tilt\": -149,\n  \"cycles\": 3,\n  \"trail\": 7,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
         "answer 51": "{\n  \"path\": \"still\",\n  \"x\": 77,\n  \"y\": 81,\n  \"size\": 88,\n  \"travel\": 25,\n  \"tilt\": 209.71,\n  \"cycles\": 3,\n  \"trail\": 6,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "answer 52": "{\n  \"path\": \"bounce\",\n  \"x\": 14.56,\n  \"y\": 90,\n  \"size\": 30,\n  \"travel\": 36,\n  \"tilt\": -95,\n  \"cycles\": 3,\n  \"trail\": 7,\n  \"effect\": \"petals\",\n  \"points\": []\n}",
-        "answer 54": "{\n  \"path\": \"figure8\",\n  \"x\": 37,\n  \"y\": 46,\n  \"size\": 78.55,\n  \"travel\": 0,\n  \"tilt\": -92,\n  \"cycles\": 2,\n  \"trail\": 6,\n  \"effect\": \"stars\",\n  \"points\": []\n}",
         "answer 55": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 4,\n  \"effect\": \"current\",\n  \"points\": []\n}",
         "answer 57": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 2,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
         "answer 58": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 20,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"galaxy\",\n  \"points\": []\n}",
         "answer 60": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 50,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "answer 61": "{\n  \"path\": \"figure8\",\n  \"x\": 40,\n  \"y\": 40,\n  \"size\": 50,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 62": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 0,\n  \"tilt\": 50,\n  \"cycles\": 2,\n  \"trail\": 2,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "answer 64": "{\n  \"path\": \"orbit\",\n  \"x\": 40,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 20,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 65": "{\n  \"path\": \"still\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 50,\n  \"cycles\": 1,\n  \"trail\": 3,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 66": "{\n  \"path\": \"drift\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 4,\n  \"trail\": 3,\n  \"effect\": \"none\",\n  \"points\": []\n}",
         "answer 67": "{\n  \"path\": \"drift\",\n  \"x\": 40,\n  \"y\": 60,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 50,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
-        "answer 68": "{\n  \"path\": \"orbit\",\n  \"x\": 60,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 1,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
-        "answer 69": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 20,\n  \"tilt\": 50,\n  \"cycles\": 1,\n  \"trail\": 4,\n  \"effect\": \"galaxy\",\n  \"points\": []\n}",
-        "answer 70": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 0,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 2,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 71": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 0,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 72": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 60,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 3,\n  \"effect\": \"none\",\n  \"points\": []\n}",
-        "answer 73": "{\n  \"path\": \"custom\",\n  \"x\": 40,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 20,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"aurora\",\n  \"points\": [\n    [\n      0,\n      50,\n      20\n    ],\n    [\n      10,\n      50,\n      50\n    ]\n  ]\n}",
-        "answer 74": "{\n  \"path\": \"custom\",\n  \"x\": 60,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 20,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 3,\n  \"effect\": \"rain\",\n  \"points\": [\n    [\n      0,\n      50,\n      50\n    ],\n    [\n      10,\n      50,\n      50\n    ],\n    [\n      20,\n      50,\n      20\n    ]\n  ]\n}",
-        "answer 75": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 0,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      10\n    ],\n    [\n      10,\n      20,\n      50\n    ],\n    [\n      20,\n      20,\n      20\n    ],\n    [\n      30,\n      50,\n      50\n    ]\n  ]\n}",
-        "answer 76": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 2,\n  \"trail\": 4,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      20,\n      50\n    ],\n    [\n      10,\n      50,\n      50\n    ],\n    [\n      20,\n      50,\n      20\n    ]\n  ]\n}",
-        "answer 77": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      50,\n      20\n    ],\n    [\n      10,\n      50,\n      50\n    ],\n    [\n      20,\n      20,\n      50\n    ],\n    [\n      30,\n      20,\n      20\n    ]\n  ]\n}"
+        "answer 71": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 40,\n  \"size\": 42,\n  \"travel\": 0,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
       },
       "errors": [
         {
@@ -6503,7 +6464,7 @@
           "nodeId": "a13",
           "name": "answer 13",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a14",
@@ -6514,18 +6475,6 @@
         {
           "nodeId": "a15",
           "name": "answer 15",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a16",
-          "name": "answer 16",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
-          "nodeId": "a17",
-          "name": "answer 17",
           "code": "empty-result",
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
@@ -6560,12 +6509,6 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a25",
-          "name": "answer 25",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
           "nodeId": "a26",
           "name": "answer 26",
           "code": "empty-result",
@@ -6575,7 +6518,7 @@
           "nodeId": "a27",
           "name": "answer 27",
           "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
+          "message": "Motion director removed a setting. Try a smaller change."
         },
         {
           "nodeId": "a30",
@@ -6590,22 +6533,16 @@
           "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
-          "nodeId": "a34",
-          "name": "answer 34",
-          "code": "empty-result",
-          "message": "Motion director could not apply this edit. Try a smaller change."
-        },
-        {
           "nodeId": "a39",
           "name": "answer 39",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a40",
           "name": "answer 40",
           "code": "empty-result",
-          "message": "Motion director removed a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a47",
@@ -6626,10 +6563,16 @@
           "message": "Motion director returned invalid JSON. Try a smaller change."
         },
         {
+          "nodeId": "a54",
+          "name": "answer 54",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
           "nodeId": "a56",
           "name": "answer 56",
           "code": "empty-result",
-          "message": "Motion director repeated a setting. Try a smaller change."
+          "message": "Motion director could not apply this edit. Try a smaller change."
         },
         {
           "nodeId": "a59",
@@ -6638,14 +6581,334 @@
           "message": "Motion director repeated a setting. Try a smaller change."
         },
         {
+          "nodeId": "a62",
+          "name": "answer 62",
+          "code": "empty-result",
+          "message": "Motion director removed a setting. Try a smaller change."
+        },
+        {
           "nodeId": "a63",
           "name": "answer 63",
           "code": "empty-result",
           "message": "Motion director removed a setting. Try a smaller change."
+        },
+        {
+          "nodeId": "a65",
+          "name": "answer 65",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a66",
+          "name": "answer 66",
+          "code": "empty-result",
+          "message": "Motion director removed a setting. Try a smaller change."
+        },
+        {
+          "nodeId": "a68",
+          "name": "answer 68",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a69",
+          "name": "answer 69",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a70",
+          "name": "answer 70",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a72",
+          "name": "answer 72",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a73",
+          "name": "answer 73",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a74",
+          "name": "answer 74",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a75",
+          "name": "answer 75",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a76",
+          "name": "answer 76",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a77",
+          "name": "answer 77",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
         }
       ],
       "requestCount": 77,
       "costUsd": 0.77,
+      "costExact": true
+    }
+  },
+  {
+    "name": "answers-with-small-mistakes",
+    "note": "mistakes that models make: numbers, spaces, lines that are left out, and points that are mixed up. An answer that leaves the place in doubt is refused",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a1",
+          "type": "motiondirector",
+          "name": "a wrong line number for lines that stand once",
+          "fields": {
+            "model": "m",
+            "prompt": "a1: change it"
+          }
+        },
+        {
+          "id": "a2",
+          "type": "motiondirector",
+          "name": "a point that is changed already, and a like line in the next one",
+          "fields": {
+            "model": "m",
+            "prompt": "a2: change it",
+            "plan": "{\"path\":\"custom\",\"points\":[[0,11,50],[15,33.5,20],[30,20,50]]}"
+          }
+        },
+        {
+          "id": "a3",
+          "type": "motiondirector",
+          "name": "a point that is not in the file",
+          "fields": {
+            "model": "m",
+            "prompt": "a3: change it",
+            "plan": "{\"path\":\"custom\",\"points\":[[0,11,50],[15,33.5,20],[30,20,50]]}"
+          }
+        },
+        {
+          "id": "a4",
+          "type": "motiondirector",
+          "name": "a line left out between the old ones",
+          "fields": {
+            "model": "m",
+            "prompt": "a4: change it"
+          }
+        },
+        {
+          "id": "a5",
+          "type": "motiondirector",
+          "name": "one space too few at the right line, and a line like it above",
+          "fields": {
+            "model": "m",
+            "prompt": "a5: change it"
+          }
+        },
+        {
+          "id": "a6",
+          "type": "motiondirector",
+          "name": "one space too few without numbers",
+          "fields": {
+            "model": "m",
+            "prompt": "a6: change it"
+          }
+        },
+        {
+          "id": "a7",
+          "type": "motiondirector",
+          "name": "a blank line behind the last one",
+          "fields": {
+            "model": "m",
+            "prompt": "a7: change it"
+          }
+        },
+        {
+          "id": "a8",
+          "type": "motiondirector",
+          "name": "a context line that is a copy of the added one",
+          "fields": {
+            "model": "m",
+            "prompt": "a8: change it"
+          }
+        },
+        {
+          "id": "a9",
+          "type": "motiondirector",
+          "name": "two hunks with right numbers, one with a blank line",
+          "fields": {
+            "model": "m",
+            "prompt": "a9: change it"
+          }
+        },
+        {
+          "id": "a10",
+          "type": "motiondirector",
+          "name": "an empty line within a hunk",
+          "fields": {
+            "model": "m",
+            "prompt": "a10: change it"
+          }
+        },
+        {
+          "id": "a11",
+          "type": "motiondirector",
+          "name": "a line moved down, and one space too many",
+          "fields": {
+            "model": "m",
+            "prompt": "a11: change it"
+          }
+        },
+        {
+          "id": "a12",
+          "type": "motiondirector",
+          "name": "a last hunk that lacks an added line",
+          "fields": {
+            "model": "m",
+            "prompt": "a12: change it"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "chat",
+        "match": "\"a1: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -3,3 +3,3 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n   \"trail\": 0,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a2: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -12,5 +12,5 @@\n ...\n       0,\n-      33.5,\n+      11,\n       50\n     ],\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a3: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -27,7 +27,7 @@\n     [\n       45,\n       11,\n-      20\n+      50\n     ]\n   ]\n }\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a4: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n   \"travel\": 18,\n   \"cycles\": 1,\n-  \"trail\": 0,\n+  \"trail\": 2,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a5: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7 +7 @@\n- \"tilt\": 0,\n+ \"tilt\": 20,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a6: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n- \"tilt\": 0,\n+ \"tilt\": 20,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a7: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,6 +7,6 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n   \"trail\": 0,\n   \"effect\": \"none\",\n   \"points\": []\n }\n \n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a8: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -1,5 +1,5 @@\n {\n   \"x\": \"drift\",\n-  \"x\": 50,\n+  \"x\": 5,\n   \"y\": 50,\n   \"size\": 42,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a9: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -4,2 +4,2 @@\n-  \"y\": 50,\n+  \"y\": 42,\n  \n@@ -7 +7 @@\n-  \"tilt\": 0,\n+  \"tilt\": 1,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a10: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n\n   \"trail\": 0,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a11: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -2,3 +2,3 @@\n    \"path\": \"drift\",\n-   \"x\": 50,\n    \"y\": 50,\n+   \"x\": 20,\n```"
+      },
+      {
+        "path": "chat",
+        "match": "\"a12: ",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -7,3 +7,4 @@\n   \"tilt\": 0,\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "empty-result",
+      "statuses": {
+        "a1": "done",
+        "a2": "error",
+        "a3": "error",
+        "a4": "error",
+        "a5": "error",
+        "a6": "done",
+        "a7": "done",
+        "a8": "done",
+        "a9": "done",
+        "a10": "done",
+        "a11": "error",
+        "a12": "error"
+      },
+      "outputs": {
+        "a wrong line number for lines that stand once": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "one space too few without numbers": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 20,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "a blank line behind the last one": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "a context line that is a copy of the added one": "{\n  \"path\": \"drift\",\n  \"x\": 5,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "two hunks with right numbers, one with a blank line": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 42,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 1,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "an empty line within a hunk": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "errors": [
+        {
+          "nodeId": "a2",
+          "name": "a point that is changed already, and a like line in the next one",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a3",
+          "name": "a point that is not in the file",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a4",
+          "name": "a line left out between the old ones",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a5",
+          "name": "one space too few at the right line, and a line like it above",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a11",
+          "name": "a line moved down, and one space too many",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "a12",
+          "name": "a last hunk that lacks an added line",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        }
+      ],
+      "requestCount": 12,
+      "costUsd": 0.12,
       "costExact": true
     }
   }
