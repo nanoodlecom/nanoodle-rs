@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 (2027-01-01)
+
+### Changed
+- Games with a Voice Network now use eleven conditional ParticleGANs, including pronunciation, timing, accent selection and sound refinement. The same speaker, line and take repeat consistently offline. Existing graphs and cast settings still work.
+
 ## 0.21.1 (2027-01-01)
 
 ### Fixed
