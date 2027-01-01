@@ -127,14 +127,14 @@ An answer of more than 16384 characters is refused. Otherwise go through these s
 Words used here:
 
 - **Spaces** are what JavaScript's `trim` takes away: tab, line ends, space, no-break space, `U+1680`, `U+2000` to `U+200A`, `U+2028`, `U+2029`, `U+202F`, `U+205F`, `U+3000` and `U+FEFF`. A **blank** line has nothing else.
-- **Mixed line ends.** A text is mixed when it holds a `\r`, and `diff --git `, `--- ` or `@@` stands somewhere at its start or right behind a `\n`, `\r`, `U+2028` or `U+2029`, with a `\n` as the next line end, not a `\r`. In a mixed text only `\n` ends a line, and each `\r` is a character of its line. In every other text `\r\n`, `\r` and `\n` end a line. Ask this again for each text: first the answer, then the diff, and in step 5 below a single hunk.
+- **Mixed line ends.** An answer is mixed when it holds a `\r`, and `diff --git `, `--- `, `@@` or `*** Begin Patch` stands somewhere at its start or right behind a `\n`, `\r`, `U+2028` or `U+2029`, with a `\n` as the next line end, not a `\r`. In a mixed answer only `\n` ends a line, and each `\r` is a character of its line. In every other answer `\r\n`, `\r` and `\n` end a line.
 - **Dots** are a line that is `..`, `...`, `....` or `…` without outer spaces.
 
 ### The diff
 
 1. Take away outer spaces. If the answer then starts with `diff --git ` or `--- ` and holds no three backticks, read it as if it stood in a block like the ones below.
 2. Take out each block of thinking, the shortest that starts with `>`, spaces and `Reasoning`, goes on to `Reasoned` and ends with the next `seconds`.
-3. A line that is three backticks and `diff`, with or without spaces around either, opens a block. The first line after it that is three backticks alone closes it, with any spaces at its end, and with nothing before them or exactly what stood before the backticks that opened the block. The end of the answer closes a block too.
+3. A line that is three backticks and `diff`, with or without spaces around either, opens a block. The first line after it that is three backticks alone closes it, with any spaces at its end, and with nothing before them or exactly what stood before the backticks that opened the block. The end of the answer ends a block too. The diff is **closed** if such a line closes its last block. It is not if the answer ends first, and not if step 1 had to add the block.
 4. The diff is the lines of each block with a `\n` behind every one, and one more `\n` between two blocks.
 
 A diff that is empty or blank is refused: “Motion director returned no diff. Ask for a specific change.”
@@ -154,104 +154,121 @@ Everything else is “Motion director needs a diff for motion.json alone.”
 
 ### Hunks
 
-Now read the lines of the diff by the rule of mixed line ends. Outer spaces are still there, but one line end at the end does not count, nor a second one before it.
+Cannot apply: a zero character anywhere, or spaces in front of `diff --git`. In front of `---` they do no harm.
 
-- Cannot apply: a zero character anywhere. Below a `diff --git` line also a `\r` at the end of the `---` or the `+++` line.
-- The `diff --git` line counts as missing when spaces stand before it.
-- The plan does not change when spaces stand before the `---` line, or when the first line that is not blank is the `index` line and some context line, with its space in front, would open a block.
+`\r\n` and `\n` end a line, also side by side. There are two exceptions: a `\r` somewhere that no `\n` follows, and a hunk that removes and adds the same line with another line end. With either, only `\n` ends a line of the diff, and each `\r` is a character of its line, except in the lines up to the first `@@` and in those that start with `@@`.
 
-A hunk starts at each line that starts with `@@`. That line is `@@` alone, or it starts with `@@ -A,B +C,D @@`, where `,B` and `,D` may be missing and then count as 1. A hunk can be applied only if:
+A hunk starts at each line that starts with `@@`. That line is `@@` alone, perhaps with spaces behind it, or it starts with `@@ @@` or with `@@ -A,B +C,D @@`, where `,B` and `,D` may be missing and then count as 1. What follows does not count. A hunk can be applied only if:
 
-- each of the four numbers has at most 32 digits and is at most 2^53 - 1, and `A` or `C` is 0 only if its length is 0 too;
-- each of its lines is a **context** line (starts with a space), a **removed** one (`-`), an **added** one (`+`), or `\ No newline at end of file`. An empty line is none of these;
-- `\ No newline at end of file` stands right below one of the others. It gives that line an **end mark**;
-- in a diff with an `index` line without a capital letter below its `diff --git` line: it adds or removes something, `B` and `D` are the numbers of its old and new lines unless it starts with a bare `@@`, and only the last of its old and of its new lines has an end mark.
+- each of the four numbers has at most 32 digits and is below 2^53, and `A` or `C` is 0 only if its length is 0 too;
+- each of its lines is a **context** line (starts with a space), a **removed** one (`-`), an **added** one (`+`), or `\ No newline at end of file`. Empty lines at its end do not count. Elsewhere one counts as an empty context line, unless `\ No newline at end of file` is the next line that is not empty;
+- `\ No newline at end of file` stands right below one of the others. It gives that line an **end mark**. Of the old lines only the last may have one, and of the new lines only the last;
+- it adds or removes something, and has old lines;
+- its numbers fit. In a diff with an `index` line in small letters below a `diff --git` line, `B` and `D` are the numbers of old and new lines. Otherwise this matters only for the last hunk of a diff that is not closed, when the hunk ends with an added or a removed line. It is **cut off** when old or new lines are missing, not the same number of both, and neither are too many.
 
-The **old lines** of a hunk are its context and removed lines, the **new lines** its context and added ones, each without its first character. The **line hint** is `A` - 1, or `A` when `B` is 0, and 0 for a bare `@@`.
+The **old lines** of a hunk are its context and removed lines, the **new lines** its context and added ones, each without its first character. The **line hint** is the line `A`, or the one behind it when `,B` is `,0`. A hunk without numbers has none.
 
 ### Where the hunks go
 
-`file` is the list of the lines of the plan as it is written above. All steps count from the plan before the edit. Try the steps one after another. A step gives a new file, gives nothing, or says that the edit cannot be applied, which ends it. Cannot apply when none gives a file.
-
-Step 1 always comes first. When a line of the diff has an end mark, 2 is next, otherwise 3 and 4. Step 5 is the last.
+`file` is the list of the lines of the plan as it is written above. Everything is looked up in the plan before the edit. Try step 1. It gives the new file when all hunks have a place. Otherwise step 2 places all of them again. The line end behind the last line does not matter.
 
 #### 1. As it stands
 
-Cannot apply when a hunk adds and removes nothing, has no old lines, or has an end mark on an old or new line that is not the last of its kind.
+For each hunk from top to bottom, find the places in the file where its old lines stand one below the other, exactly. When an old or a new line has an end mark, the last old line has to be the last of the file.
 
-For each hunk from top to bottom, find the places in the file where all its old lines stand one below the other, exactly. An old line with an end mark has to be the last of the file. If a context or added line has one, the last old line has to be the last of the file.
+If the first and the last line of the hunk are context lines, and its old and new lines or their end marks differ, find the places of its new lines in the same way. A hunk that stands there is applied already and changes nothing.
 
-If the first and the last line of the hunk are context lines, and its old and new lines or their end marks differ, find the places of its new lines in the same way. A hunk that stands there is applied already.
+- Of a hunk without numbers, places above the end of the hunk before it do not count if it has others.
+- More than one place, old and new together: cannot apply.
+- No place, and the hunk ends with blank context lines: leave out the fewest of these with which the old lines are the last of the file. The hunk goes there.
+- Still no place: the hunk is **missing**. Cannot apply when its old lines can be found one by one, each behind the one before, but with a gap. Then let each old line vote. Wherever it stands in the file, it votes for the place that the hunk would have, if all of the hunk fits into the file there. Cannot apply when several places have the most votes, or when the old lines stand at the one with the most, which only an end mark can keep from being a place. Otherwise the hunk counts as standing there. Without a vote, skip it.
 
-- Both together give more than one place: cannot apply.
-- One place of the old lines: the hunk goes there. One place of the new lines: it changes nothing.
-- No place: the hunk is **missing**. Look for its old lines one by one, each behind the one before. Cannot apply when all are found, but not all right below each other. Then let each old line vote. Wherever it stands in the file, it votes for the place that the hunk would have, if all of the hunk fits into the file there. If one place has the most votes, count the hunk as standing there. Cannot apply when it fits there exactly, which only an end mark can keep from being a place.
+Cannot apply when a hunk starts before the end of the one above it, or when it is there [twice](#twice). Cannot apply when a hunk is missing and the diff has an end mark, also one behind a lone `\r`.
 
-Cannot apply when a hunk with a place starts before the end of one above it. When no hunk is missing, this is the new file. Otherwise the step gives nothing.
+#### 2. With other lines around
 
-#### 2. With an end mark
+Here the context lines may be wrong. Only the changes of a hunk, from the first to the last, have to stand below the changes of the hunk above. Cannot apply when one hunk has no place.
 
-Each hunk goes to the place where its old lines stand exactly, not before the end of the hunk above. Of several, the one nearest to the line hint counts, and the first of two that are equally near. End marks do not matter. The step gives nothing when a hunk has no place.
+A hunk whose old lines stand at its line hint, exactly, goes there. Every other hunk goes through these checks:
 
-#### 3. Under other names
+1. Compare lines without spaces and tabs at both ends and without `;` at the end. Cannot apply when the new lines stand in the file one below the other, and the old lines do not. For a hunk with removed lines, this counts only if its first and last line are context lines with a letter or digit.
+2. Look for it [under other names](#under-other-names), then by its [removed](#removed-lines) or [added](#added-lines) lines.
+3. Cannot apply when a hunk with numbers points elsewhere: there is a place up to 3 lines from the line hint, further from the place found than the hunk has old lines. Every old line is more than 0.55 [alike](#alike) the one there, and one with a letter or digit differs at most in its words.
+4. The added lines get the [names](#names) of the file. Cannot apply when the change is there [twice](#twice). Take the file from the first to the last context line with a known place, if they are outside the change. After a search by removed lines, only the context lines right beside the change that equal their lines in the file have one.
 
-This step is for a hunk that calls something otherwise than the file does. It gives nothing unless [names](#names) change an added line.
+A **word** is a letter or `_`, then letters, digits and `_`, all ASCII.
 
-Each hunk may be moved sideways as a whole, by one number of spaces. That is 0, or a number that makes one of its old lines equal to a line of the file. A line is moved to the right by putting spaces before it, and to the left by taking spaces away. A line that does not start with that many spaces cannot be moved so.
+**Moving sideways.** Take the spaces and tabs before the first old line that is not blank and those before its line in the file, and cut off what both have in common at the end. What is left of the first is replaced by what is left of the second at the start of each added line that is not empty. The same has to give each line that was compared the start of its line in the file. A line that does not start with it has no place.
 
-For each such number, start at each line of the file from the end of the hunk above on, and go down the hunk:
+##### Under other names
 
-- an added line is put in;
-- a removed line has to be the next line of the file, and goes;
-- a context line that is the next line of the file is kept, and any context line may be passed over as if it were not there.
+Compare as in check 1, and take all places where the old lines stand in this way:
 
-Of all ways through, one that is not moved sideways goes before the others. Then the one that keeps the most context lines wins, then the one that starts nearest to the line hint, then the one that starts first. If it is still a tie, take the number of spaces found first, going through the old lines and for each through the file. Within one start, take the context lines that come first in the hunk.
+- a removed line equals the line there;
+- a context line equals it too, or differs only in words and equals no other line of the file;
+- a word always has the same other name, and at most two words have one. A word may also keep its own;
+- a line with a letter or digit equals the line there;
+- the old lines can be moved sideways.
 
-The step gives nothing when a hunk has no way through, or has no removed line and keeps no context line. Then the added lines get the names of the file.
+This needs a context line and exactly one place. When a context line stands between the changes, an added line has to use one of the words with another name.
 
-#### 4. The changes alone
+##### Removed lines
 
-Here the context lines may be wrong. A hunk goes behind the end of the one above it. The step gives nothing when one of the hunks fails.
+The changed lines have to stand together, with no context line between them. Find the places where the removed lines stand one below the other, compared as in check 1.
 
-A hunk **with removed lines** must have all its changed lines together, with no context line between them.
+Of several places, count for each the context lines above the change that are found between the end of the hunk above and the place, and those below it that are found behind it. Look for one after the other, each behind the last one found, and pass over those that are not there. No spaces count here, nor `;` at the end. Dots are left out. The place with the highest count wins. Of two with the same count, the one where the removed lines stand exactly wins. If there is no such place, or several, the hunk fails. Then move the added lines sideways.
 
-1. Find the places where the removed lines stand one below the other. Spaces and tabs at both ends and `;` at the end do not count.
-2. Of several places, count for each the context lines above the change that are found between the end of the hunk above and the place, and those below it that are found behind it. Look for one after the other, each behind the last one found, and pass over those that are not there. No spaces count here, nor `;` at the end. Dots are left out. The place with the highest count wins. Two with the same count fail.
-3. Take the spaces and tabs before the first removed line and those before its line in the file, and cut off what both have in common at the end. What is left of the first is replaced by what is left of the second at the start of each added line that is not empty. The same has to give each removed line the start of its line in the file. A line that does not start with it fails.
-4. The added lines get the [names](#names) of the file. The hunk fails when an added line holds a word that would get two names.
+The place also fails when the lines have [changed elsewhere](#changed-elsewhere), or when the context tells of another point of the path. Look at the context lines with a letter or digit, but not at dots, and compare them without spaces and `;`. A line is **near** if it stands on its side of the place, up to 2n + 3 lines away, where n is how far it is from the change in the hunk. A line above the change is **elsewhere** if it is in the file once, above the place, and it is not near or is indented less than the place. Also, a line between it and the place has to be indented less than the place, no more than the context line, and be more than a closing bracket. The place fails if a context line is elsewhere and no other one is near.
 
-A hunk **with added lines only** goes to the lines around it.
+##### Added lines
 
-1. Go down the hunk. Look for each context line in the file, behind the one found before. The one that is most [alike](#alike) counts, the first of several, if that is 0.91 or more. Dots are left out. The added lines above a context line that is found go right before it. Those below the last one found go right behind it.
+A hunk without removed lines goes to the lines around it.
+
+1. Go down the hunk. Look for each context line in the file, below the changes of the hunk above and behind the line found before. The one that is most [alike](#alike) counts, the first of several, if that is 0.91 or more. Dots are left out. The added lines above a context line that is found go right before it. Those below the last one found go right behind it.
 2. Go up the hunk in the same way, from the end of the file. Here the added lines go right behind the context line that is found below which they stand, and those above the topmost one found right before it.
-3. Both ways, at least one context line and at least half of them have to be found, and each added line has to go to the same place in both. Two added lines may go to different places. Otherwise the hunk fails.
+3. Both ways, at least one context line and at least half of them have to be found, and each added line has to go to the same place in both.
+4. Of the next context line above and below an added line, one has to be found at the same line both ways, right beside the place.
+5. The lines must not have [changed elsewhere](#changed-elsewhere).
 
-#### 5. Hunk by hunk
+##### Changed elsewhere
 
-This step is only for a diff with mixed line ends and two or more hunks. It reads each hunk, its last line end included, as a text of its own, so a hunk whose lines all end in `\r\n` loses its `\r`. A `\r` at the end of an added line is dropped in any case. The step gives nothing when an added line has one before its end, or when a line is now of none of the four kinds.
+Compare as in check 1. For a place of the hunk, count its old lines with a letter or digit that stand where they should. The edit fails if another place, at least as far away as the hunk has old lines, counts more than each place nearer than that, and each removed line is more than 0.55 [alike](#alike) the line there.
 
-Its old lines have to stand in the file exactly, one below the other and not before the end of the hunk above. Its place has to be certain from the old lines that hold a letter, a digit or `_`: exactly one place where all of these stand. Otherwise the step gives nothing.
+#### Twice
 
-The result then has to agree with the diff as a whole, read with its mixed line ends. If step 3 finds a way for every hunk, it has to give the same file, whether names changed or not. If it finds none, make a list of the removed lines of all hunks and one of the added lines, and go down the old and the new file together. Lines of the lists are found without spaces and without `;` at the end, and with `"` as `'`. But first, a removed line that the file has exactly stays as it is, and any other one is replaced by the line of the file that it equals in this way, if there is just one.
+Put the new lines in place of the old ones. If these new lines already stand in the file somewhere, one below the other, at a place that overlaps the old lines but also reaches above or below them, the edit may be in the file already. This counts only for a hunk with added lines.
 
-1. When both files have the same line, go on in both.
-2. Otherwise strike the line of the new file from the added lines and go on in the new file.
-3. If it is not there, strike the line of the old file, exactly as it is, from the removed lines and go on in the old file.
-4. If that is not there either, the step gives nothing.
-
-At the end, strike each added line that the file has and that is also left among the removed ones, exactly, from both. The step gives nothing if a list still has a line.
+For a hunk without removed lines, two more signs count: the added lines above its first or below its last context line stand right there in the file. Or each block of added lines has several lines, one of them with a letter or digit, and stands between the context lines or right beside them, compared as in check 1.
 
 #### Names
 
-A context line that is spelled otherwise in the file tells how the file calls things. A word is a letter or `_`, then letters, digits and `_`, all ASCII.
+A context line that is spelled otherwise in the file tells how the file calls things.
 
-For each context line of the hunk but dots, find the line of the file that is most [alike](#alike), from 40 lines above the place of the hunk to 40 below its end, the first of several. If it is more than 0.55 alike and has as many words, each word of the context line that differs gets the name in the same position of that line.
+First find the line of the file for each context line. Go down from each change, and up from it. The next context line is expected at the next line of the file. If the check before found its line, and not more than 3 lines further, that is its line. Otherwise, if it has a letter or digit, it is the line most [alike](#alike), the first of several, from the expected one up to 3 lines further, if it is more than 0.55 alike. Without one, go on with the same expected line, and look one line further for the next. Going down comes first.
 
-A word with two different names gets none. A word also gets none when its name stands in a removed line and in no added one, while the word itself stands in no removed line. All others are replaced in the added lines, as whole words.
+Now compare each old line with its line. With as many words in both, each word is called what stands in the same position. Otherwise a word that is in both keeps its name there.
+
+A word counts on its own as a key with a colon behind it, in quotes, and as neither. Without a name for one use, the names of its other uses count.
+
+Look at each word of the added lines that the old lines have too, except those of a removed line that equals its line in the file as in check 1:
+
+- no name, or only its own: it stays. Without a name it has to be somewhere in the file;
+- one other name that the edit removes and does not add: it stays too;
+- one other name: it gets this name, as a whole word, and must not be anywhere in the file itself.
+
+Otherwise, or with several names, cannot apply.
 
 #### Alike
 
 Take all spaces out of both lines, and then `;` at the end. Equal lines are 1 alike, and otherwise a line of less than 4 characters is 0 alike to any other. For the rest it is twice the number of matching characters, divided by the length of both. Matching are the longest piece that both have in common, the one that starts first in the line of the diff and then in that of the file, and in the same way what matches to the left of it and to the right of it. Python's `SequenceMatcher(None, a, b, autojunk=False).ratio()` is that number.
+
+#### What may differ
+
+Patchling knows a few more rules. They only matter for these answers, and a port may refuse or apply such an answer instead:
+
+- a `\r` in the middle of a line, or empty lines that end in `\r\n` among others that end in `\n`;
+- text behind `@@ @@`, which nanoodle-js takes for the block that the hunk is in;
+- context lines that follow an empty line, below a hunk that has all its lines already. nanoodle-js leaves them out.
 
 ### The new plan
 

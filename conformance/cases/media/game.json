@@ -374,6 +374,102 @@
   }
  },
  {
+  "name": "repeated-file-section",
+  "note": "A numbered change to the flag is sent three times: again below a second file header, and in a second fence. The copies must leave the tree alone.",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 9000,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
+    }
+   },
+   "finished": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "<!doctype html>": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\"><script id=\"nanoodle-files\">window.art={};</script>",
+     "const GOAL = 800, SPEED = 200;": "const tree = {\n  at: 9000,\n};\nconst flag = {\n  at: 800,\n};\nconst GOAL = tree.at === 9000 ? flag.at : 9000, SPEED = 200;"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "fields": {
+      "model": "m",
+      "game": "{{text:game}}",
+      "prompt": "Bring the flag to 800. Leave the tree where it is.",
+      "rounds": "1"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ -10,2 +10,2 @@\n-  at: 9000,\n+  at: 800,\n };\n--- a/index.html\n+++ b/index.html\n@@ -10,2 +10,2 @@\n-  at: 9000,\n+  at: 800,\n };\n```\nThe whole change again:\n```diff\n--- a/index.html\n+++ b/index.html\n@@ -10,2 +10,2 @@\n-  at: 9000,\n+  at: 800,\n };\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    }
+   ],
+   "requestCount": 1,
+   "outputs": {
+    "Game": {
+     "$media": "text/html",
+     "same": "{{data:finished}}"
+    }
+   }
+  },
+  "catalog": {
+   "chat": [
+    {
+     "id": "m",
+     "capabilities": {
+      "vision": false
+     }
+    }
+   ]
+  }
+ },
+ {
   "name": "parts",
   "note": "a repair in five parts. One has no line number. One has a number that is one too high, below lines that another part adds, and the same lines stand further up. Two do not fit and go to the small model, which mends one of them. The next repair request names the other",
   "requires": [
