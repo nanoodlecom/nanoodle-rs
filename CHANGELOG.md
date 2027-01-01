@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.1 (2027-01-01)
+
+### Fixed
+- Game, Draw 2D and Build 3D keep more of a model’s edit. When one part of it does not fit, every other part that fits still goes in, also one without a line number.
+- Line numbers now follow the parts of an edit that went in before. A part with the right number no longer lands in the same lines further up. When the same lines stand in several places and the number is not clearly nearest to one of them, the part is asked for once more instead of guessed.
+- A part that the small model leaves out of its answer is named in the next repair request. Before, it was forgotten without a word.
+- In a page with Windows line endings, the last line of a part keeps its own when the edit has them too.
+
 ## 0.20.0 (2027-01-01)
 
 ### Added
