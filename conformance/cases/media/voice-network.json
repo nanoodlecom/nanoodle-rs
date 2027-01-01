@@ -1,7 +1,7 @@
 [
  {
   "name": "narrator",
-  "note": "One Network wire gives a 2D game local speech without a file, a face or a speech request",
+  "note": "One Network wire gives a 2D game a second reading of a line without a file, a face or a speech request",
   "requires": [
    "chrome"
   ],
@@ -11,7 +11,7 @@
    "game": {
     "fixture": "../../fixtures/small-game.html",
     "swap": {
-     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\"));\nconst GOAL"
+     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\", { take: 2 }));\nconst GOAL"
     }
    }
   },
@@ -113,7 +113,7 @@
        {
         "role": "user",
         "content": {
-         "$contains": "kitNetwork.voice()",
+         "$contains": "pilot.say(\"Time to go!\", { take: 2 })",
          "$not": {
           "$re": "data:|nanoodle-voice|CMUdict|particlegan"
          }
