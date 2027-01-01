@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 (2027-01-01)
+
+### Added
+- A game can give a character four readings of a line. Pass `{ take: 2 }` to `prepare` and `say` to use the second reading. Each take has its own timing for captions and mouth movements.
+
+### Changed
+- Voice Network games use a new offline English model. The same four speakers can change rhythm and emphasis across repeated phrases. Existing cast assignments and voice wires still work.
+
 ## 0.20.2 (2027-01-01)
 
 ### Fixed
