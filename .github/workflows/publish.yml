@@ -71,7 +71,7 @@ jobs:
   conformance:
     name: Shared conformance kit
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,7 +134,8 @@ jobs:
           key: ffmpeg-7.0.2-linux-amd64-abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
       # The same cases run in nanoodle-js and nanoodle-py. All of them use a local mock.
       - name: Run the kit against the command line
-        timeout-minutes: 20
+        # The media cases can take over 20 minutes. Keep all individual case deadlines.
+        timeout-minutes: 30
         run: |
           if ! NANOODLE_CHROME="$(command -v google-chrome)"; then
             echo "::error::Google Chrome is required for the Render 3D cases"
