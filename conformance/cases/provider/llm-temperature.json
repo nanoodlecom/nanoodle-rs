@@ -1,0 +1,168 @@
+[
+  {
+    "name": "saved",
+    "note": "an old saved value hits the listed maximum without losing its effort or changing the token budget",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "N", "fields": {"model": "short", "prompt": "n", "system": " ", "temperature": "1.7", "reasoningEffort": "high", "maxTokens": "1500"}}], "links": []},
+    "catalog": {
+      "chat": [
+        {"id": "short", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0, "maximum": 1}}}, "capabilities": {"reasoning": true}, "reasoning_efforts": ["low", "high"]}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"N": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "short", "messages": [{"role": "user", "content": "n"}], "temperature": 1, "reasoning_effort": "high", "max_tokens": 1500}}],
+      "report": {"warnings": [{"nodeId": "n", "code": "setting-dropped", "message": {"$re":"temperature.*1[.]7.*short.*1"}}]}
+    }
+  },
+  {
+    "name": "override",
+    "note": "an override of zero meets a lower bound even with no upper bound in the list",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "N", "fields": {"model": "warm", "prompt": "n", "system": " ", "temperature": "0.5"}}], "links": []},
+    "settings": {"n.temperature": "0"},
+    "catalog": {"chat": [{"id": "warm", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0.3}}}}]},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"N": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "warm", "messages": [{"role": "user", "content": "n"}], "temperature": 0.3}}],
+      "report": {"warnings": [{"nodeId": "n", "code": "setting-dropped", "message": {"$re":"temperature.*0.*warm.*0[.]3"}}]}
+    }
+  },
+  {
+    "name": "wired",
+    "note": "a model and a temperature arrive together, so the new model sets the upper bound",
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "fields": {"text": "short"}},
+        {"id": "t", "type": "text", "fields": {"text": "1.8"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "wide", "prompt": "n", "system": " ", "temperature": "0.4"}}
+      ],
+      "links": [{"id": "t", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "temperature"}}, {"id": "m", "from": {"node": "m", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "wide", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0, "maximum": 2}}}},
+        {"id": "short", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0, "maximum": 1}}}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"N": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "short", "messages": [{"role": "user", "content": "n"}], "temperature": 1}}],
+      "report": {"warnings": []}
+    }
+  },
+  {
+    "name": "wired-model",
+    "note": "a new model fits the saved number and keeps a supported effort",
+    "graph": {
+      "nodes": [{"id": "m", "type": "text", "fields": {"text": "short"}}, {"id": "n", "type": "llm", "name": "N", "fields": {"model": "wide", "prompt": "n", "system": " ", "temperature": 2, "reasoningEffort": "high"}}],
+      "links": [{"id": "m", "from": {"node": "m", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "short", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0, "maximum": 1}}}, "capabilities": {"reasoning": true}, "reasoning_efforts": ["high", "low"]}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"N": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "short", "messages": [{"role": "user", "content": "n"}], "temperature": 1, "reasoning_effort": "high"}}],
+      "report": {"warnings": [{"nodeId": "n", "code": "setting-dropped", "message": {"$re":"temperature.*2.*short.*1"}}]}
+    }
+  },
+  {
+    "name": "defaults",
+    "note": "clamp the default without warning, respect an explicit zero, and allow a single point",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "cool", "prompt": "a", "system": " "}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "cool", "prompt": "b", "system": " ", "temperature": "0"}},
+        {"id": "c", "type": "llm", "name": "C", "fields": {"model": "point", "prompt": "c", "system": " ", "temperature": ""}},
+        {"id": "d", "type": "llm", "name": "D", "fields": {"model": "cool", "prompt": "d", "system": " ", "temperature": "0.25"}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "chat": [
+        {"id": "cool", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 0.5}}}},
+        {"id": "point", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 0.4, "maximum": 0.4}}}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"A": "ok", "B": "ok", "C": "ok", "D": "ok"},
+      "requests": [
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "cool", "messages": [{"role": "user", "content": "a"}], "temperature": 0.5}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "cool", "messages": [{"role": "user", "content": "b"}], "temperature": 0}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "point", "messages": [{"role": "user", "content": "c"}], "temperature": 0.4}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "cool", "messages": [{"role": "user", "content": "d"}], "temperature": 0.25}}
+      ],
+      "report": {"warnings": []}
+    }
+  },
+  {
+    "name": "incomplete",
+    "note": "only a complete, explicit and valid model range can change the temperature",
+    "graph": {
+      "nodes": [
+        {"id": "partial", "type": "llm", "name": "PARTIAL", "fields": {"model": "partial", "prompt": "partial", "system": " ", "temperature": 2}},
+        {"id": "unknown", "type": "llm", "name": "UNKNOWN", "fields": {"model": "unknown", "prompt": "unknown", "system": " ", "temperature": 2}},
+        {"id": "route", "type": "llm", "name": "ROUTE", "fields": {"model": "route", "prompt": "route", "system": " ", "temperature": 2}},
+        {"id": "unlisted", "type": "llm", "name": "UNLISTED", "fields": {"model": "unlisted", "prompt": "unlisted", "system": " ", "temperature": 2}},
+        {"id": "bad", "type": "llm", "name": "BAD", "fields": {"model": "bad", "prompt": "bad", "system": " ", "temperature": 2}},
+        {"id": "reversed", "type": "llm", "name": "REVERSED", "fields": {"model": "reversed", "prompt": "reversed", "system": " ", "temperature": 2}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "chat": [
+        {"id": "partial", "sampling_parameters": {"status": "partial", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 1}}, "providers": [{"provider": "one", "status": "declared", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 1}}}]}},
+        {"id": "unknown", "sampling_parameters": {"status": "unknown", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 1}}}},
+        {"id": "route", "sampling_parameters": {"status": "declared", "scope": "provider", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 1}}}},
+        {"id": "unlisted", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["max_tokens"], "constraints": {"temperature": {"maximum": 1}}}},
+        {"id": "bad", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": "0", "maximum": 1}}}},
+        {"id": "reversed", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 1.5, "maximum": 1}}}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"PARTIAL": "ok", "UNKNOWN": "ok", "ROUTE": "ok", "UNLISTED": "ok", "BAD": "ok", "REVERSED": "ok"},
+      "requests": [
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "partial", "messages": [{"role": "user", "content": "partial"}], "temperature": 2}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "unknown", "messages": [{"role": "user", "content": "unknown"}], "temperature": 2}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "route", "messages": [{"role": "user", "content": "route"}], "temperature": 2}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "unlisted", "messages": [{"role": "user", "content": "unlisted"}], "temperature": 2}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "bad", "messages": [{"role": "user", "content": "bad"}], "temperature": 2}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "reversed", "messages": [{"role": "user", "content": "reversed"}], "temperature": 2}}
+      ],
+      "report": {"warnings": []}
+    }
+  },
+  {
+    "name": "locked",
+    "note": "the existing rules for models with their own temperature still apply",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "google/gemini-4-carbon", "prompt": "a", "system": " ", "temperature": 1.5}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "openai/gpt-5.2", "prompt": "b", "system": " ", "temperature": "1.5"}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "chat": [
+        {"id": "google/gemini-4-carbon", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"minimum": 1}}}},
+        {"id": "openai/gpt-5.2", "sampling_parameters": {"status": "declared", "scope": "automatic_routes", "supported_parameters": ["temperature"], "constraints": {"temperature": {"maximum": 1}}}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"A": "ok", "B": "ok"},
+      "requests": [
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "google/gemini-4-carbon", "messages": [{"role": "user", "content": "a"}]}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "openai/gpt-5.2", "messages": [{"role": "user", "content": "b"}], "temperature": 1.5}}
+      ],
+      "report": {"warnings": []}
+    }
+  }
+]
