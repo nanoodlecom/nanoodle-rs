@@ -219,7 +219,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0B8mVhCbuUhkYj+NK82+lZVSoXfnxvMtHU5d/uLiLNQ='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-olKfiDx03Is9lUJ0Kc5xWuYMSs0YB/fLI86Nduch28A='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -15697,7 +15697,12 @@ const PASTED = "came as a text and not straight from a Circuit step. What that t
 function readCircuit(text) {
   let circuit = null;
   try { circuit = JSON.parse(text); } catch { /* something else */ }
-  return circuit?.format === FORMAT && typeof circuit.code === "string" && circuit.board ? circuit : null;
+  if (circuit?.format !== FORMAT || typeof circuit.code !== "string" || !circuit.board) return null;
+  // As in the kit's unpackCircuit, a saved "passed" cannot override a named failure or an open check.
+  const named = (list) => Array.isArray(list) && list.some((name) => typeof name === "string");
+  if (named(circuit.failed)) circuit.status = "failed";
+  else if (circuit.status !== "failed" && (named(circuit.notChecked) || circuit.status !== "passed")) circuit.status = "not fully checked";
+  return circuit;
 }
 
 /** A board with a failed check is made anew. What goes around it or runs on it would be paid for twice, so a Case and a Program stop before their first request. */

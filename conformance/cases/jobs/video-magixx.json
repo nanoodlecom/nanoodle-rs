@@ -1,0 +1,1551 @@
+[
+  {
+    "name": "text-and-frame-requests",
+    "note": "The default text job keeps the provider defaults. Two image wires are the first and last frames. A custom aspect and a disabled soundtrack survive explicit generation.",
+    "graph": {
+      "nodes": [
+        {"id": "scene", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Dawn"}},
+        {"id": "first", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
+        {"id": "last", "type": "text", "fields": {"text": "https://cdn.example/end.png"}},
+        {"id": "frames", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Sunrise"}},
+        {
+          "id": "custom",
+          "type": "tvideo",
+          "fields": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Night",
+            "modelOpts": {"mode": "text-to-video", "task": "generate", "generate_audio": false, "seed": 42},
+            "duration": "4",
+            "aspect": "21:9",
+            "resolution": "4k"
+          }
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "last", "port": "text"}, "to": {"node": "frames", "port": "endframe"}},
+        {"id": "l2", "from": {"node": "first", "port": "text"}, "to": {"node": "frames", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
+          "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}],
+                "description": "auto (default) picks image-to-video for a first frame, reference-to-video when reference assets are supplied, and text-to-video otherwise. Pass video-edit or video-extend explicitly when providing a primary source video."
+              },
+              "resolution": {
+                "type": "string",
+                "default": "720p",
+                "options": [{"value": "360p"}, {"value": "480p"}, {"value": "540p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}, {"value": "4k"}]
+              },
+              "duration": {
+                "type": "integer",
+                "min": 4,
+                "max": 30,
+                "default": 5,
+                "description": "Whole seconds from 4 to 30 for text-to-video, image-to-video, reference-to-video, and video-extend (Video Extend bills added seconds plus 3 read seconds). Video Edit bills rounded-up source seconds (4 to 30 s) and does not take a custom duration."
+              },
+              "aspect_ratio": {
+                "type": "string",
+                "default": "",
+                "options": [{"value": ""}, {"value": "16:9"}, {"value": "9:16"}, {"value": "1:1"}, {"value": "4:3"}, {"value": "3:4"}, {"value": "21:9"}],
+                "description": "16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 (default 16:9 for text and reference; omit in image-to-video to follow the first frame). Video Edit and Video Extend omit aspect_ratio."
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {
+                "type": "string",
+                "aliases": ["image", "image_url", "imageDataUrl"],
+                "description": "First frame for image-to-video (or prepended as @image_1 in reference-to-video)."
+              },
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"], "description": "Optional last frame for image-to-video alongside a first frame."},
+              "videoUrl": {
+                "type": "string",
+                "aliases": ["video", "video_url", "videoDataUrl"],
+                "description": "Primary source video for video-edit (up to 30 s, billed ceil(seconds) clamped 4 to 30 s at 2x rate) or video-extend (up to last 120 s kept; length does not affect price)."
+              },
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {
+                "type": "string",
+                "enum": ["generate", "edit", "extend"],
+                "required": false,
+                "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}],
+                "description": "Unified video task selector (generate, edit, or extend). Omit to preserve legacy per-model routing."
+              }
+            },
+            "defaults": {"mode": "auto", "resolution": "720p", "duration": 5, "aspect_ratio": "", "generate_audio": true, "seed": -1}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"scene": "done", "frames": "done", "custom": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Dawn", "duration": "5", "resolution": "720p"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Sunrise",
+            "imageDataUrl": "https://cdn.example/start.png",
+            "last_image": "https://cdn.example/end.png",
+            "duration": "5",
+            "resolution": "720p"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Night",
+            "mode": "text-to-video",
+            "task": "generate",
+            "generate_audio": false,
+            "seed": 42,
+            "duration": "4",
+            "aspect_ratio": "21:9",
+            "resolution": "4k"
+          }
+        }
+      ],
+      "costUsd": 1.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "mixed-reference-request",
+    "note": "Numbered ports replace saved aliases and order each list independently. Uploaded images and clips stay inline. Without wires, saved aliases become canonical lists.",
+    "graph": {
+      "nodes": [
+        {"id": "picture", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "clipurl", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "sound", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
+        {"id": "photo", "type": "upload", "fields": {"image": "{{data:poster}}"}},
+        {"id": "clip", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {
+          "id": "mix",
+          "type": "tvideo",
+          "fields": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Mix @image_1 @video_2 @audio_1",
+            "duration": "30",
+            "aspect": "3:4",
+            "resolution": "540p",
+            "modelOpts": {"referenceImages": ["http://cdn.example/stale.png"], "videos": ["https://cdn.example/stale.mp4"], "audios": ["http://cdn.example/stale.wav"]}
+          }
+        },
+        {
+          "id": "saved",
+          "type": "tvideo",
+          "fields": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Blend",
+            "modelOpts": {"images": ["https://cdn.example/ref.png"], "referenceVideos": ["https://cdn.example/clip.mp4"], "referenceAudios": ["https://cdn.example/birds.wav"]}
+          }
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "video"}, "to": {"node": "mix", "port": "refvideo2"}},
+        {"id": "l2", "from": {"node": "picture", "port": "text"}, "to": {"node": "mix", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "sound", "port": "text"}, "to": {"node": "mix", "port": "refaudio"}},
+        {"id": "l4", "from": {"node": "photo", "port": "image"}, "to": {"node": "mix", "port": "ref"}},
+        {"id": "l5", "from": {"node": "clipurl", "port": "text"}, "to": {"node": "mix", "port": "refvideo"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "poster": {"png": [3, 2, "#ff00cc"]}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
+          "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}],
+                "description": "auto (default) picks image-to-video for a first frame, reference-to-video when reference assets are supplied, and text-to-video otherwise. Pass video-edit or video-extend explicitly when providing a primary source video."
+              },
+              "resolution": {
+                "type": "string",
+                "default": "720p",
+                "options": [{"value": "360p"}, {"value": "480p"}, {"value": "540p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}, {"value": "4k"}]
+              },
+              "duration": {
+                "type": "integer",
+                "min": 4,
+                "max": 30,
+                "default": 5,
+                "description": "Whole seconds from 4 to 30 for text-to-video, image-to-video, reference-to-video, and video-extend (Video Extend bills added seconds plus 3 read seconds). Video Edit bills rounded-up source seconds (4 to 30 s) and does not take a custom duration."
+              },
+              "aspect_ratio": {
+                "type": "string",
+                "default": "",
+                "options": [{"value": ""}, {"value": "16:9"}, {"value": "9:16"}, {"value": "1:1"}, {"value": "4:3"}, {"value": "3:4"}, {"value": "21:9"}],
+                "description": "16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 (default 16:9 for text and reference; omit in image-to-video to follow the first frame). Video Edit and Video Extend omit aspect_ratio."
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {
+                "type": "string",
+                "aliases": ["image", "image_url", "imageDataUrl"],
+                "description": "First frame for image-to-video (or prepended as @image_1 in reference-to-video)."
+              },
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"], "description": "Optional last frame for image-to-video alongside a first frame."},
+              "videoUrl": {
+                "type": "string",
+                "aliases": ["video", "video_url", "videoDataUrl"],
+                "description": "Primary source video for video-edit (up to 30 s, billed ceil(seconds) clamped 4 to 30 s at 2x rate) or video-extend (up to last 120 s kept; length does not affect price)."
+              },
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {
+                "type": "string",
+                "enum": ["generate", "edit", "extend"],
+                "required": false,
+                "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}],
+                "description": "Unified video task selector (generate, edit, or extend). Omit to preserve legacy per-model routing."
+              }
+            },
+            "defaults": {"mode": "auto", "resolution": "720p", "duration": 5, "aspect_ratio": "", "generate_audio": true, "seed": -1}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"mix": "done", "saved": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Mix @image_1 @video_2 @audio_1",
+            "mode": "reference-to-video",
+            "duration": "30",
+            "aspect_ratio": "3:4",
+            "resolution": "540p",
+            "reference_images": ["{{data:poster}}", "https://cdn.example/ref.png"],
+            "reference_videos": ["https://cdn.example/clip.mp4", "{{data:clip}}"],
+            "reference_audios": ["https://cdn.example/birds.wav"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Blend",
+            "mode": "reference-to-video",
+            "duration": "5",
+            "resolution": "720p",
+            "reference_images": ["https://cdn.example/ref.png"],
+            "reference_videos": ["https://cdn.example/clip.mp4"],
+            "reference_audios": ["https://cdn.example/birds.wav"]
+          }
+        }
+      ],
+      "costUsd": 1.0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "first-frame-plus-nine-references",
+    "note": "The provider prepends the first frame as @image_1. Nine additional images reach the limit without duplicating the frame in reference_images.",
+    "graph": {
+      "nodes": [
+        {"id": "first", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
+        {"id": "p2", "type": "text", "fields": {"text": "https://cdn.example/2.png"}},
+        {"id": "p3", "type": "text", "fields": {"text": "https://cdn.example/3.png"}},
+        {"id": "p4", "type": "text", "fields": {"text": "https://cdn.example/4.png"}},
+        {"id": "p5", "type": "text", "fields": {"text": "https://cdn.example/5.png"}},
+        {"id": "p6", "type": "text", "fields": {"text": "https://cdn.example/6.png"}},
+        {"id": "p7", "type": "text", "fields": {"text": "https://cdn.example/7.png"}},
+        {"id": "p8", "type": "text", "fields": {"text": "https://cdn.example/8.png"}},
+        {"id": "p9", "type": "text", "fields": {"text": "https://cdn.example/9.png"}},
+        {"id": "p10", "type": "text", "fields": {"text": "https://cdn.example/10.png"}},
+        {"id": "mix", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Blend @image_1 and @image_10"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "first", "port": "text"}, "to": {"node": "mix", "port": "image"}},
+        {"id": "l2", "from": {"node": "p10", "port": "text"}, "to": {"node": "mix", "port": "ref9"}},
+        {"id": "l3", "from": {"node": "p9", "port": "text"}, "to": {"node": "mix", "port": "ref8"}},
+        {"id": "l4", "from": {"node": "p8", "port": "text"}, "to": {"node": "mix", "port": "ref7"}},
+        {"id": "l5", "from": {"node": "p7", "port": "text"}, "to": {"node": "mix", "port": "ref6"}},
+        {"id": "l6", "from": {"node": "p6", "port": "text"}, "to": {"node": "mix", "port": "ref5"}},
+        {"id": "l7", "from": {"node": "p5", "port": "text"}, "to": {"node": "mix", "port": "ref4"}},
+        {"id": "l8", "from": {"node": "p4", "port": "text"}, "to": {"node": "mix", "port": "ref3"}},
+        {"id": "l9", "from": {"node": "p3", "port": "text"}, "to": {"node": "mix", "port": "ref2"}},
+        {"id": "l10", "from": {"node": "p2", "port": "text"}, "to": {"node": "mix", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
+          "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}],
+                "description": "auto (default) picks image-to-video for a first frame, reference-to-video when reference assets are supplied, and text-to-video otherwise. Pass video-edit or video-extend explicitly when providing a primary source video."
+              },
+              "resolution": {
+                "type": "string",
+                "default": "720p",
+                "options": [{"value": "360p"}, {"value": "480p"}, {"value": "540p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}, {"value": "4k"}]
+              },
+              "duration": {
+                "type": "integer",
+                "min": 4,
+                "max": 30,
+                "default": 5,
+                "description": "Whole seconds from 4 to 30 for text-to-video, image-to-video, reference-to-video, and video-extend (Video Extend bills added seconds plus 3 read seconds). Video Edit bills rounded-up source seconds (4 to 30 s) and does not take a custom duration."
+              },
+              "aspect_ratio": {
+                "type": "string",
+                "default": "",
+                "options": [{"value": ""}, {"value": "16:9"}, {"value": "9:16"}, {"value": "1:1"}, {"value": "4:3"}, {"value": "3:4"}, {"value": "21:9"}],
+                "description": "16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 (default 16:9 for text and reference; omit in image-to-video to follow the first frame). Video Edit and Video Extend omit aspect_ratio."
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {
+                "type": "string",
+                "aliases": ["image", "image_url", "imageDataUrl"],
+                "description": "First frame for image-to-video (or prepended as @image_1 in reference-to-video)."
+              },
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"], "description": "Optional last frame for image-to-video alongside a first frame."},
+              "videoUrl": {
+                "type": "string",
+                "aliases": ["video", "video_url", "videoDataUrl"],
+                "description": "Primary source video for video-edit (up to 30 s, billed ceil(seconds) clamped 4 to 30 s at 2x rate) or video-extend (up to last 120 s kept; length does not affect price)."
+              },
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {
+                "type": "string",
+                "enum": ["generate", "edit", "extend"],
+                "required": false,
+                "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}],
+                "description": "Unified video task selector (generate, edit, or extend). Omit to preserve legacy per-model routing."
+              }
+            },
+            "defaults": {"mode": "auto", "resolution": "720p", "duration": 5, "aspect_ratio": "", "generate_audio": true, "seed": -1}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"mix": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Blend @image_1 and @image_10",
+            "mode": "reference-to-video",
+            "imageDataUrl": "https://cdn.example/start.png",
+            "reference_images": [
+              "https://cdn.example/2.png",
+              "https://cdn.example/3.png",
+              "https://cdn.example/4.png",
+              "https://cdn.example/5.png",
+              "https://cdn.example/6.png",
+              "https://cdn.example/7.png",
+              "https://cdn.example/8.png",
+              "https://cdn.example/9.png",
+              "https://cdn.example/10.png"
+            ],
+            "duration": "5",
+            "resolution": "720p"
+          }
+        }
+      ],
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "source-edit-and-extension",
+    "note": "A source clip needs an explicit job. Edit takes neither duration nor aspect. Extend takes duration and can add an audio reference. An explicit task stays on the request.",
+    "graph": {
+      "nodes": [
+        {"id": "source", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "upload", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "picture", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "sound", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
+        {
+          "id": "edit",
+          "type": "vedit",
+          "fields": {"model": "wavespeed-ai/magixx", "prompt": "Recolor", "duration": "22", "aspect": "9:16", "resolution": "1080p", "modelOpts": {"generate_audio": false}}
+        },
+        {
+          "id": "extend",
+          "type": "vedit",
+          "fields": {"model": "wavespeed-ai/magixx", "prompt": "Pan", "duration": "12", "aspect": "16:9", "resolution": "480p", "modelOpts": {"task": "extend"}}
+        },
+        {"id": "longer", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Zoom", "modelOpts": {"mode": "video-extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "source", "port": "text"}, "to": {"node": "edit", "port": "video"}},
+        {"id": "l2", "from": {"node": "picture", "port": "text"}, "to": {"node": "edit", "port": "ref"}},
+        {"id": "l3", "from": {"node": "upload", "port": "video"}, "to": {"node": "extend", "port": "video"}},
+        {"id": "l4", "from": {"node": "sound", "port": "text"}, "to": {"node": "extend", "port": "refaudio"}},
+        {"id": "l5", "from": {"node": "picture", "port": "text"}, "to": {"node": "extend", "port": "ref"}},
+        {"id": "l6", "from": {"node": "source", "port": "text"}, "to": {"node": "longer", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
+          "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}],
+                "description": "auto (default) picks image-to-video for a first frame, reference-to-video when reference assets are supplied, and text-to-video otherwise. Pass video-edit or video-extend explicitly when providing a primary source video."
+              },
+              "resolution": {
+                "type": "string",
+                "default": "720p",
+                "options": [{"value": "360p"}, {"value": "480p"}, {"value": "540p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}, {"value": "4k"}]
+              },
+              "duration": {
+                "type": "integer",
+                "min": 4,
+                "max": 30,
+                "default": 5,
+                "description": "Whole seconds from 4 to 30 for text-to-video, image-to-video, reference-to-video, and video-extend (Video Extend bills added seconds plus 3 read seconds). Video Edit bills rounded-up source seconds (4 to 30 s) and does not take a custom duration."
+              },
+              "aspect_ratio": {
+                "type": "string",
+                "default": "",
+                "options": [{"value": ""}, {"value": "16:9"}, {"value": "9:16"}, {"value": "1:1"}, {"value": "4:3"}, {"value": "3:4"}, {"value": "21:9"}],
+                "description": "16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 (default 16:9 for text and reference; omit in image-to-video to follow the first frame). Video Edit and Video Extend omit aspect_ratio."
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {
+                "type": "string",
+                "aliases": ["image", "image_url", "imageDataUrl"],
+                "description": "First frame for image-to-video (or prepended as @image_1 in reference-to-video)."
+              },
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"], "description": "Optional last frame for image-to-video alongside a first frame."},
+              "videoUrl": {
+                "type": "string",
+                "aliases": ["video", "video_url", "videoDataUrl"],
+                "description": "Primary source video for video-edit (up to 30 s, billed ceil(seconds) clamped 4 to 30 s at 2x rate) or video-extend (up to last 120 s kept; length does not affect price)."
+              },
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {
+                "type": "string",
+                "enum": ["generate", "edit", "extend"],
+                "required": false,
+                "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}],
+                "description": "Unified video task selector (generate, edit, or extend). Omit to preserve legacy per-model routing."
+              }
+            },
+            "defaults": {"mode": "auto", "resolution": "720p", "duration": 5, "aspect_ratio": "", "generate_audio": true, "seed": -1}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"edit": "done", "extend": "done", "longer": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Recolor",
+            "videoUrl": "https://cdn.example/clip.mp4",
+            "mode": "video-edit",
+            "resolution": "1080p",
+            "generate_audio": false,
+            "reference_images": ["https://cdn.example/ref.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Pan",
+            "videoDataUrl": "{{data:clip}}",
+            "mode": "video-extend",
+            "task": "extend",
+            "duration": "12",
+            "resolution": "480p",
+            "reference_images": ["https://cdn.example/ref.png"],
+            "reference_audios": ["https://cdn.example/birds.wav"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Zoom", "videoUrl": "https://cdn.example/clip.mp4", "mode": "video-extend", "duration": "5", "resolution": "720p"}
+        }
+      ],
+      "costUsd": 1.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "conflicting-task-and-mode",
+    "note": "An explicit edit cannot also extend. Reject the saved choices before asking for a prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"mode": "video-edit", "task": "extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "movie"}
+  },
+  {
+    "name": "generate-with-source",
+    "note": "A source video edit cannot request the generation task.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"task": "generate"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "movie"}
+  },
+  {
+    "name": "edit-needs-prompt",
+    "note": "The primary clip alone cannot supply edit instructions.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "movie"}
+  },
+  {
+    "name": "empty-reference-job",
+    "note": "An explicit reference job needs a reference.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"mode": "reference-to-video"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "movie"}
+  },
+  {
+    "name": "explicit-text-with-reference",
+    "note": "An explicit text job cannot silently switch modes when a reference is wired.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"mode": "text-to-video"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "ref"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "frame-and-reference",
+    "note": "A last frame and references cannot be used together.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/end.png"}},
+        {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "endframe"}},
+        {"id": "l4", "from": {"node": "s3", "port": "text"}, "to": {"node": "movie", "port": "ref"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {"type": "string", "aliases": ["image", "image_url", "imageDataUrl"]},
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"]},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "first-frame-plus-ten-references",
+    "note": "Ten additional images plus the first frame exceed the image limit.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/2.png"}},
+        {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/3.png"}},
+        {"id": "s4", "type": "text", "fields": {"text": "https://cdn.example/4.png"}},
+        {"id": "s5", "type": "text", "fields": {"text": "https://cdn.example/5.png"}},
+        {"id": "s6", "type": "text", "fields": {"text": "https://cdn.example/6.png"}},
+        {"id": "s7", "type": "text", "fields": {"text": "https://cdn.example/7.png"}},
+        {"id": "s8", "type": "text", "fields": {"text": "https://cdn.example/8.png"}},
+        {"id": "s9", "type": "text", "fields": {"text": "https://cdn.example/9.png"}},
+        {"id": "s10", "type": "text", "fields": {"text": "https://cdn.example/10.png"}},
+        {"id": "s11", "type": "text", "fields": {"text": "https://cdn.example/11.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "ref"}},
+        {"id": "l4", "from": {"node": "s3", "port": "text"}, "to": {"node": "movie", "port": "ref2"}},
+        {"id": "l5", "from": {"node": "s4", "port": "text"}, "to": {"node": "movie", "port": "ref3"}},
+        {"id": "l6", "from": {"node": "s5", "port": "text"}, "to": {"node": "movie", "port": "ref4"}},
+        {"id": "l7", "from": {"node": "s6", "port": "text"}, "to": {"node": "movie", "port": "ref5"}},
+        {"id": "l8", "from": {"node": "s7", "port": "text"}, "to": {"node": "movie", "port": "ref6"}},
+        {"id": "l9", "from": {"node": "s8", "port": "text"}, "to": {"node": "movie", "port": "ref7"}},
+        {"id": "l10", "from": {"node": "s9", "port": "text"}, "to": {"node": "movie", "port": "ref8"}},
+        {"id": "l11", "from": {"node": "s10", "port": "text"}, "to": {"node": "movie", "port": "ref9"}},
+        {"id": "l12", "from": {"node": "s11", "port": "text"}, "to": {"node": "movie", "port": "ref10"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {"type": "string", "aliases": ["image", "image_url", "imageDataUrl"]},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "edit-cannot-use-audio",
+    "note": "An HTTPS audio reference is valid for extension but unavailable in the default edit job.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "refaudio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "extension-cannot-use-video-reference",
+    "note": "A primary clip does not enable reference video ports on extension jobs.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/ref.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"task": "extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "refvideo"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "four-video-references",
+    "note": "Only three reference clips can accompany a generation prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/1.mp4"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/2.mp4"}},
+        {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/3.mp4"}},
+        {"id": "s4", "type": "text", "fields": {"text": "https://cdn.example/4.mp4"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "refvideo"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "refvideo2"}},
+        {"id": "l4", "from": {"node": "s3", "port": "text"}, "to": {"node": "movie", "port": "refvideo3"}},
+        {"id": "l5", "from": {"node": "s4", "port": "text"}, "to": {"node": "movie", "port": "refvideo4"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "four-audio-references",
+    "note": "Only three reference sounds can accompany a generation prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/1.wav"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/2.wav"}},
+        {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/3.wav"}},
+        {"id": "s4", "type": "text", "fields": {"text": "https://cdn.example/4.wav"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "refaudio"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "refaudio2"}},
+        {"id": "l4", "from": {"node": "s3", "port": "text"}, "to": {"node": "movie", "port": "refaudio3"}},
+        {"id": "l5", "from": {"node": "s4", "port": "text"}, "to": {"node": "movie", "port": "refaudio4"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "movie"}
+  },
+  {
+    "name": "audio-upload",
+    "note": "An uploaded reference sound cannot stand in for a public HTTPS link.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:voice}}"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "ref"}},
+        {"id": "l3", "from": {"node": "s2", "port": "audio"}, "to": {"node": "movie", "port": "refaudio"}}
+      ]
+    },
+    "assets": {"voice": {"wav": {"seconds": 0.1}}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "movie"}
+  },
+  {
+    "name": "audio-needs-https",
+    "note": "An insecure URL on a later audio port must stop the whole workflow before the prompt is written.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
+        {"id": "s3", "type": "text", "fields": {"text": "http://cdn.example/traffic.wav"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"mode": "video-extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "video"}},
+        {"id": "l3", "from": {"node": "s2", "port": "text"}, "to": {"node": "movie", "port": "refaudio"}},
+        {"id": "l4", "from": {"node": "s3", "port": "text"}, "to": {"node": "movie", "port": "refaudio2"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "videoUrl": {"type": "string", "aliases": ["video", "video_url", "videoDataUrl"]},
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "movie"}
+  },
+  {
+    "name": "typed-options-and-wires",
+    "note": "The seed bounds are inclusive. Numeric and switch strings become JSON numbers and booleans. The image aspect is explicit and the sound wire wins over the saved choice.",
+    "graph": {
+      "nodes": [
+        {"id": "mute", "type": "text", "fields": {"text": "OfF"}},
+        {"id": "first", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
+        {
+          "id": "low",
+          "type": "ivideo",
+          "fields": {"model": "wavespeed-ai/magixx", "prompt": "Bridge", "aspect": "9:16", "modelOpts": {"mode": "image-to-video", "seed": "-1", "generate_audio": "YeS"}}
+        },
+        {"id": "high", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Lake", "modelOpts": {"seed": "2147483647", "generate_audio": true}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "first", "port": "text"}, "to": {"node": "low", "port": "image"}},
+        {"id": "l2", "from": {"node": "mute", "port": "text"}, "to": {"node": "high", "port": "modelOpts.generate_audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
+          "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}],
+                "description": "auto (default) picks image-to-video for a first frame, reference-to-video when reference assets are supplied, and text-to-video otherwise. Pass video-edit or video-extend explicitly when providing a primary source video."
+              },
+              "resolution": {
+                "type": "string",
+                "default": "720p",
+                "options": [{"value": "360p"}, {"value": "480p"}, {"value": "540p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}, {"value": "4k"}]
+              },
+              "duration": {
+                "type": "integer",
+                "min": 4,
+                "max": 30,
+                "default": 5,
+                "description": "Whole seconds from 4 to 30 for text-to-video, image-to-video, reference-to-video, and video-extend (Video Extend bills added seconds plus 3 read seconds). Video Edit bills rounded-up source seconds (4 to 30 s) and does not take a custom duration."
+              },
+              "aspect_ratio": {
+                "type": "string",
+                "default": "",
+                "options": [{"value": ""}, {"value": "16:9"}, {"value": "9:16"}, {"value": "1:1"}, {"value": "4:3"}, {"value": "3:4"}, {"value": "21:9"}],
+                "description": "16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 (default 16:9 for text and reference; omit in image-to-video to follow the first frame). Video Edit and Video Extend omit aspect_ratio."
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "imageUrl": {
+                "type": "string",
+                "aliases": ["image", "image_url", "imageDataUrl"],
+                "description": "First frame for image-to-video (or prepended as @image_1 in reference-to-video)."
+              },
+              "lastImageUrl": {"type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"], "description": "Optional last frame for image-to-video alongside a first frame."},
+              "videoUrl": {
+                "type": "string",
+                "aliases": ["video", "video_url", "videoDataUrl"],
+                "description": "Primary source video for video-edit (up to 30 s, billed ceil(seconds) clamped 4 to 30 s at 2x rate) or video-extend (up to last 120 s kept; length does not affect price)."
+              },
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "reference_audios": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceAudios", "audios"],
+                "description": "Up to 3 HTTPS audio URLs for reference-to-video or video-extend (up to 30 s total). Free of charge."
+              },
+              "task": {
+                "type": "string",
+                "enum": ["generate", "edit", "extend"],
+                "required": false,
+                "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}],
+                "description": "Unified video task selector (generate, edit, or extend). Omit to preserve legacy per-model routing."
+              }
+            },
+            "defaults": {"mode": "auto", "resolution": "720p", "duration": 5, "aspect_ratio": "", "generate_audio": true, "seed": -1}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"low": "done", "high": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "wavespeed-ai/magixx",
+            "prompt": "Bridge",
+            "imageDataUrl": "https://cdn.example/start.png",
+            "mode": "image-to-video",
+            "aspect_ratio": "9:16",
+            "duration": "5",
+            "resolution": "720p",
+            "seed": -1,
+            "generate_audio": true
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Lake", "duration": "5", "resolution": "720p", "seed": 2147483647, "generate_audio": false}
+        }
+      ],
+      "costUsd": 1.0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "seed-out-of-range",
+    "note": "A seed beyond the advertised maximum must fail before generation.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"seed": 2147483648}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "movie"}
+  },
+  {
+    "name": "fractional-seed",
+    "note": "The seed is an integer. Reject a fractional setting without silently rounding it.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"seed": "2.5"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "seed": {"type": "integer", "min": -1, "max": 2147483647, "default": -1},
+              "prompt": {"type": "string", "required": true},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "movie"}
+  },
+  {
+    "name": "invalid-sound-switch",
+    "note": "An unrecognized audio switch cannot be treated as enabled.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"generate_audio": "sometimes"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "generate_audio": {"type": "boolean", "default": true, "aliases": ["generateAudio"]},
+              "prompt": {"type": "string", "required": true},
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "movie"}
+  },
+  {
+    "name": "image-alias-needs-https",
+    "note": "Saved image aliases have the same HTTPS requirement as reference ports.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"images": ["http://cdn.example/scene.png"]}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_images": {
+                "type": "array",
+                "max_items": 10,
+                "aliases": ["referenceImages", "images"],
+                "description": "Up to 10 HTTPS image URLs or uploaded images for reference-to-video, video-edit, or video-extend ($0.015 per image)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "movie"}
+  },
+  {
+    "name": "clip-needs-https",
+    "note": "An insecure clip URL is not an uploaded reference video.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
+        {"id": "s1", "type": "text", "fields": {"text": "http://cdn.example/ref.mp4"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "s1", "port": "text"}, "to": {"node": "movie", "port": "refvideo"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_tasks": ["generate", "edit", "extend"],
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "type": "string",
+                "default": "auto",
+                "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]
+              },
+              "prompt": {"type": "string", "required": true},
+              "reference_videos": {
+                "type": "array",
+                "max_items": 3,
+                "aliases": ["referenceVideos", "videos"],
+                "description": "Up to 3 HTTPS video URLs or uploaded videos for reference-to-video (each counts at least 2 s, total capped at 30 s and rounded up, billed at output resolution rate)."
+              },
+              "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "movie"}
+  },
+  {
+    "name": "prompt-limit-in-utf16",
+    "note": "A shorter catalog cap exercises the UTF-16 boundary. Count trimmed text, do not report a cut when it fits and never cut an emoji in half.",
+    "graph": {
+      "nodes": [
+        {"id": "story", "type": "text", "fields": {"text": "  A😀😀😀😀  "}},
+        {"id": "wired", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}},
+        {"id": "saved", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "  AB😀😀😀  "}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "story", "port": "text"}, "to": {"node": "wired", "port": "prompt"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_parameters": {
+            "max_prompt_characters": 8,
+            "prompt_length": {"status": "known", "unit": "utf16_code_units", "trim_whitespace": true},
+            "parameters": {
+              "prompt": {"type": "string", "required": true},
+              "duration": {"type": "integer", "min": 4, "max": 30, "default": 5},
+              "resolution": {"type": "string", "default": "720p", "options": [{"value": "720p"}]}
+            }
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"wired": "done", "saved": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "A😀😀😀", "duration": "5", "resolution": "720p"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "AB😀😀😀", "duration": "5", "resolution": "720p"}}
+      ],
+      "costUsd": 1.0,
+      "costExact": true,
+      "promptTrims": [{"nodeId": "wired", "from": 13, "to": 7, "cap": 8}]
+    }
+  }
+]
