@@ -142,6 +142,9 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `facerig` | `image`, `sheet`, `controls`, `report` |
 | `lipsync3d` | `image`, `sheet`, `controls`, `report`, plus `audio` and `cues` in recording mode |
 | `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset` | `image`, `sheet`, `report` |
+| `circuit` | `schematic`, `model`, `files`, `parts`, `netlist`, `circuit`, `report`. `files` is missing when a check failed |
+| `case` | `image`, `files`, `report`. `files` is missing when a check failed |
+| `program` | `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
@@ -151,6 +154,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 - The `network` output of a [Game network](SPEC-engine.md#game-networks) is JSON text. `--save-step` writes a `.json` file.
 - `plan` and the `map` of Living Worlds are JSON text. `--save-step` saves them as `.json` files, including the main plan of Art Director. The `map` of Game remains a picture.
 - `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and `dupload`, the `report` of `game`, `draw2d` and `build3d`, and all results of `split`, whatever they are called, are `.txt` files.
+- The `circuit` of `circuit` is JSON text. `--save-step` writes a `.json` file, and `.txt` files for `parts`, `netlist` and `report`.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
 - An empty port is not listed, except for `split`. The main output of an optional upload that was left out is empty text, and there is no file.
 - A result beside the main one counts like any other. When it cannot be saved it is `null`, its link is in `errors`, and the run ends with `output-save-failed`.
@@ -422,6 +426,8 @@ Without `--json`, `inspect` prints a list for people.
 
 The same words are in `errors`, in `runError`, in the library's exceptions and in progress events. "Cost" says whether the failing step may have cost money. "Again" says what to do before you run it again.
 
+An entry of `circuit`, `case` or `program` in `errors` has the key `text` whenever the model had already written something, be it only the list of what is asked for, also after `timeout` and `cancelled`. It was paid for.
+
 ### Before anything is sent
 
 These cost nothing when they stop the run before it starts. A step behind a gate, on a route or with a wired value can also fail with them later. It then sends nothing, but steps before it may have cost money.
@@ -471,8 +477,8 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `job-failed` | The provider's job failed. | maybe | Read the reason. |
 | `poll-timeout` | 60 status checks in a row gave no usable answer. Transcriptions have only the time limit. The job may still finish. | yes | Look for the job first. |
 | `download` | A file or a finished result could not be fetched. The message names the address and the job. `url` has the whole link. | maybe | The result may still be at that address. |
-| `empty-result` | The answer had nothing usable in it. | yes | Costs again. |
-| `media-failed` | A local step could not read or process a file. | no | Use another file. |
+| `empty-result` | The answer had nothing usable in it. For `circuit`, `case` and `program` what the model wrote is in `text`. | yes | Costs again. |
+| `media-failed` | A local step could not read or process a file. For `circuit` and `case` the circuit kit ended, and the code that was paid for is in `text`. | no, except for `circuit` and `case` | Use another file. |
 | `decide-branch` | A branching Decide got no clear answer, or `yes`/`no` wires leave a Decide that does not branch. | maybe | Set `branch`, or ask again. |
 | `x402` | A payment did not go through, the invoice was not usable, or the answer after a deposit was an error. | maybe | Check `payments` before you pay again. |
 | `x402-expired` | The invoice ran out before a deposit was seen. | no, unless one was sent | Check `payments`, then run again for a new invoice. |
@@ -509,6 +515,7 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `sound-reduced` | A sound was too large, so a [smaller copy](SPEC-engine.md#sounds-that-share-a-request) in mono went out, or was made. The message has the rates. |
 | `text-cut` | The parts of a [long text](SPEC-engine.md#a-long-text-to-speak) could not be joined, so only the first ones are read out. The message says how many characters that is. |
 | `parts-kept` | The run ended with [paid parts](SPEC-engine.md#paid-parts) of an unfinished step. The message names the folder. The same command with the same `--out` uses them. Only the command line has this one. |
+| `not-finished` | A `circuit`, `case` or `program` is done, but a check failed or could not be made, something that was asked for is missing or could not be judged, or nobody compared it with the request. The message is the first line of its report. See [what that means](SPEC-engine.md#a-circuit-board-and-its-case), also [for a program](SPEC-engine.md#the-program-of-a-board). |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |
 
@@ -520,7 +527,7 @@ The libraries call your function while a run works. Each event has a type, the s
 | --- | --- | --- |
 | `node-start` | A step begins. | — |
 | `node-progress` | A remark, such as a picture made smaller. Every warning of a step is one too. | `message` |
-| `node-live` | A step in which a model writes code is coming along. It may come several times a second. Optional: an executor that does not stream answers sends none. | `stage`: `write`, `look`, `repair`, `again` or `change`. When known: `usual` (seconds of the whole step, from and to), `round`, `rounds`, `passed`, `checks`, `thinking` (words), `lines`, `code` (the last few lines), `picture` with `label` |
+| `node-live` | A step in which a model writes code is coming along. It may come several times a second. Optional: an executor that does not stream answers sends none. | `stage`: `write`, `look`, `repair`, `again` or `change`, and for `circuit` and `case` also `plan` (the list of what is asked for) and `compare`. When known: `usual` (seconds of the whole step, from and to), `round`, `rounds`, `passed`, `checks`, `thinking` (words), `lines`, `code` (the last few lines), `picture` with `label` |
 | `node-run-id` | The provider accepted a job, or the step waits for one that an earlier run paid for. Store the id. | `runId` |
 | `poll` | A status check was answered. | `runId`, `status`, `elapsedMs`, `queuePosition` when known |
 | `prompt-trimmed` | A prompt was shortened. | `from`, `to`, `cap` |
@@ -546,6 +553,7 @@ This is the only list. Anything else that differs is a bug.
 | Lists and objects inside each other in a graph file | at most 512 deep, else `invalid-json` | at most 300 deep, else `invalid-json` | as in JavaScript |
 | The wording of a message | that of this specification, where it quotes one | the same where a quote stands here. Elsewhere the words can differ, never the code, the step or the exit code | as in Python |
 | Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
+| The steps `circuit`, `case` and `program` | yes. A page brings the circuit kit for the first two as a function | no, `unknown-node-type` | no, `unknown-node-type` |
 | `outputs` of a refused run | empty | every key with `null` | empty |
 | `--timeout N` | milliseconds, the same as `--timeout-ms` | seconds. `0` starts no work | not there. Use `--timeout-ms` |
 | `--env-file` | Use `nanoodle -- run`, `nanoodle -- inspect` or `node -- bin/nanoodle.mjs`. Without the separator Node.js also reads the file and can exit 9 before the CLI prints a report. | the other variables of the file are used as well | — |

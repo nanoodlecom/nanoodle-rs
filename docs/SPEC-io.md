@@ -30,7 +30,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `llm` | `prompt`, and `system`, which is optional |
 | `skeleton` | `prompt` (optional fitting notes) |
 | `localskeleton` | `prompt` (optional short fitting notes or exact joint values) |
-| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector`, `artdirector` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated`, `motiondirector`, `artdirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `facerig` | `prompt` with optional placement notes |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
@@ -196,6 +196,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `artdirector` | plan | textarea | — | — |
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
+| `case` | rounds | number | `4` | — |
+| `case` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
+| `circuit` | rounds | number | `4` | — |
+| `circuit` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
 | `collisionnet` | style | select | `rubber` | rubber, stone, gel |
 | `collisionnet` | strength | number | `70` | 0 to 100 |
@@ -329,6 +333,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `particles` | seed | number | `1` | 0 to 9999 |
 | `particles` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
 | `particles` | duration | number | `5` | 1 to 30 |
+| `program` | rounds | number | `4` | — |
+| `program` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `qr` | look | select | `snow` | snow, lawn, marble, walnut, velvet, cotton, plain |
 | `qr` | codeTexture | select | blank | plain, hedge, grass, moss, snow, ice, sand, slate, blackMarble, whiteMarble, paving, concrete, brick, terracotta, plaster, walnut, oak, paleWood, cork, velvet, linen, cotton, denim, wool, leather, rust |
 | `qr` | codeColor | color | blank | — |

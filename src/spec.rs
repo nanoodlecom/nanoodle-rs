@@ -12,6 +12,8 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 const TABLE: &str = include_str!("../conformance/nodes.json");
+/// Steps of the shared table that this executor does not have yet. A graph with one stops with `unknown-node-type`.
+pub(crate) const NOT_HERE_YET: [&str; 3] = ["circuit", "case", "program"];
 
 /// The most still frames one Video → frames step makes.
 pub(crate) const MAX_FRAMES: i64 = 48;
@@ -343,6 +345,7 @@ fn table() -> &'static Table {
             .as_object()
             .expect("nodes.json lists nodes by type")
             .iter()
+            .filter(|(ty, _)| !NOT_HERE_YET.contains(&ty.as_str()))
             .map(|(ty, node)| (ty.as_str(), NodeSpec::parse(ty, node)))
             .collect();
         let aliases = types
