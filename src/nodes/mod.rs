@@ -97,6 +97,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "skeleton" => makers::run(Maker::Skeleton, node, inputs, step),
         "moveset" => makers::run(Maker::Moveset, node, inputs, step),
         "build3d" => makers::run(Maker::Build3d, node, inputs, step),
+        "trainnet" => makers::run(Maker::TrainNetwork, node, inputs, step),
         "facerig" => makers::run(Maker::FaceRig, node, inputs, step),
         "lipsync3d" => makers::run(Maker::LipSync3d, node, inputs, step),
         "animated" => makers::run(Maker::Animated, node, inputs, step),

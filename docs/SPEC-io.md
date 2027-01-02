@@ -30,7 +30,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `llm` | `prompt`, and `system`, which is optional |
 | `skeleton` | `prompt` (optional fitting notes) |
 | `localskeleton` | `prompt` (optional short fitting notes or exact joint values) |
-| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated`, `motiondirector`, `artdirector` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `trainnet`, `circuit`, `case`, `program`, `animated`, `motiondirector`, `artdirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `facerig` | `prompt` with optional placement notes |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
@@ -403,6 +403,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `steeringnet` | style | select | `seek` | seek, orbit, evade |
 | `steeringnet` | strength | number | `70` | 0 to 100 |
 | `steeringnet` | seed | number | `1` | 0 to 9999 |
+| `trainnet` | rounds | number | `2` | — |
+| `trainnet` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
+| `trainnet` | training | select | `normal` | quick, normal, long |
 | `transcribe` | language | text | `auto` | — |
 | `transcribe` | output | select | `text` | text, times, srt, speakers |
 | `transcribe` | url | text | — | — |

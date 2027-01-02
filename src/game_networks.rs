@@ -19,6 +19,17 @@ pub(crate) fn step_for(port: &str) -> Option<&'static str> {
     NETWORKS.into_iter().find(|(name, _)| *name == port).map(|(_, ty)| ty)
 }
 
+/// Is this an input for a network that Train Network made: `trained`,
+/// `trained2`, …
+pub(crate) fn is_trained(port: &str) -> bool {
+    crate::spec::port_number(port, "trained").is_some()
+}
+
+/// Does this port carry a network, as text? `network` changes a trained one.
+pub(crate) fn is_network_port(port: &str) -> bool {
+    port == "network" || step_for(port).is_some() || is_trained(port)
+}
+
 pub(crate) fn is_step(ty: &str) -> bool {
     NETWORKS.iter().any(|(_, kind)| *kind == ty)
 }

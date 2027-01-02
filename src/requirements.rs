@@ -347,6 +347,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "game" => "no game idea — describe the game to build, or the change to make",
         "draw2d" => "nothing to draw — describe the drawing, or the change to make",
         "build3d" => "nothing to build — describe the 3D model, or the change to make",
+        "trainnet" => "nothing to learn — describe what the network should make, or the change to it",
         "animated" => "Describe how the 3D model should move.",
         _ => "",
     };
@@ -354,7 +355,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
-    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d" | "animated" | "facerig") && check.known("model") {
+    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d" | "trainnet" | "animated" | "facerig") && check.known("model") {
         check.chat_model()?;
     }
     check.request_settings()?;

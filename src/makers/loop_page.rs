@@ -347,7 +347,7 @@ impl Driver<'_> {
             if !self.job.maker.outputs().contains(&port.as_str()) {
                 return refuse("other outputs");
             }
-            if matches!(port.as_str(), "report" | "layout" | "controls" | "cues" | "plan")
+            if matches!(port.as_str(), "report" | "guide" | "network" | "layout" | "controls" | "cues" | "plan")
                 || port == "map" && self.job.maker == Maker::LivingWorlds {
                 let Value::String(text) = value else { return refuse("an output of another kind") };
                 outputs.insert(port, self.with_words(&text, "\nstopped early: ", 240).into());
@@ -438,6 +438,12 @@ fn live(info: &Value) -> Option<Live> {
         checks: count("checks"),
         thinking: count("thinking"),
         lines: count("lines"),
+        step: count("step"),
+        steps: count("steps"),
+        examples: count("examples"),
+        closeness: info["closeness"].as_f64(),
+        fight: info["fight"].as_bool(),
+        training: info["training"].as_bool(),
         code: text("code"),
         picture: text("picture").filter(|picture| picture.starts_with("data:image/")),
         label: text("label"),
@@ -452,7 +458,7 @@ fn is_base64(text: &str) -> bool {
 /// Is this a whole file of a type that this output has?
 fn is_file_for(port: &str, url: &str) -> bool {
     let types: &[&str] = match port {
-        "game" => &["text/html"],
+        "game" | "preview" => &["text/html"],
         "model" => &["model/gltf-binary"],
         _ => &["image/png", "image/jpeg"],
     };
@@ -473,6 +479,7 @@ impl Maker {
             Maker::Game => &["info", "basics", "view", "play", "replay", "sheet", "survey"],
             Maker::Draw2d => &["drawing", "survey"],
             Maker::Build3d => &["sculpture", "survey"],
+            Maker::TrainNetwork => &["examples", "dataset", "survey"],
             Maker::Animated => &["survey", "animate"],
             Maker::Skeleton | Maker::LocalSkeleton | Maker::Moveset => &["humanoid"],
             Maker::FaceRig => &["preview"],
@@ -487,6 +494,7 @@ impl Maker {
             Maker::Game => &["game", "image", "map", "cast", "report"],
             Maker::Draw2d => &["image", "sheet", "layout", "report"],
             Maker::Skeleton | Maker::LocalSkeleton | Maker::Moveset | Maker::Animated | Maker::Build3d => &["model", "image", "sheet", "report"],
+            Maker::TrainNetwork => &["network", "preview", "image", "sheet", "guide", "report"],
             Maker::FaceRig => &["model", "image", "sheet", "controls", "report"],
             Maker::LipSync3d => &["model", "image", "sheet", "controls", "report", "audio", "cues"],
             Maker::SpellForge => &["image", "sheet", "layout", "plan", "report"],

@@ -1,12 +1,20 @@
 # Changelog
 
-## 0.23.4 (2027-01-02)
+## 0.24.1 (2027-01-02)
 
 ### Fixed
+- Two-speaker avatars use the active speaker setting, including overrides from JSON and individual wires. Missing or incompatible voices stop a job before a paid request. LongCat 1.6 accepts recordings beyond 64 seconds and trims them to its billing limit.
 - VEED Fabric 2.0 defaults to 720p. Version and resolution wires now take effect before the first paid step. An unsupported pair or a recording over the selected version’s limit stops the job.
 - MAGIXX jobs now send the requested text, first frame, references, edit or extension. Validate the saved and wired inputs together before a paid step, including the prompt length, reference limits, sound and seed.
 - Image→Video, Avatar and Video edit refuse a model declared to take text alone. Avatar also stops before a paid step when a required source clip cannot be sent.
 - PixVerse v7 checks the selected provider after applying input wires. The fal route takes text or a single starting image and a prompt of up to 2,048 UTF-8 bytes.
+
+## 0.24.0 (2027-01-02)
+
+### Added
+- **Train Network** (`trainnet`), as in nanoodle-js 0.43.0. It trains a small neural network for a game: waves, flames, floors, creatures, heights. A chat model writes a program that makes examples, the step checks and improves it, and the network learns from 512 of them in Chromium on your own computer. The training costs nothing.
+- Its `network` output goes into the new `trained`, `trained2`… inputs of Game. The Game model is told what the network shows and how to call it, and the finished game runs it offline. Other outputs are a small `preview` page, pictures, a `guide` and a `report`.
+- `Live` has `step`, `steps`, `examples`, `closeness`, `fight` and `training` while a network trains.
 
 ## 0.23.3 (2027-01-02)
 
