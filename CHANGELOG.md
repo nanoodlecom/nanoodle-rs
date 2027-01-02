@@ -1,12 +1,18 @@
 # Changelog
 
-## 0.22.1 (2027-01-02)
+## 0.23.1 (2027-01-02)
 
 ### Fixed
 - Speech honors the selected format, speed range and voice instructions, including values from wires and `--set`. Qwen Audio 4 keeps an explicit MP3 choice when the model defaults to WAV.
 - Long speech splits on the model's actual limits, including Qwen's double weight for Han characters and Kotoba's UTF-8 byte limit. If a saved input or a known wire cannot fit, the run stops before other steps send requests.
 - Transcribe prepares local audio for Qwen Audio 4 ASR, splits long recordings and checks the language, output and minimum duration before upload. It refuses requests for timestamps or speakers on this model.
 - A long file path no longer hides a silent video's missing audio stream. Mixing in a soundtrack works, and a damaged file with similar words in its name still fails.
+
+## 0.23.0 (2027-01-02)
+
+### Changed
+- The delivery ParticleGAN takes Natural, Upbeat or Gentle as an input. Compare the same character, line and take with different deliveries. Captions and mouth movements follow each reading.
+- The English spelling ParticleGAN gets 175 more pronunciations exactly right on 12,633 held-out words. Custom name readings still take precedence.
 
 ## 0.22.0 (2027-01-01)
 

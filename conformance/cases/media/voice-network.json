@@ -1,7 +1,7 @@
 [
  {
   "name": "narrator",
-  "note": "One Network wire gives a 2D game a second reading of a line without a file, a face or a speech request",
+  "note": "A 2D game can direct one line as gentle on take 2 while the Voice Network defaults to upbeat. No file, face or speech request is needed.",
   "requires": [
    "chrome"
   ],
@@ -11,7 +11,7 @@
    "game": {
     "fixture": "../../fixtures/small-game.html",
     "swap": {
-     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\", { take: 2 }));\nconst GOAL"
+     "const GOAL": "const announcer = kitNetwork.voice(); addEventListener(\"keydown\", () => announcer.say(\"You have \" + Math.round(p.x) + \" points!\", { delivery: \"gentle\", take: 2 }));\nconst GOAL"
     }
    }
   },
@@ -113,7 +113,11 @@
        {
         "role": "user",
         "content": {
-         "$contains": "pilot.say(\"Time to go!\", { take: 2 })",
+         "$contains": [
+          "pilot.say(\"Time to go!\", { take: 2 })",
+          "pilot.say(\"We did it!\", { delivery: \"upbeat\" })",
+          "\"natural\", \"upbeat\" or \"gentle\""
+         ],
          "$not": {
           "$re": "data:|nanoodle-voice|CMUdict|particlegan"
          }
