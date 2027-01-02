@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.1 (2027-01-02)
+
+### Fixed
+- A Train Network step could end with "the loop page failed: Promise was collected" in Chrome 151. The browser lost an answer of the page when it freed memory just before the delivery. The page now keeps it, as in nanoodle-js 0.43.2. Chromium 160 was not affected.
+
 ## 0.24.0 (2027-01-02)
 
 ### Added
