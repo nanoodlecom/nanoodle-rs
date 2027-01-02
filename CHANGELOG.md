@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.2 (2027-01-02)
+
+### Fixed
+- Game, Draw 2D and Build 3D apply an edit that adds lines in two places and ends with blank lines past the end of the file. They often asked the repair model about such an edit, which cost a second request. The Patchling in the page they run is now 0.4.2.
+
 ## 0.23.1 (2027-01-02)
 
 ### Fixed
