@@ -2,7 +2,7 @@
 //! are read here; everything else, and the sound of a video, goes through
 //! ffmpeg.
 
-use super::ffmpeg::{ffmpeg_within, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
+use super::ffmpeg::{ffmpeg_within, ffprobe, is_final, missing, missing_audio, positive, read_output, Args, TempDir};
 use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
 use super::sound_length::{dword, parse_wav, stated_seconds, word, Tracks, Wav};
@@ -260,7 +260,7 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
         }
         let said = e.message.to_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| said.contains(word));
-        if has(&["does not contain any stream", "no audio", "matches no streams"]) {
+        if missing_audio(&e) || has(&["does not contain any stream", "no audio"]) {
             media_failed("this clip has no sound in it — pick one that has, or turn on audio in the step that makes the video")
         } else if has(&["invalid data", "could not find codec"]) {
             media_failed("couldn't decode that audio for trimming (unsupported format?)")

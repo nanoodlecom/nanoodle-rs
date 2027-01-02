@@ -2,7 +2,7 @@
 
 use super::clip::{Clip, Pictures};
 use super::combine::{AAC, MP4};
-use super::ffmpeg::{ffmpeg, h264_args, is_final, read_output, Args, Bits, Encode, TempDir};
+use super::ffmpeg::{ffmpeg, h264_args, is_final, missing_audio, read_output, Args, Bits, Encode, TempDir};
 use super::media_failed;
 use super::mix::{mix_soundtrack, Volumes};
 use crate::media::{bytes_to_data_url, media_bytes};
@@ -60,7 +60,7 @@ pub(super) fn replace(video_url: &str, audio_url: &str, mut repeat: bool, volume
     };
     match mux(Args::new("-c:v copy")) {
         Err(e) if is_final(&e) => return Err(e),
-        Err(e) if e.message.contains("matches no streams") => return Err(media_failed("the audio input has no sound in it")),
+        Err(e) if missing_audio(&e) => return Err(media_failed("the audio input has no sound in it")),
         Err(_) => {
             // MP4 cannot hold this picture format, so encode it.
             let clip = Clip::probe(&video)?;
