@@ -881,6 +881,36 @@ fn a_pending_fabric_version_can_only_rule_out_audio_beyond_every_known_limit() {
 }
 
 #[test]
+fn longcat_receives_the_whole_recording_to_trim_itself() {
+    let model = "longcat-avatar-1.6";
+    let catalog = json!({ "video": [{
+        "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+        "description": "Clips are limited to 64 seconds; longer audio is trimmed.",
+        "pricing": { "maximum_billable_duration": 64, "billing": "Longer audio is trimmed." },
+        "supported_parameters": { "parameters": {
+            "generation_mode": { "type": "select", "default": "single", "options": [{ "value": "single" }, { "value": "multi" }] },
+            "left_audio": { "type": "string" }, "right_audio": { "type": "string" }
+        } }
+    }] });
+    let (left, right) = (silence(65, 100), silence(70, 100));
+    let wires = [("image", PIC), ("audio", left.as_str()), ("audio2", right.as_str())];
+    for (mode, count) in [("single", 2), ("multi", 3)] {
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        let portrait = step("lipsync", json!({ "model": model, "modelOpts": { "generation_mode": mode } }));
+        run(&provider, catalog.clone(), portrait, &wires[..count]).unwrap();
+        let posts: Vec<_> = provider.requests().into_iter().filter(|request| request.method == "POST").collect();
+        assert_eq!(posts.len(), 1);
+        let body = &posts[0].body;
+        if mode == "single" {
+            assert_eq!(body["audioDataUrl"], left);
+        } else {
+            assert_eq!(body["left_audio"], left);
+            assert_eq!(body["right_audio"], right);
+        }
+    }
+}
+
+#[test]
 fn a_portraits_audio_limit_also_covers_recordings_held_in_text_and_choice() {
     for (model, limit, parameters) in [
         ("heygen/avatar-6", 8, json!({})),

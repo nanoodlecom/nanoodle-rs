@@ -83,8 +83,15 @@ fn longest_sound(row: &Value) -> Option<f64> {
         let ends: Vec<usize> = about.match_indices('.').map(|(at, _)| at + 1).filter(|at| about[*at..].starts_with(js_space)).collect();
         let mut start = 0;
         let sentences = ends.into_iter().chain([about.len()]).map(|end| &about[std::mem::replace(&mut start, end)..end]);
-        let named: Vec<f64> = sentences.flat_map(|sentence| sentence.split('\n')).filter(|line| line.contains("audio") || line.contains("voice")).flat_map(lengths_in).collect();
-        named.into_iter().reduce(f64::max)
+        // LongCat trims the clip to its billing ceiling. That number in the
+        // model description is not a refusal limit on the recording.
+        let pricing = &row["pricing"];
+        let trimmed = pricing["maximum_billable_duration"].as_f64().filter(|limit| {
+            row["id"] == "longcat-avatar-1.6" && *limit > 0.0 && (about.contains("longer audio is trimmed")
+                || pricing["billing"].as_str().is_some_and(|text| text.to_ascii_lowercase().contains("longer audio is trimmed")))
+        });
+        let named = sentences.flat_map(|sentence| sentence.split('\n')).filter(|line| line.contains("audio") || line.contains("voice")).flat_map(lengths_in);
+        named.filter(|seconds| Some(*seconds) != trimmed).reduce(f64::max)
     };
     described.first().copied().or_else(in_sentences).filter(|most| *most > 0.0)
 }
@@ -176,6 +183,30 @@ mod tests {
         assert_eq!(of(json!({ "supported_parameters": { "parameters": { "audio": { "description": "A voice, up to 15 seconds." } } } })), Some(15.0));
         assert_eq!(of(json!({ "description": "Clips of up to 90 seconds. Takes audio of 2-30 seconds, at most 1 minute.\nUp to 5 minutes." })), Some(60.0));
         assert_eq!(longest_sound(&json!({ "pricing": { "max_audio_seconds": 30 } })), None);
+    }
+
+    #[test]
+    fn a_longcat_billing_ceiling_leaves_explicit_audio_limits_in_force() {
+        let mut row = json!({
+            "id": "longcat-avatar-1.6", "capabilities": { "audio_input": true },
+            "description": "Clips are limited to 64 seconds; longer audio is trimmed.",
+            "pricing": { "maximum_billable_duration": 64 }
+        });
+        assert_eq!(longest_sound(&row), None);
+        row["id"] = "other".into();
+        assert_eq!(longest_sound(&row), Some(64.0));
+        row["id"] = "longcat-avatar-1.6".into();
+        row["pricing"]["maximum_billable_duration"] = 60.into();
+        assert_eq!(longest_sound(&row), Some(64.0));
+        row["pricing"]["maximum_billable_duration"] = 64.into();
+        row["description"] = "Audio up to 64 seconds.".into();
+        assert_eq!(longest_sound(&row), Some(64.0));
+        row["pricing"]["billing"] = "Longer audio is trimmed.".into();
+        assert_eq!(longest_sound(&row), None);
+        row["supported_parameters"] = json!({ "parameters": { "audio": { "description": "Audio up to 64 seconds." } } });
+        assert_eq!(longest_sound(&row), Some(64.0));
+        row["pricing"]["maximum_input_audio_seconds"] = 75.into();
+        assert_eq!(longest_sound(&row), Some(75.0));
     }
 
     #[test]
