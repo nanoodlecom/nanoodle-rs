@@ -3659,7 +3659,8 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
-    "circuit"
+    "circuit",
+    "mesh"
    ],
    "inputPortFamilies": [
     "^image\\d*$"
@@ -3677,6 +3678,10 @@
     {
      "name": "program",
      "type": "text"
+    },
+    {
+     "name": "simulation",
+     "type": "game"
     },
     {
      "name": "report",

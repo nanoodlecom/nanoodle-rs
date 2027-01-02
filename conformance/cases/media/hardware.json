@@ -2142,7 +2142,7 @@
  },
  {
   "name": "program-repair",
-  "note": "the model writes the program of a board. Nobody runs it: it is read against the wires, and a button on the wrong pin is mended with a diff. The report says that nobody ran it",
+  "note": "the model writes the program of a board. It is read against the wires, where a button on the wrong pin is mended with a diff, then tried in a simulation and compared with the request. The report says that no real board ran it",
   "requires": [
    "circuit-kit"
   ],
@@ -2209,6 +2209,21 @@
      ],
      "cost": 0.01
     }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"point\": \"the button turns the lamp on\", \"state\": \"there\", \"why\": \"it did in the simulation\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
    }
   ],
   "expect": {
@@ -2216,9 +2231,9 @@
     "p": "done"
    },
    "outputs": {
-    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+    "Program": "# No real board has run this program yet. It was read against the wires of its board and tried in a simulation.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
    },
-   "costUsd": 0.02,
+   "costUsd": 0.03,
    "costExact": true,
    "ordered": true,
    "report": {
@@ -2226,7 +2241,7 @@
     "extraOutputs": {
      "p": {
       "report": {
-       "$re": "^finished, but nobody has run it: all 8 checks passed by reading the program"
+       "$re": "^finished: all 11 checks passed by reading the program and running it in a simulation, and there it did what was asked for\\. No real board has run it yet"
       }
      }
     }
@@ -2280,6 +2295,32 @@
          "$contains": [
           "pins: line 6: nothing on this board hangs on D5",
           "every_pin: D4 is wired and never used"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare what a program does with what was asked for"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT IT DID IN A SIMULATION OF THE BOARD",
+          "CODE, code.py"
          ]
         }
        }
@@ -2343,6 +2384,21 @@
      ],
      "cost": 0.01
     }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"point\": \"the button turns the lamp on\", \"state\": \"there\", \"why\": \"it did in the simulation\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
    }
   ],
   "expect": {
@@ -2350,9 +2406,9 @@
     "p": "done"
    },
    "outputs": {
-    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+    "Program": "# No real board has run this program yet. It was read against the wires of its board and tried in a simulation.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
    },
-   "costUsd": 0.01,
+   "costUsd": 0.02,
    "costExact": true,
    "ordered": true,
    "report": {
@@ -2400,6 +2456,32 @@
        }
       ],
       "reasoning_effort": "low"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare what a program does with what was asked for"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT IT DID IN A SIMULATION OF THE BOARD",
+          "CODE, code.py"
+         ]
+        }
+       }
+      ]
      }
     }
    ]
@@ -2474,6 +2556,21 @@
      ],
      "cost": 0.01
     }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"point\": \"the button turns the lamp on\", \"state\": \"there\", \"why\": \"it did in the simulation\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
    }
   ],
   "expect": {
@@ -2481,9 +2578,9 @@
     "p": "done"
    },
    "outputs": {
-    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+    "Program": "# No real board has run this program yet. It was read against the wires of its board and tried in a simulation.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
    },
-   "costUsd": 0.02,
+   "costUsd": 0.03,
    "costExact": true,
    "ordered": true,
    "report": {
@@ -2491,7 +2588,7 @@
     "extraOutputs": {
      "p": {
       "report": {
-       "$re": "^finished, but nobody has run it: all 8 checks passed by reading the program"
+       "$re": "^finished: all 11 checks passed by reading the program and running it in a simulation, and there it did what was asked for\\. No real board has run it yet"
       }
      }
     }
@@ -2544,6 +2641,32 @@
         "content": {
          "$contains": [
           "every_pin: D0 is opened and never set. It switches D1 through Q1, wire LAMP. D4 is opened and never read. It reads the button SW1"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare what a program does with what was asked for"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT IT DID IN A SIMULATION OF THE BOARD",
+          "CODE, code.py"
          ]
         }
        }
@@ -2616,7 +2739,7 @@
    },
    "outputs": {
     "Program": {
-     "$re": "^# NOT FINISHED, see its report\\. Nobody has run this program\\.\nimport board\n"
+     "$re": "^# NOT FINISHED, see its report\\. No real board has run this program\\.\nimport board\n"
     }
    },
    "costUsd": 0.01,
@@ -2630,7 +2753,7 @@
     "extraOutputs": {
      "p": {
       "report": {
-       "$re": "^NOT FINISHED: 3 of 8 checks failed \\(pins, every pin, pull ups\\), and nobody has run the program"
+       "$re": "^NOT FINISHED: 5 of 11 checks failed \\(pins, every pin, pull ups, outputs, answers\\), and no real board has run it"
       }
      }
     }

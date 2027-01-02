@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.4 (2027-01-02)
+
+### Changed
+- The shared specs and cases are those of nanoodle-js 0.44.0, where **Program** shows the finished thing in a simulation. This package still has no Circuit, Case or Program, and a graph with one of them still stops with `unknown-node-type` before anything is paid for.
+
 ## 0.24.3 (2027-01-02)
 
 ### Fixed
