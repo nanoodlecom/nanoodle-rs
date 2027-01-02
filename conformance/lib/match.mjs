@@ -14,17 +14,50 @@ const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v)
 export const typeOf = (v) => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
 const isOperator = (v) => isObject(v) && Object.keys(v).some((k) => k.startsWith("$"));
 
-/** A number, or { min, max }. */
+// A range must actually constrain the value. A misspelled bound used to
+// default to infinity, so even { $near: 0.03 } could match any price.
+export function validRange(want, valid = Number.isFinite) {
+  if (valid(want)) return true;
+  if (!isObject(want)) return false;
+  const keys = Object.keys(want);
+  return keys.length > 0 && keys.every(k => (k === "min" || k === "max") && valid(want[k])) &&
+    (want.min ?? -Infinity) <= (want.max ?? Infinity);
+}
+
+export const nonnegative = v => Number.isFinite(v) && v >= 0;
+
 export function inRange(n, want, tol = 0) {
-  if (isObject(want)) return typeof n === "number" && n >= (want.min ?? -Infinity) && n <= (want.max ?? Infinity);
-  return typeof n === "number" && Math.abs(n - want) <= tol;
+  if (!Number.isFinite(n) || !validRange(want) || !nonnegative(tol)) return false;
+  if (isObject(want)) return n >= (want.min ?? -Infinity) && n <= (want.max ?? Infinity);
+  return Math.abs(n - want) <= tol;
+}
+
+function numericProblems(want, at) {
+  const bad = [];
+  const media = "$media" in want;
+  const ranges = media ? ["bytes", "width", "height", "seconds", "frames", "rate", "channels", "peak", "lag"] : ["$len"];
+  for (const k of ranges) if (k in want && !validRange(want[k])) bad.push(`${at}.${k}: expected a number or min/max range`);
+  for (const k of ["$near", "$min", "$max"]) if (k in want && !Number.isFinite(want[k])) bad.push(`${at}.${k}: expected a number`);
+  if (Number.isFinite(want.$min) && Number.isFinite(want.$max) && want.$min > want.$max) bad.push(`${at}.$max: below $min`);
+  if ("$tol" in want && (!("$near" in want) || !nonnegative(want.$tol))) bad.push(`${at}.$tol: expected a nonnegative tolerance for $near`);
+  if (!media) return bad;
+  if ("tol" in want && !nonnegative(want.tol)) bad.push(`${at}.tol: expected a nonnegative tolerance`);
+  for (const k of ["pixels", "samples"]) if (Array.isArray(want[k])) {
+    want[k].forEach((row, i) => {
+      if (row?.length > 3 && !nonnegative(row[3])) bad.push(`${at}.${k}[${i}][3]: expected a nonnegative tolerance`);
+    });
+  }
+  if (isObject(want.qr)) for (const k of ["version", "mask", "flaws"]) {
+    if (k in want.qr && !validRange(want.qr[k])) bad.push(`${at}.qr.${k}: expected a number or min/max range`);
+  }
+  return bad;
 }
 
 /** Find mistakes in an expectation before anything runs, so a typo cannot pass silently. */
 export function checkMatcher(want, at) {
   if (Array.isArray(want)) return want.flatMap((v, i) => checkMatcher(v, `${at}[${i}]`));
   if (!isObject(want)) return [];
-  const op = isOperator(want), known = "$media" in want ? MEDIA_KEYS : OPERATORS, bad = [];
+  const op = isOperator(want), known = "$media" in want ? MEDIA_KEYS : OPERATORS, bad = op ? numericProblems(want, at) : [];
   for (const [k, v] of Object.entries(want)) {
     if (op && !known.has(k)) bad.push(`${at}: unknown matcher key "${k}"`);
     if (k === "$re") try { new RegExp(v, "s"); } catch (e) { bad.push(`${at}: ${e.message}`); }
@@ -59,6 +92,7 @@ export async function match(actual, want, at, ctx = {}, exact = false) {
 }
 
 async function operator(actual, want, at, ctx, exact) {
+  if (numericProblems(want, at).length) return [{ at, expected: want, actual }];
   if ("$media" in want) return media(actual, want, at, ctx);
   const out = [];
   const need = (ok, expected) => { if (!ok) out.push({ at, expected, actual }); };
