@@ -922,6 +922,7 @@
             "kind": "textarea",
             "def": { "$none": true }
           },
+          { "key": "x-tts.response_format", "field": "response_format", "label": "Format", "kind": "select", "open": true, "def": {"$none": true} },
           { "key": "x-tvideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-tvideo.size", "field": "size", "label": "Size", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           {
