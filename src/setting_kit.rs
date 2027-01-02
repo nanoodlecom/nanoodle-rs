@@ -2,7 +2,7 @@
 //! the controls that the editor shows for its model, read from the catalog
 //! row. `wired_settings.rs` fits the text of a wire to them.
 
-use crate::audio_params::{listed_formats, track_modes, words};
+use crate::audio_params::{listed_formats, speed_range, track_modes, words};
 use crate::image_options::{row_options, Declared};
 use crate::lora::has_lora;
 use crate::model_lists::list_of;
@@ -380,7 +380,7 @@ fn sound_settings<'c>(node: &Node, row: &'c Value, rows: &'c [Value]) -> Vec<Con
     let has_length = !supported["min_duration"].is_null() && !supported["max_duration"].is_null();
     let length = || Control { time: true, ..between(&supported["min_duration"], &supported["max_duration"]) };
     let limits = |key: &str| Some(&supported[key]).filter(|listed| !matches!(listed, Value::Null | Value::Bool(false))).map(|listed| between(&listed["min"], &listed["max"]));
-    let formats = listed_formats(supported).map(|listed| listed.values);
+    let formats = listed_formats(supported, node.ty == "tts").map(|listed| listed.values);
     let has_formats = formats.is_some();
     let types = Control { options: choices(formats.unwrap_or_else(|| SOUND_TYPES.to_vec())), ..Control::default() };
     match node.ty.as_str() {
@@ -417,7 +417,8 @@ fn sound_settings<'c>(node: &Node, row: &'c Value, rows: &'c [Value]) -> Vec<Con
                 let named = |language: &str| (language.to_owned(), if language.is_empty() { "Auto" } else { language }.to_owned());
                 add("language", "Language", Control { options: Some(languages.into_iter().map(named).collect()), ..Control::default() });
             }
-            add("speed", "Speed", Control { min: Some(0.25), max: Some(2.0), ..Control::default() });
+            let (min, max) = speed_range(supported).unwrap_or((0.25, 2.0));
+            add("speed", "Speed", Control { min: Some(min), max: Some(max), ..Control::default() });
             add("response_format", "Format", types);
         }
         _ => {

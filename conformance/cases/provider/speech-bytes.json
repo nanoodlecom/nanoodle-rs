@@ -1,0 +1,291 @@
+[
+  {
+    "name": "saved",
+    "note": "With Kotoba’s byte limit reduced to eight, each request fits two whole three-byte Japanese characters.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 8 }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [{ "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "春夏秋冬" } }],
+      "links": []
+    },
+    "assets": {
+      "first": { "wav": { "rate": 24000, "seconds": 0.1, "level": [1000] } },
+      "second": { "wav": { "rate": 24000, "seconds": 0.15, "level": [-2000] } }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "times": 1, "asset": "first", "headers": { "x-cost": "0.004" } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "second", "headers": { "x-cost": "0.009" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 0.25,
+          "tol": 0.001,
+          "rate": 24000,
+          "channels": 1,
+          "samples": [[0.05, 0, 1000], [0.18, 0, -2000]]
+        }
+      },
+      "costUsd": 0.013,
+      "costExact": true,
+      "promptTrims": [],
+      "warnings": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "春夏" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "秋冬" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired",
+    "note": "The wired text replaces the saved prompt. Each trimmed part has one ASCII byte, three Japanese bytes and a four-byte emoji.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 8 }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "  A日😀い🚀Z  " } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "old" } }
+      ],
+      "links": [{ "id": "t", "from": { "node": "t", "port": "text" }, "to": { "node": "s", "port": "prompt" } }]
+    },
+    "assets": {
+      "first": { "wav": { "rate": 24000, "seconds": 0.1, "level": [1000] } },
+      "second": { "wav": { "rate": 24000, "seconds": 0.15, "level": [-2000] } }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "times": 1, "asset": "first", "headers": { "x-cost": "0.004" } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "second", "headers": { "x-cost": "0.009" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 0.25,
+          "tol": 0.001,
+          "rate": 24000,
+          "channels": 1,
+          "samples": [[0.05, 0, 1000], [0.18, 0, -2000]]
+        }
+      },
+      "costUsd": 0.013,
+      "costExact": true,
+      "promptTrims": [],
+      "warnings": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "A日😀" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "い🚀Z" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "split-override",
+    "note": "A wired input override replaces a saved one. The sentence break after six bytes clears 40% of eleven, although it is only two characters.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 11, "voices": ["male-01", "female-01"] }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "{\"input\":\" 日。abcde😀ef \"}" } },
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "hi", "voice": "female-01", "extraJson": "{\"input\":\"old\"}" }
+        }
+      ],
+      "links": [{ "id": "t", "from": { "node": "t", "port": "text" }, "to": { "node": "s", "port": "extraJson" } }]
+    },
+    "assets": {
+      "first": { "wav": { "rate": 24000, "seconds": 0.1, "level": [1000] } },
+      "second": { "wav": { "rate": 24000, "seconds": 0.15, "level": [-2000] } }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "times": 1, "asset": "first", "headers": { "x-cost": "0.004" } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "second", "headers": { "x-cost": "0.009" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 0.25,
+          "tol": 0.001,
+          "rate": 24000,
+          "channels": 1,
+          "samples": [[0.05, 0, 1000], [0.18, 0, -2000]]
+        }
+      },
+      "costUsd": 0.013,
+      "costExact": true,
+      "promptTrims": [],
+      "warnings": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "日。", "voice": "female-01" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": "abcde😀ef", "voice": "female-01" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "single-override",
+    "note": "A seven-byte override fits exactly with its surrounding spaces. A longer original prompt does not cause a second charge.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 7 }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "日本語で朗読", "extraJson": "{\"input\":\" 😀A \"}" }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "first": { "wav": { "rate": 24000, "seconds": 0.1, "level": [1000] } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "first", "headers": { "x-cost": "0.004" } }],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": { "Voice": { "$media": "audio/wav", "same": "{{data:first}}" } },
+      "costUsd": 0.004,
+      "costExact": true,
+      "promptTrims": [],
+      "warnings": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "input": " 😀A " }
+        }
+      ]
+    }
+  },
+  {
+    "name": "too-wide",
+    "note": "The final emoji alone needs four bytes. No earlier step or ASCII part may be charged.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 3 }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "abc😀" } }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$contains": "A character needs more UTF-8 bytes than this model allows." } },
+      "refused": "s"
+    }
+  },
+  {
+    "name": "too-many",
+    "note": "Forty-one three-byte parts exceed the request limit. Spaces removed at the cuts do not count toward either byte total.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+          "pricing": { "per_thousand_utf8_bytes": 0.0255, "currency": "USD" },
+          "supported_parameters": { "max_input_bytes": 3 }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": {
+            "model": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+            "prompt": "音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音 音"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$contains": "123 UTF-8 bytes, and at most about 120 go in one run." } },
+      "refused": "s"
+    }
+  }
+]

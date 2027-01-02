@@ -3,15 +3,17 @@
 //! both to choosing the split and to reporting what was spoken.
 
 use crate::audio::{gen_audio, resume_audio};
+use crate::audio_params::speech_limit;
 use crate::local_media::{join_sounds, SoundFile};
 use crate::media::{bytes_to_data_url, data_url_bytes};
+use crate::model_rules::{takes_audio_prompt, takes_audio_style};
 use crate::nodes::model_of;
 use crate::paid_parts::{in_parts, mark, After, Parts, Work, MOST_PARTS};
 use crate::prompt_caps::speaks_in_parts;
 use crate::result_files::ResultFiles;
 use crate::step::{answer_text, Step};
 use crate::unset::{js_space, js_trim};
-use crate::values::has_prefix;
+use crate::values::{has_prefix, number};
 use crate::{ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -33,6 +35,7 @@ fn han(c: char) -> bool {
 enum Units {
     Utf16,
     DoubleHan,
+    Utf8,
 }
 
 impl Units {
@@ -40,7 +43,14 @@ impl Units {
         match self {
             Self::Utf16 => c.len_utf16(),
             Self::DoubleHan => 1 + usize::from(han(c)),
+            // TextEncoder counts an isolated surrogate as U+FFFD.
+            Self::Utf8 if crate::json_text::half(c).is_some() => 3,
+            Self::Utf8 => c.len_utf8(),
         }
+    }
+
+    fn name(self) -> &'static str {
+        if self == Self::Utf8 { "UTF-8 bytes" } else { "characters" }
     }
 
     fn length(self, text: &str) -> usize {
@@ -107,7 +117,7 @@ impl End {
     }
 }
 
-/// The first `cap` characters, but not half of an emoji.
+/// The first `cap` units, keeping whole characters.
 fn first_units(text: &str, cap: usize, count: Units) -> &str {
     let mut units = 0;
     let end = text.char_indices().find(|(at, c)| {
@@ -117,7 +127,7 @@ fn first_units(text: &str, cap: usize, count: Units) -> &str {
     &text[..end.map_or(text.len(), |(at, _)| at)]
 }
 
-/// The texts to speak one after another, each with at most `cap` characters.
+/// The texts to speak one after another, each with at most `cap` units.
 /// Without a cap it is one.
 fn speech_texts(text: &str, cap: Option<usize>, count: Units) -> Vec<String> {
     let mut parts = Vec::new();
@@ -146,6 +156,11 @@ fn speech_texts(text: &str, cap: Option<usize>, count: Units) -> Vec<String> {
 pub(crate) fn speech_input(node: &Node, params: &mut Map<String, Value>, prompt: impl FnOnce() -> String) -> Result<String> {
     if speaks_in_parts(node) {
         if let Some(input) = params.shift_remove("input") {
+            // Song requests discard input and take the prompt as prompt or style.
+            let model = model_of(node);
+            if takes_audio_prompt(&model) || takes_audio_style(&model) {
+                return Ok(prompt());
+            }
             return match input {
                 Value::String(text) if !js_trim(&text).is_empty() => Ok(text),
                 _ => Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "The extraJson.input setting for Speech must be a nonempty string.")),
@@ -171,18 +186,37 @@ impl Speech {
     }
 }
 
+/// A byte limit can apply to an uploaded file. Use it for text only when
+/// the model charges per UTF-8 byte and has no character limit.
+fn byte_limit(row: &Value) -> Option<usize> {
+    let price = number(&row["pricing"]["per_thousand_utf8_bytes"])?;
+    let supported = &row["supported_parameters"];
+    if price <= 0.0 || number(&supported["max_chars"]).is_some_and(|n| n > 0.0) {
+        return None;
+    }
+    speech_limit(&supported["max_input_bytes"])
+}
+
 pub(crate) fn texts_to_speak(node: &Node, text: &str, row: Option<&Value>, cap: Option<usize>) -> Result<Speech> {
     if !speaks_in_parts(node) {
         return Ok(Speech { texts: vec![text.to_owned()], count: Units::Utf16 });
     }
     let rule = row.and_then(|row| row.pointer("/supported_parameters/character_weighting")).and_then(Value::as_str);
-    let count = match rule {
-        Some("Han characters count twice. Other Unicode code points count once.") => Units::DoubleHan,
-        _ => Units::Utf16,
+    let (count, cap) = if rule == Some("Han characters count twice. Other Unicode code points count once.") {
+        (Units::DoubleHan, cap)
+    } else if let Some(bytes) = row.and_then(byte_limit) {
+        // A shorter limit learned from this model still wins.
+        (Units::Utf8, cap.or(Some(bytes)))
+    } else {
+        (Units::Utf16, cap)
     };
     if cap == Some(1) && count == Units::DoubleHan && text.chars().any(han) {
         return Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput,
             "A Han character needs two units, but this model allows only one. Choose another model."));
+    }
+    if count == Units::Utf8 && cap.is_some_and(|cap| cap < 4 && text.chars().any(|c| count.width(c) > cap)) {
+        return Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput,
+            "A character needs more UTF-8 bytes than this model allows. Choose another model."));
     }
     // A short hand-written input goes out verbatim, including spaces. An
     // over-limit one follows the normal splitting and trimming rules.
@@ -201,8 +235,8 @@ fn check_speech_texts(texts: &[String], count: Units) -> Result<()> {
         return Ok(());
     }
     Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!(
-        "This text is too long for this model: {} characters, and at most about {} go in one run. Shorten it, or choose another model.",
-        count.total(texts), count.total(&texts[..MOST_PARTS])
+        "This text is too long for this model: {} {}, and at most about {} go in one run. Shorten it, or choose another model.",
+        count.total(texts), count.name(), count.total(&texts[..MOST_PARTS])
     )))
 }
 
@@ -239,8 +273,8 @@ pub(crate) fn speak_in_parts(step: &Step, node: &Node, speech: &Speech, params: 
         if links.len() < texts.len() {
             let spoken = &texts[..links.len().max(1)];
             step.warn(ErrorCode::TextCut, format!(
-                "The parts can’t be joined here, so only the first {} of {} characters are read out.",
-                count.total(spoken), count.total(texts)
+                "The parts can’t be joined here, so only the first {} of {} {} are read out.",
+                count.total(spoken), count.total(texts), count.name()
             ));
         }
         if links.len() < 2 {
@@ -255,6 +289,47 @@ pub(crate) fn speak_in_parts(step: &Step, node: &Node, speech: &Speech, params: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn utf8_measures_the_split_floor_and_report_in_bytes() {
+        let parts = |text: &str, cap| speech_texts(text, Some(cap), Units::Utf8);
+        assert_eq!(parts("語。abcdefghijk", 15), ["語。", "abcdefghijk"]);
+        assert_eq!(parts("語。abcdefghijk", 16), ["語。abcdefghij", "k"]);
+        assert_eq!(parts("a😀𠀀é", 5), ["a😀", "𠀀", "é"]);
+        assert_eq!(Units::Utf8.total(&parts("語。  😀", 6)), 10);
+        let half = crate::json_text::stand_in(0xd800);
+        assert_eq!(parts(&format!("a{half}é"), 4), [format!("a{half}"), "é".into()]);
+    }
+
+    #[test]
+    fn a_byte_limit_needs_byte_pricing_and_yields_to_character_rules() {
+        let mut row = json!({ "pricing": { "per_thousand_utf8_bytes": 0.0255 }, "supported_parameters": { "max_input_bytes": 4 } });
+        let node = Node { id: "s".into(), ty: "tts".into(), name: None, fields: Map::new(), unknown: false };
+        let texts = |row: &Value, cap| texts_to_speak(&node, "漢aé", Some(row), cap).unwrap().texts;
+        assert_eq!(texts(&row, None), ["漢a", "é"]);
+        assert_eq!(texts(&row, Some(3)), ["漢", "aé"]);
+        row["pricing"]["per_thousand_utf8_bytes"] = json!("0.0255");
+        row["supported_parameters"]["max_input_bytes"] = json!(" 4 ");
+        assert_eq!(texts(&row, None), ["漢a", "é"]);
+        for value in [json!(0), json!(-1), json!("4x"), json!(" "), json!("Infinity"), json!(true), json!([4]), json!({}), Value::Null] {
+            let mut bad = row.clone();
+            bad["pricing"]["per_thousand_utf8_bytes"] = value.clone();
+            assert_eq!(texts(&bad, None), ["漢aé"]);
+            bad = row.clone();
+            bad["supported_parameters"]["max_input_bytes"] = value;
+            assert_eq!(texts(&bad, None), ["漢aé"]);
+        }
+        for value in [json!("4.5"), json!("9007199254740992"), json!(9_007_199_254_740_992_u64)] {
+            let mut bad = row.clone();
+            bad["supported_parameters"]["max_input_bytes"] = value;
+            assert_eq!(byte_limit(&bad), None);
+        }
+        row["supported_parameters"]["max_chars"] = json!("3");
+        assert_eq!(texts(&row, Some(3)), ["漢aé"]);
+        row["supported_parameters"]["max_chars"] = Value::Null;
+        row["supported_parameters"]["character_weighting"] = json!("Han characters count twice. Other Unicode code points count once.");
+        assert_eq!(texts(&row, Some(3)), ["漢a", "é"]);
+    }
 
     #[test]
     fn han_has_double_weight_at_hard_cuts_and_at_the_forty_percent_floor() {

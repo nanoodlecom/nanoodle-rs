@@ -2,7 +2,7 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
-use crate::audio_params::extra_json;
+use crate::audio_params::{check_instructions, extra_json};
 use crate::client::{chat_model_can, takes_no_prompt};
 use crate::compare::{check_value, compare};
 use crate::documents::{check_document, check_known_request};
@@ -276,8 +276,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "tts" if check.known("model") => {
             if check.known("extraJson") {
                 let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
-                let text = speech_input(node, &mut extra_json(node)?, || given.spoken.map(str::to_owned).or_else(own).unwrap_or_default())?;
-                let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
+                let mut extra = extra_json(node)?;
+                let text = speech_input(node, &mut extra, || given.spoken.map(str::to_owned).or_else(own).unwrap_or_default())?;
+                let row = check.row("audio");
+                let instructions = node.fields.get("instructions").filter(|_| check.known("instructions"));
+                check_instructions(row, instructions, &extra)?;
                 texts_to_speak(node, &text, row, listed_cap(row))?;
             }
             let sound = check.has("audio").then(|| (given.link)("audio"));
@@ -892,6 +895,7 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
 pub(crate) fn may_misread(node: &Node, field: &str) -> bool {
     node.spec().and_then(|spec| spec.reading(field)).and_then(reader).is_some() || json_reader(field).is_some()
         || matches!(field, "extraJson" | "timeoutMs") || (field == "url" && node.ty != "endpoint")
+        || matches!((node.ty.as_str(), field), ("tts", "instructions") | ("transcribe", "output"))
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.

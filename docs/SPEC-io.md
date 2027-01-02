@@ -427,6 +427,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `tts` | language | text | — | — |
 | `tts` | speed | number | `1` | — |
 | `tts` | instructions | textarea | — | — |
+| `tts` | response_format | select | — | — |
 | `tvideo` | size | select | blank | — |
 | `tvideo` | resolution | select | blank | — |
 | `tvideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |

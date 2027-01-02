@@ -1,0 +1,421 @@
+[
+  {
+    "name": "format-defaults",
+    "note": "Qwen 4 defaults to WAV, Qwen 3.1 Flash to MP3. Only the nondefault selection goes out.",
+    "catalog": {
+      "audio": [
+        { "id": "qwen-audio-4-tts", "supported_parameters": { "response_format": { "values": ["wav", "mp3"], "default": "wav" } } },
+        { "id": "qwen-audio-3.1-tts-flash", "supported_parameters": { "response_format": { "values": ["mp3", "wav", "pcm"], "default": "mp3" } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "First", "response_format": "mp3" } },
+        { "id": "b", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Second", "response_format": "wav" } },
+        { "id": "c", "type": "tts", "fields": { "model": "qwen-audio-3.1-tts-flash", "prompt": "Third", "response_format": "mp3" } },
+        { "id": "d", "type": "tts", "fields": { "model": "qwen-audio-3.1-tts-flash", "prompt": "Fourth", "response_format": "wav" } }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg", "x-cost": "0.01" },
+        "body": { "input": "First" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg", "x-cost": "0.01" },
+        "body": { "input": "Third" }
+      },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }
+    ],
+    "expect": {
+      "costUsd": 0.04,
+      "costExact": true,
+      "warnings": [],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "First", "response_format": "mp3" }
+        },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-4-tts", "input": "Second" } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-3.1-tts-flash", "input": "Third" } },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-3.1-tts-flash", "input": "Fourth", "response_format": "wav" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wav-only",
+    "note": "Both HeyGen models offer only WAV. The default is omitted and an unsupported saved format warns.",
+    "catalog": {
+      "audio": [
+        { "id": "heygen/heygen-voice", "supported_parameters": { "response_format": { "values": ["wav"], "default": "wav" } } },
+        { "id": "heygen/heygen-voice/turbo", "supported_parameters": { "response_format": { "values": ["wav"], "default": "wav" } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "Hello", "response_format": "wav" } },
+        { "id": "b", "type": "tts", "fields": { "model": "heygen/heygen-voice/turbo", "prompt": "Goodbye", "response_format": "flac" } }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }],
+    "expect": {
+      "costUsd": 0.02,
+      "costExact": true,
+      "warnings": ["setting-dropped"],
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "heygen/heygen-voice", "input": "Hello" } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "heygen/heygen-voice/turbo", "input": "Goodbye" } }
+      ]
+    }
+  },
+  {
+    "name": "saved-speed",
+    "note": "The declared speed range clamps saved values at both ends. The default speed is omitted.",
+    "catalog": { "audio": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "speed": { "min": 0.5, "max": 2, "default": 1 } } }] },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Slow", "speed": 0.32 } },
+        { "id": "b", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Fast", "speed": 2.5 } },
+        { "id": "c", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Normal", "speed": 1 } }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }],
+    "expect": {
+      "costUsd": 0.03,
+      "costExact": true,
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "Slow", "speed": 0.5 }
+        },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-4-tts", "input": "Fast", "speed": 2 } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-4-tts", "input": "Normal" } }
+      ]
+    }
+  },
+  {
+    "name": "wired-options",
+    "note": "The format and speed wires replace saved settings. The final emoji fits at the 100-code-point instruction limit.",
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "supported_parameters": {
+            "response_format": { "values": ["wav", "mp3"], "default": "wav" },
+            "speed": { "min": 0.5, "max": 2, "default": 1 },
+            "instructions": { "type": "string", "alias": "instruction", "max_length": 100 }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "f", "type": "text", "fields": { "text": "mp3" } },
+        { "id": "v", "type": "text", "fields": { "text": "0.32" } },
+        {
+          "id": "s",
+          "type": "tts",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "Hello",
+            "response_format": "wav",
+            "speed": 1.5,
+            "instructions": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀"
+          }
+        }
+      ],
+      "links": [
+        { "id": "f", "from": { "node": "f", "port": "text" }, "to": { "node": "s", "port": "response_format" } },
+        { "id": "v", "from": { "node": "v", "port": "text" }, "to": { "node": "s", "port": "speed" } }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg", "x-cost": "0.01" }
+      }
+    ],
+    "expect": {
+      "costUsd": 0.01,
+      "costExact": true,
+      "warnings": [],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": {
+            "model": "qwen-audio-4-tts",
+            "input": "Hello",
+            "response_format": "mp3",
+            "speed": 0.5,
+            "instructions": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "unlisted-format",
+    "note": "A wire cannot select FLAC for a model that accepts only WAV and MP3.",
+    "catalog": {
+      "audio": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "response_format": { "values": ["wav", "mp3"], "default": "wav" } } }]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "opt", "type": "text", "fields": { "text": "flac" } },
+        { "id": "s", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Hello" } }
+      ],
+      "links": [{ "id": "opt", "from": { "node": "opt", "port": "text" }, "to": { "node": "s", "port": "response_format" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "long-instructions",
+    "note": "Known instructions from a wire exceed the model limit by one code point. Stop before the first paid step.",
+    "catalog": {
+      "audio": [
+        { "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "type": "string", "alias": "instruction", "max_length": 100 } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        {
+          "id": "opt",
+          "type": "text",
+          "fields": { "text": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!" }
+        },
+        { "id": "s", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Hello" } }
+      ],
+      "links": [{ "id": "opt", "from": { "node": "opt", "port": "text" }, "to": { "node": "s", "port": "instructions" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "long-override",
+    "note": "The advanced instructions replace shorter saved instructions and must also fit.",
+    "catalog": {
+      "audio": [
+        { "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "type": "string", "alias": "instruction", "max_length": 100 } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        {
+          "id": "s",
+          "type": "tts",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "Hello",
+            "instructions": "Quietly",
+            "extraJson": "{\"instructions\":\"Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "long-alias",
+    "note": "The row declares instruction as an alias with the same limit.",
+    "catalog": {
+      "audio": [
+        { "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "type": "string", "alias": "instruction", "max_length": 100 } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        {
+          "id": "s",
+          "type": "tts",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "Hello",
+            "extraJson": "{\"instruction\":\"Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "effective-instructions",
+    "note": "Shorter advanced instructions replace the saved text. The same saved text fits the larger Qwen 3.1 Plus limit.",
+    "catalog": {
+      "audio": [
+        { "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "type": "string", "alias": "instruction", "max_length": 100 } } },
+        {
+          "id": "qwen-audio-3.1-tts-plus",
+          "supported_parameters": { "instructions": { "type": "string", "alias": "instruction", "max_length": 1000 } }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "tts",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "Hello",
+            "instructions": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!",
+            "extraJson": "{\"instructions\":\"Quietly\"}"
+          }
+        },
+        {
+          "id": "b",
+          "type": "tts",
+          "fields": {
+            "model": "qwen-audio-3.1-tts-plus",
+            "prompt": "Goodbye",
+            "instructions": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg", "x-cost": "0.01" },
+        "body": { "input": "Goodbye" }
+      },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }
+    ],
+    "expect": {
+      "costUsd": 0.02,
+      "costExact": true,
+      "warnings": [],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "Hello", "instructions": "Quietly" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": {
+            "model": "qwen-audio-3.1-tts-plus",
+            "input": "Goodbye",
+            "instructions": "Read with a steady voice. Read with a steady voice. Read with a steady voice. Pause between words. 😀!"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "fetch-format",
+    "note": "An explicit MP3 selection on Qwen 4 needs the public format list even with a short prompt.",
+    "graph": {
+      "nodes": [{ "id": "s", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Hello", "response_format": "mp3" } }],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "GET",
+        "path": "^/api/v1/audio-models$",
+        "json": {
+          "data": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "response_format": { "values": ["wav", "mp3"], "default": "wav" } } }]
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg", "x-cost": "0.01" }
+      }
+    ],
+    "expect": {
+      "costUsd": 0.01,
+      "costExact": true,
+      "warnings": [],
+      "ordered": true,
+      "requests": [
+        { "method": "GET", "path": "/api/v1/audio-models", "auth": false },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "Hello", "response_format": "mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "prompt-key",
+    "note": "The three-character limit makes repeated purchases visible. Models that use prompt or style discard the longer input override.",
+    "catalog": {
+      "audio": [
+        { "id": "minimax/music-3", "supported_parameters": { "max_chars": 3 } },
+        { "id": "yue2-3b/text-to-music", "supported_parameters": { "max_chars": 3 } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "minimax/music-3", "prompt": "Hi", "extraJson": "{\"input\":\"longer\"}" } },
+        {
+          "id": "b",
+          "type": "tts",
+          "fields": { "model": "yue2-3b/text-to-music", "prompt": "Pop", "extraJson": "{\"input\":\"longer\",\"lyrics\":\"la\"}" }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }],
+    "expect": {
+      "costUsd": 0.02,
+      "costExact": true,
+      "warnings": [],
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "minimax/music-3", "prompt": "Hi" } },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "yue2-3b/text-to-music", "style": "Pop", "lyrics": "la" }
+        }
+      ]
+    }
+  }
+]

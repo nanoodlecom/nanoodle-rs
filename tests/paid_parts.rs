@@ -77,6 +77,77 @@ fn weighted_voice(cap: usize) -> Value {
     } })
 }
 
+fn byte_voice(cap: usize) -> Value {
+    json!({ "id": "kotoba-technologies/kotoba-tts/v2/tts/ws", "pricing": { "per_thousand_utf8_bytes": 0.0255 },
+        "supported_parameters": { "max_input_bytes": cap } })
+}
+
+#[test]
+fn byte_priced_speech_splits_wired_and_advanced_text_at_utf8_boundaries() {
+    let first = format!("{}😀é", "語".repeat(3998));
+    assert_eq!(first.len(), 12_000);
+    let text = format!("{first}𠀀A");
+    for snapshot in [true, false] {
+        let provider = provider(|_, request| (request.path == "/api/v1/audio-models")
+            .then(|| json!({ "data": [byte_voice(12_000)] }).into()));
+        let mut ctx = provider.ctx();
+        if snapshot {
+            ctx.catalog = Some(json!({ "audio": [byte_voice(12_000)] }));
+        }
+        let model = byte_voice(12_000)["id"].clone();
+        let input = if snapshot { json!({ "input": text }).to_string() } else { text.clone() };
+        let target = if snapshot { "t.text > s.extraJson" } else { "t.text > s.prompt" };
+        let nodes = [node("t", "text", json!({ "text": input })), node("s", "tts", json!({ "model": model, "prompt": "hi" }))];
+        let result = run(&provider.workflow(graph(&nodes, &[target])).with_ctx(ctx)).unwrap();
+        assert_eq!(result.cost_usd, 0.02);
+        assert_eq!(sent(&provider), [first.as_str(), "𠀀A"]);
+        assert_eq!(provider.requests().len(), if snapshot { 2 } else { 3 });
+    }
+}
+
+#[test]
+fn byte_priced_speech_refuses_an_impossible_character_or_forty_first_part_before_paying() {
+    for (cap, input, message) in [
+        (3, "ok😀".to_owned(), "A character needs more UTF-8 bytes than this model allows. Choose another model."),
+        (3, "語".repeat(41), "123 UTF-8 bytes, and at most about 120 go in one run"),
+    ] {
+        let provider = provider(|_, _| None);
+        let mut ctx = provider.ctx();
+        let row = byte_voice(cap);
+        ctx.catalog = Some(json!({ "audio": [row] }));
+        let voice = node("s", "tts", json!({ "model": row["id"], "prompt": input }));
+        let error = run(&provider.workflow(graph(&[voice], &[])).with_ctx(ctx)).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+        assert!(error.message.contains(message), "{error}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
+#[test]
+fn the_wired_transcript_output_is_checked_before_other_steps_are_paid_for() {
+    for (saved, wired) in [("text", "times"), ("times", "text")] {
+        let provider = Provider::start(|request| match request.path.as_str() {
+            "/api/v1/chat/completions" => common::chat("words", 0.02),
+            "/api/v1/audio/transcriptions" => json!({ "text": "ok", "cost": 0.01 }),
+            other => panic!("unexpected {other}"),
+        });
+        let workflow = provider.workflow(graph(&[
+            node("prior", "llm", json!({ "model": "m", "prompt": "hi" })),
+            node("a", "aupload", json!({ "audio": common::data_url("audio/wav", &wav(8800, 0.2)) })),
+            node("t", "text", json!({ "text": wired })),
+            node("s", "transcribe", json!({ "model": "qwen-audio-4-asr", "output": saved })),
+        ], &["a.audio > s.audio", "t.text > s.output"]));
+        let result = run(&workflow);
+        if wired == "times" {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::InvalidSetting));
+            assert!(provider.requests().is_empty());
+        } else {
+            result.unwrap();
+            assert_eq!(provider.requests().len(), 2);
+        }
+    }
+}
+
 #[test]
 fn weighted_speech_splits_wired_text_the_same_with_a_snapshot_or_a_fetched_row() {
     let first = format!("{}😀", "汉".repeat(9_999));

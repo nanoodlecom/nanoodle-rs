@@ -1,0 +1,107 @@
+[
+  {
+    "name": "wired-times",
+    "note": "Even without a catalog, a wire asking for timestamps must stop the workflow before the first paid step.",
+    "assets": { "clip": { "wav": { "seconds": 1.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "o", "type": "text", "fields": { "text": "times" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "qwen-audio-4-asr" } }
+      ],
+      "links": [
+        { "id": "o", "from": { "node": "o", "port": "text" }, "to": { "node": "t", "port": "output" } },
+        { "id": "a", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
+  },
+  {
+    "name": "wired-speakers",
+    "note": "A known speaker request is refused before any earlier step can spend money.",
+    "assets": { "clip": { "wav": { "seconds": 1.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "o", "type": "text", "fields": { "text": "speakers" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "qwen-audio-4-asr" } }
+      ],
+      "links": [
+        { "id": "o", "from": { "node": "o", "port": "text" }, "to": { "node": "t", "port": "output" } },
+        { "id": "a", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }
+      ]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-asr",
+          "supported_parameters": {
+            "response_formats": ["json"],
+            "timestamp_granularities": [],
+            "supported_languages": ["auto"],
+            "supports_remote_url": false
+          },
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true }
+        }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
+  },
+  {
+    "name": "wired-text",
+    "note": "Plain text from the wire replaces the saved timestamp request before the output check.",
+    "assets": { "clip": { "wav": { "seconds": 1.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "o", "type": "text", "fields": { "text": "text" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "qwen-audio-4-asr", "output": "times" } }
+      ],
+      "links": [
+        { "id": "o", "from": { "node": "o", "port": "text" }, "to": { "node": "t", "port": "output" } },
+        { "id": "a", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }
+      ]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-asr",
+          "supported_parameters": {
+            "response_formats": ["json"],
+            "timestamp_granularities": [],
+            "supported_languages": ["auto"],
+            "supports_remote_url": false
+          },
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true }
+        }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "heard", "cost": 0.00006 } }],
+    "expect": {
+      "statuses": { "t": "done" },
+      "outputs": { "Words": "heard" },
+      "costUsd": 0.00006,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "form": {
+            "$exact": {
+              "file": { "$media": "audio/wav", "filename": "audio.wav", "same": "{{data:clip}}" },
+              "model": "qwen-audio-4-asr",
+              "language": "auto"
+            }
+          }
+        }
+      ]
+    }
+  }
+]

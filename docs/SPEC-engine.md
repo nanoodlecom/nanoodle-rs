@@ -585,7 +585,9 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 | `duration` of `remix` | The same, but only when the row also has a `pricing.per_second` above 0 | Sent as it is |
 | `lyrics` and `instrumental` of `music` | Not sent to a sound effect model: one whose id, a space and `name` fit `(^\|[/\s._-])sfx\|sound[\s_-]?effects?`, in any case | The same, by the id |
 | `voice` of `tts` | Sent when the row lists `voices` | Sent |
-| `response_format` | Goes out as `upload_audio_format` when the row has `upload_audio_format.options` (texts, or objects with a `value`), else as `output_format` when it has `output_format.values`. The default is `default`; without one it is the first option of `upload_audio_format`, and `mp3` for `output_format`. When the row lists neither, `music` and `tts` send `response_format` unless it is `mp3`, and `remix` sends nothing. | `mirelo-ai/sfx2…`: as `upload_audio_format`, one of `wav` (the default), `mp3`, `aac` and `flac`. Others: as `response_format`, unless it is `mp3` |
+| `response_format` | First use `upload_audio_format.options` (texts or objects with a `value`), then `output_format.values`, then for `tts` only `response_format.values`. Use the corresponding key. Omit its listed default. With no default use the first option of `upload_audio_format`, or `mp3` for `output_format`. An explicit `response_format.values` list has no implicit default. With no list, `music` and `tts` send `response_format` unless it is `mp3`, and `remix` sends nothing. | `mirelo-ai/sfx2…` uses `upload_audio_format`, one of `wav` (the default), `mp3`, `aac` and `flac`. Others send `response_format` unless it is `mp3` |
+| `speed` of `tts` | A positive `speed.min` below `speed.max` sets the range. A saved speed outside it goes out at the nearest end with a warning. Omit `speed.default` if it is in range, else omit 1. | Sent unless it is 1 |
+| `instructions` of `tts` | A positive integer `instructions.max_length` limits the final instructions, including spaces, in Unicode code points. Check `extraJson.instructions` when supplied and also `extraJson.instruction` when `instructions.alias` names that key. Refuse an overlong string with `invalid-setting`. | Sent when filled in |
 | `language` of `tts` | [See below](#the-language-of-speech) | [See below](#the-language-of-speech) |
 | `music_mode` of `remix` | Sent when the row has a list `music_mode` with it. When the step has none, or one that is not in the list, the first one except `text` goes out, usually `cover`. `text` counts as not in the list, because it writes a new song. | Not sent |
 | `strength`, `repainting_start` and `repainting_end` of `remix` | Sent when the row has the key, held to its `min` and `max`. With `cover`, no repainting range goes out, not even from `extraJson`. | Not sent |
@@ -1414,7 +1416,8 @@ An entry that fits nothing gets a guess from its numbers. Limits and counts, suc
 
 ### Sound
 
-- `music`, `remix` and `tts` send the settings that are filled in and [that the model takes](#settings-that-only-some-models-take). `speed` 1 is not sent, and `instrumental` only when it is a yes. `extraJson` is added last and can replace any of them, `model` too. Keys that order several songs are removed, because the step keeps one.
+- `music`, `remix` and `tts` send the settings that are filled in and [that the model takes](#settings-that-only-some-models-take). The default speed is omitted and `instrumental` goes out only when it is a yes. `extraJson` is added last and can replace any of them, `model` too. Keys that order several songs are removed, because the step keeps one.
+- For a price by the second, when no length goes out and no other default is listed, use a positive `supported_parameters.duration.default` within the stated range. Skip this fallback if `duration_seconds.automatic_when_omitted` is true.
 - `remix` sends its source track as `audio`, a link or the file itself. When the catalog entry lists `audio_url`, and for `minimax/music-cover`, [only a link will do](#inputs-that-take-only-a-link), and it goes out under that name. An `audio_url` in `extraJson` wins over the wire.
 - Models with an id that ends in `/generate-song`, `/extend-song`, `yue2-3b/text-to-music` or `yue2-3b/music-to-music`, in any case, need lyrics, in a `music`, a `remix` and a `tts` step. When `extraJson` has the key `lyrics`, that value counts, else the field. A blank is refused with `missing-input` before anything is sent. Lyrics that arrive by wire are judged when they arrive, unless it is known that the wire brings nothing.
 - `music` can work from [a picture or a video](#a-picture-or-a-video-for-music) beside the text.
@@ -1457,13 +1460,15 @@ A recording at the port `audio` of `tts` is the voice to copy. The first line th
 
 ### A long text to speak
 
-When the text of a `tts` step, without the spaces around it, is longer than the limit of its model, it is spoken [in parts](#paid-parts), and never cut. The limit is the one that a rejection taught the loaded workflow, else `supported_parameters.max_chars`. When a text of more than 200 UTF-16 units goes to a model that is not in the catalog, the public list of audio models is asked for it, once in a run and without the key. Without a limit the text goes out whole. A model with `voice-design` in its id makes another voice for every request, so its text is [cut](#long-prompts) as before.
+When the text of a `tts` step, without the spaces around it, is longer than the limit of its model, it is spoken [in parts](#paid-parts), and never cut. The limit is the one that a rejection taught the loaded workflow, else `supported_parameters.max_chars` or the byte limit described below. When a text of more than 200 UTF-16 units goes to a model that is not in the catalog, the public list of audio models is asked for it, once in a run and without the key. Without a limit the text goes out whole. A model with `voice-design` in its id makes another voice for every request, so its text is [cut](#long-prompts) as before.
 
 For Speech models that can speak in parts and take `input`, a supplied `extraJson.input` replaces the text before splitting and pricing. The step still needs a prompt. The override must be a nonblank string, otherwise the step fails with `invalid-setting`. A string within the limit goes out exactly as written, including surrounding spaces. Over the limit, the usual rules for trimming and splitting apply. Each request gets its own part once, along with the other settings.
 
 Characters normally count as UTF-16 units. A `tts` row whose `supported_parameters.character_weighting` is exactly `Han characters count twice. Other Unicode code points count once.` counts each Unicode code point with `Script=Han` as two units and every other code point as one. For example, `汉𠀀😀A` counts as six. This rule applies to both catalog and learned limits. A Han character anywhere in a text with a one-unit limit fails the step with `unsupported-model-input` before buying any part.
 
-With this rule the estimate and character counts in warnings use the units sent in each request, including text from a known wire. Each request is priced separately. Spaces removed between parts do not count, and no joining space is added. The provider's reported charge still determines the actual cost.
+A Speech model that can speak in parts can instead set a byte limit. This requires both a positive integer `supported_parameters.max_input_bytes` and a positive `pricing.per_thousand_utf8_bytes` rate. A positive `max_chars` or the Han rule above takes precedence. With the byte rule, limits, split points, estimates and warnings count UTF-8 bytes. For example, `Aあ😀` counts as eight bytes. A code point that cannot fit by itself fails the step with `unsupported-model-input` before buying any part. A byte limit alone may describe an uploaded file and does not change Speech.
+
+Every Speech estimate uses the text sent in each request. This includes text from a known wire and any settings from a known `extraJson` wire. A wire replaces the entire saved `extraJson` object. When a wire makes the spoken words unknown, the forecast assumes 600 units. A price that depends on this assumption is a guess and strict mode leaves it unpriced. Each request is priced separately. Spaces removed between parts do not count, and no joining space is added. With the Han rule the warnings also count these same units. The provider's reported charge still determines the actual cost.
 
 While the rest is longer than the limit, one part is taken off:
 
@@ -1686,7 +1691,7 @@ A text on a wire can set what a control of the editor sets: a length, a shape, a
 | `voice`, "Voice" | The list in `voices`. Also a word without spaces that no model of the catalog lists: a voice of your own. |
 | `language` of `tts`, "Language" | The list in `language.values`, with the default before it when it is not in there |
 | `language` of `transcribe`, "language" | `auto` and `supported_languages`. Without a list any word without spaces. |
-| `speed`, "Speed" | 0.25 to 2 |
+| `speed`, "Speed" | The positive range from `speed.min` to `speed.max` when declared, otherwise 0.25 to 2 |
 | `start`, "start (sec)"; `length`, "length (sec)" | A number from 0. Times. |
 | `start` of `overlayvideo`, "Start (s)" | A number from 0. A time. |
 | `scale`, "Size (%)"; `x`, "Left to right (%)"; `y`, "Top to bottom (%)" | 1 to 400; 0 to 100; 0 to 100. In percent. |
@@ -1802,6 +1807,7 @@ Some things only the row of a model can tell. So a run asks NanoGPT for its publ
 | `music`, `tts`, `remix` | a `response_format` other than `mp3`, when `extraJson` has none (not for `mirelo-ai/sfx2…`) |
 | `music` | `num_samples` (not for `mirelo-ai/sfx2…`) |
 | `tts` | a `language` that the last line of [its table](#the-language-of-speech) leaves out |
+| `tts` with `qwen-audio-4-tts`, `qwen-audio-3.1-tts-flash`, `qwen-audio-3.1-tts-plus`, `heygen/heygen-voice` or `heygen/heygen-voice/turbo` | Also an explicit `mp3` format, a speed other than 1, or voice instructions. A format or speed replaced by `extraJson` needs no lookup of its own. |
 | `remix` | none has to be saved, because its track goes out as `audio` or as `audio_url`. `minimax/music-cover` takes `audio_url`, so there only `music_mode`, `strength`, `repainting_start` and `repainting_end` count |
 | `transcribe` | `output`: `times`, `srt` or `speakers`. For `qwen-audio-4-asr`, both output and language are known without a list. |
 
