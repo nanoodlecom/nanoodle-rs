@@ -2,7 +2,7 @@
 //! sound. ffmpeg decodes every sound to 32-bit samples. The sums are made
 //! here, a block at a time, so a long sound costs no memory.
 
-use super::ffmpeg::{ffmpeg, is_final, Args, TempDir};
+use super::ffmpeg::{ffmpeg, is_final, missing_audio, Args, TempDir};
 use super::media_failed;
 use super::picture::js_round;
 use super::sound::{wav_head, WAV};
@@ -234,18 +234,17 @@ pub(super) fn mix_soundtrack(video: &Path, audio: (&Path, &[u8]), seconds: f64, 
     if seconds > LONGEST {
         return Err(media_failed("This video is longer than 20 minutes. Use a shorter one to keep its own sound."));
     }
-    let silent = |e: &NanoodleError| !is_final(e) && e.message.contains("matches no streams");
     let mut parts = Vec::new();
     match Sound::decode(video, VIDEO_RATE, seconds, WITH_PICTURES) {
         Ok(sound) if sound.frames > 0 => parts.push(Part { sound: sound.into(), from: 0, volume: volumes.own, repeat: false }),
         Err(e) if is_final(&e) => return Err(e),
-        Err(e) if silent(&e) => {}
+        Err(e) if missing_audio(&e) => {}
         _ => return Err(media_failed("Couldn’t read the video’s own sound. Turn off “keep the video’s own sound”, or use an MP4 file.")),
     }
     let no_sound = || media_failed("the audio input has no sound in it");
     let (file, bytes) = audio;
     let sound = Sound::decode(file, VIDEO_RATE, heard_seconds(bytes).min(seconds), "asetpts=N/SR/TB")
-        .map_err(|e| if silent(&e) { no_sound() } else { e })?;
+        .map_err(|e| if missing_audio(&e) { no_sound() } else { e })?;
     if sound.frames == 0 {
         return Err(no_sound());
     }
@@ -287,6 +286,36 @@ mod tests {
     use crate::local_media::ffmpeg::missing;
 
     #[test]
+    fn a_long_output_name_cannot_hide_a_missing_audio_stream() {
+        if missing("ffmpeg").is_some() {
+            return;
+        }
+        let dir = TempDir::new().unwrap();
+        let clip = include_bytes!("../../conformance/cases/media/fixtures/one-frame.mp4");
+        let video = dir.write(&format!("private-{}", "v".repeat(184)), clip, "").unwrap();
+        let error = Sound::decode(&video, VIDEO_RATE, 1.0, WITH_PICTURES).err().unwrap();
+        assert_eq!(error.code, Some(ErrorCode::MediaFailed));
+        assert!(error.message.contains("Stream map '0:a:0' matches no streams."));
+        assert!(!error.message.contains("private-"));
+        assert!(error.message.len() < 100);
+    }
+
+    #[test]
+    fn a_corrupt_video_named_matches_no_streams_is_not_silent() {
+        if missing("ffmpeg").is_some() {
+            return;
+        }
+        let dir = TempDir::new().unwrap();
+        let video = dir.path("matches no streams.mp4");
+        std::fs::write(&video, b"broken").unwrap();
+        let mut bytes = wav_head(100, 1, VIDEO_RATE);
+        bytes.extend([0; 200]);
+        let file = dir.write("sound", &bytes, "").unwrap();
+        let error = mix_soundtrack(&video, (&file, &bytes), 1.0, true, Volumes { own: 1.0, added: 1.0 }).err().unwrap();
+        assert!(error.message.contains("Couldn’t read the video’s own sound."));
+    }
+
+    #[test]
     fn a_repeated_sound_goes_on_with_its_first_sample_right_after_its_last_one() {
         if missing("ffmpeg").is_some() {
             return;
@@ -294,7 +323,7 @@ mod tests {
         // One shorter and one longer than a block, for a video without sound.
         let dir = TempDir::new().unwrap();
         let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("conformance/cases/media/fixtures/one-frame.mp4");
-        let video = dir.write("video", &std::fs::read(video).unwrap(), "").unwrap();
+        let video = dir.write(&"v".repeat(192), &std::fs::read(video).unwrap(), "").unwrap();
         for length in [100, 70_001] {
             let sound: Vec<i16> = (0..length).map(|at| (at % 30_011) as i16).collect();
             let mut bytes = wav_head(length, 1, VIDEO_RATE);

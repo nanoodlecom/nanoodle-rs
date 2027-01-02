@@ -151,7 +151,8 @@ pub(crate) fn needs_entry(node: &Node, model: Option<&str>, wires: &[&Link], tex
                 || video_settings(&own, None, &Map::new()).needs_row()
                 || SOUND_SWITCHES.iter().any(|key| options.and_then(|opts| opts.get(*key)).is_some_and(|value| !value.is_null()))
         }
-        "audio" if own.ty == "transcribe" => matches!(Output::of(own.fields.get("output")), Ok(Output::Times | Output::Srt | Output::Speakers)),
+        "audio" if own.ty == "transcribe" => model != Some(crate::long_recording::QWEN_ASR)
+            && matches!(Output::of(own.fields.get("output")), Ok(Output::Times | Output::Srt | Output::Speakers)),
         "audio" => needs_audio_row(&own),
         _ => false,
     }
@@ -166,7 +167,8 @@ pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catal
     let kind = list_of(ty).filter(|kind| !matches!(*kind, "chat" | "decision"))?;
     let has_sample = ty == "tts" && wires.iter().any(|link| link.to_port == "audio");
     let asks_for_sampler = has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog));
-    if !counts && setting_wires(ty, wires).is_empty() && !asks_for_sampler && !brings_music_file(ty, wires) {
+    let automatic = ty == "transcribe" && model == Some(crate::long_recording::QWEN_ASR);
+    if !counts && (automatic || setting_wires(ty, wires).is_empty()) && !asks_for_sampler && !brings_music_file(ty, wires) {
         return None;
     }
     let is_missing = match model.map(|model| if ty == "model3d" && model.is_empty() { MODEL3D_DEFAULT } else { model }) {

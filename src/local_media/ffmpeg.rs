@@ -198,6 +198,48 @@ pub(super) fn is_final(error: &NanoodleError) -> bool {
     error.code != Some(ErrorCode::MediaFailed)
 }
 
+const AUDIO_MAP_ERRORS: [(&str, &str); 2] = [
+    ("Stream map '0:a:0' matches no streams.", "Failed to set value '0:a:0' for option 'map': Invalid argument"),
+    ("Stream map '1:a:0' matches no streams.", "Failed to set value '1:a:0' for option 'map': Invalid argument"),
+];
+
+/// A long output path can push this line out of the displayed tail. Keep
+/// only the known message, never an arbitrary line or the path following it.
+fn audio_map_error(stderr: &str) -> Option<&'static str> {
+    fn message(mut line: &str) -> &str {
+        // Some ffmpeg versions prefix a diagnostic with one or more [labels].
+        while let Some(label) = line.strip_prefix('[') {
+            let Some((label, rest)) = label.split_once(']') else { break };
+            if label.is_empty() || label.contains('\r') {
+                break;
+            }
+            line = rest.trim_start_matches([' ', '\t']);
+        }
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        line.strip_suffix('.').unwrap_or(line)
+    }
+    let mut lines = stderr.lines().map(message).peekable();
+    while let Some(line) = lines.next() {
+        // FFmpeg 8 may name the stream only in the accompanying map failure.
+        let empty = line.eq_ignore_ascii_case("Stream map '' matches no streams");
+        if empty {
+            lines.next_if(|line| line.eq_ignore_ascii_case("To ignore this, add a trailing '?' to the map"));
+        }
+        for (direct, failure) in AUDIO_MAP_ERRORS {
+            if line.eq_ignore_ascii_case(direct.trim_end_matches('.')) || empty && lines.peek().is_some_and(|next| next.eq_ignore_ascii_case(failure)) {
+                return Some(direct);
+            }
+        }
+    }
+    None
+}
+
+/// Ordinary errors carry the program and exit code, even when a file name
+/// happens to contain the words “matches no streams”.
+pub(super) fn missing_audio(error: &NanoodleError) -> bool {
+    !is_final(error) && AUDIO_MAP_ERRORS.iter().any(|(direct, _)| error.message == *direct)
+}
+
 /// A command that Ctrl-C in a terminal does not reach. It is ours to stop, so
 /// that the step ends as cancelled and not with the program's own error.
 pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
@@ -338,7 +380,13 @@ impl Work {
             return Ok(true);
         }
         let said = self.said.take().and_then(|said| said.join().ok()).unwrap_or_default();
-        let said = without_temp_paths(&String::from_utf8_lossy(&said));
+        let said = String::from_utf8_lossy(&said);
+        if name == "ffmpeg" {
+            if let Some(message) = audio_map_error(&said) {
+                return Err(media_failed(message));
+            }
+        }
+        let said = without_temp_paths(&said);
         let said = said.trim();
         let tail = said.char_indices().rev().nth(399).map_or(said, |(at, _)| &said[at..]);
         let exit = status.code().map_or_else(|| "by a signal".into(), |code| code.to_string());
@@ -577,6 +625,37 @@ pub(super) fn missing_encoder() -> Result<Option<NanoodleError>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_audio_map_gets_the_short_diagnostic() {
+        let said = format!("warning\n[AVFormat @ 0x1] [out#0/wav] Stream map '1:A:0' matches no streams\r\n{}", "private".repeat(100));
+        assert_eq!(audio_map_error(&said), Some("Stream map '1:a:0' matches no streams."));
+        for other in [
+            "Error opening matches no streams.mp4", "Error opening Stream map '0:a:0' matches no streams.",
+            "Stream map '0:V:0' matches no streams.", "Stream map '0:a:0' matches no streams.mp4",
+        ] {
+            assert_eq!(audio_map_error(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn an_empty_stream_map_needs_its_own_audio_map_failure() {
+        let empty = "Stream map '' matches no streams.";
+        let audio = "Failed to set value '1:a:0' for option 'map': Invalid argument";
+        let video = "Failed to set value '0:v:0' for option 'map': Invalid argument";
+        let advice = "To ignore this, add a trailing '?' to the map.";
+        let said = format!("{empty}\n{advice}\n{audio}\nError opening output file {}", "private".repeat(100));
+        assert_eq!(audio_map_error(&said), Some("Stream map '1:a:0' matches no streams."));
+        let said = "[out#0] Stream map '' matches no streams\r\n[AVFormat @ 0x1] Failed to set value '0:A:0' for option 'map': Invalid argument.";
+        assert_eq!(audio_map_error(said), Some("Stream map '0:a:0' matches no streams."));
+        for other in [
+            empty.to_owned(), audio.to_owned(), format!("{audio}\n{empty}"), format!("{empty}\n{video}"),
+            format!("{empty}\n{video}\n{audio}"), format!("{empty}\nother error\n{audio}"),
+            format!("{empty}\n{advice}\n{advice}\n{audio}"), format!("{empty}\n{audio}.mp4"),
+        ] {
+            assert_eq!(audio_map_error(&other), None, "{other}");
+        }
+    }
 
     #[test]
     fn messages_name_the_file_and_not_the_temporary_folder() {

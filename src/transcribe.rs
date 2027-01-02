@@ -3,7 +3,7 @@
 
 use crate::client::Job;
 use crate::inputs::Inputs;
-use crate::long_recording::{limits_matter, sound_type, LongRecording};
+use crate::long_recording::{limits_matter, sound_type, LongRecording, QwenLimits, QWEN_ASR};
 use crate::media::{data_url_bytes, download_within, is_no_file};
 use crate::nodes::{model_of, trimmed, NodeOutcome};
 use crate::paid_parts::{in_parts, After, Parts, Work};
@@ -18,17 +18,29 @@ const PATH: &str = "/api/v1/audio/transcriptions";
 /// a half of WAV as a CD has it.
 const RECORDING_MOST: usize = 1 << 30;
 
+/// A language can arrive by wire after the graph was checked.
+pub(crate) fn language(node: &Node, model: &str) -> Result<String> {
+    let language = trimmed(node, "language");
+    if language.is_empty() || model == QWEN_ASR && language.eq_ignore_ascii_case("auto") {
+        return Ok("auto".into());
+    }
+    if model == QWEN_ASR {
+        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Qwen Audio 4 ASR detects the language automatically. Set language to auto."));
+    }
+    Ok(language)
+}
+
 pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let link = node.field_str("url").unwrap_or_default();
     let source = inputs.text("audio").map_or_else(|| public_link(&link), Ok)?;
     let model = model_of(node);
     let row = step.cat_item("audio", &model);
     let output = Output::of(node.fields.get("output"))?;
-    // "auto" goes out as a real value.
-    let language = Some(trimmed(node, "language")).filter(|language| !language.is_empty()).unwrap_or_else(|| "auto".into());
+    let language = language(node, &model)?;
+    let takes_links = model != QWEN_ASR && row.is_none_or(|row| row["supported_parameters"]["supports_remote_url"] != false);
+    let options = output.fields(&model, row)?;
     let mut params = Map::from_iter([("model".to_owned(), model.into()), ("language".to_owned(), language.into())]);
-    params.extend(output.fields(row)?);
-    let takes_links = row.is_none_or(|row| row["supported_parameters"]["supports_remote_url"] != false);
+    params.extend(options);
     let (text, missing) = output.read(&transcribe(step, params, source, takes_links)?)?;
     if let Some(missing) = missing {
         step.warn(ErrorCode::OutputMissing, format!("the model sent no {missing}, so this is the plain text"));
@@ -68,9 +80,16 @@ type SoundFile = (Vec<u8>, String);
 /// Upload a recording, in parts when the model does not take it as it is.
 fn upload(step: &Step, params: Map<String, Value>, mut file: SoundFile, url: &str) -> Result<Heard> {
     let model = value_text(&params["model"]);
-    let row = if limits_matter(&model, file.0.len()) { step.find_row("audio", &model)? } else { None };
+    let row = if limits_matter(&model, file.0.len()) {
+        step.find_row("audio", &model)?
+    } else if model == QWEN_ASR {
+        step.cat_item("audio", &model).map(std::borrow::Cow::Borrowed)
+    } else {
+        None
+    };
+    let limits = QwenLimits::for_model(&model, row.as_deref());
     let Some(recording) = LongRecording::open(&mut file, url, &model, row.as_deref())? else {
-        return Ok(Heard::Whole(ask(step, &params, file)?));
+        return Ok(Heard::Whole(ask(step, &params, file, limits)?));
     };
     let count = recording.count();
     let tell = |index: usize| if count > 1 {
@@ -80,7 +99,7 @@ fn upload(step: &Step, params: Map<String, Value>, mut file: SoundFile, url: &st
         let (start, params) = (recording.start(index)?, params.clone());
         let file = if job.is_none() { recording.part(index)? } else { SoundFile::default() };
         let work: Work = Box::new(move |step| {
-            let reply = job.map_or_else(|| ask(step, &params, file), |job| finished(step, job))?;
+            let reply = job.map_or_else(|| ask(step, &params, file, limits), |job| finished(step, job))?;
             Ok(json!({ "start": start, "reply": reply }))
         });
         Ok(work)
@@ -93,7 +112,10 @@ fn upload(step: &Step, params: Map<String, Value>, mut file: SoundFile, url: &st
 }
 
 /// Buy the transcript of one file.
-fn ask(step: &Step, params: &Map<String, Value>, file: SoundFile) -> Result<Value> {
+fn ask(step: &Step, params: &Map<String, Value>, file: SoundFile, limits: Option<QwenLimits>) -> Result<Value> {
+    if let Some(limits) = limits {
+        limits.check_file(&file.0)?;
+    }
     let adapted;
     let params = if let Some(endpoint) = step.endpoints.get(step.id) {
         adapted = endpoint.prepare(&Value::Object(params.clone()))?;
@@ -102,6 +124,9 @@ fn ask(step: &Step, params: &Map<String, Value>, file: SoundFile) -> Result<Valu
         params
     };
     let (content_type, body) = form(file, params);
+    if limits.is_some_and(|limits| body.len() > limits.body_bytes) {
+        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, "Qwen Audio 4 ASR request exceeds the upload limit."));
+    }
     let answer = step.submit(PATH, &content_type, body, Expect::Json, None)?;
     transcript_in(step, params, answer)
 }
@@ -209,12 +234,181 @@ mod tests {
         let step = Step::detached(&ctx);
         let mut params = Map::from_iter([("model".to_owned(), json!("m"))]);
         let row = json!({ "supported_parameters": { "response_formats": ["verbose_json"], "timestamp_granularities": ["word", "segment"] } });
-        params.extend(output.fields(Some(&row)).unwrap());
+        params.extend(output.fields("m", Some(&row)).unwrap());
         let result = transcribe(&step, params, LINK, true).map(|heard| match heard {
             Heard::Whole(answer) => answer,
             Heard::Parts(_) => panic!("it went in parts"),
         });
         check(&net, &step, result);
+    }
+
+    const QWEN: &str = "qwen-audio-4-asr";
+
+    fn qwen_row() -> Value {
+        json!({ "id": QWEN, "capabilities": { "speech_to_text": true }, "supported_parameters": {
+            "min_duration_seconds": 1, "max_duration_seconds": 300, "max_request_body_mb": 4, "max_file_size_mb": 4,
+            "supported_formats": ["WAV"], "supported_languages": ["auto"], "response_formats": ["json"], "supports_remote_url": false,
+        } })
+    }
+
+    fn qwen_net() -> Net {
+        Net::new(|request| match request.method.as_str() {
+            "GET" if request.path.ends_with("audio-models") => json!({ "data": [] }).into(),
+            "GET" => Reply::file("audio/wav", crate::local_media::test_wav(1.0)),
+            _ => json!({ "text": "words", "cost": 0.01 }).into(),
+        })
+    }
+
+    fn qwen_workflow(bytes: &[u8], row: Option<Value>, fields: Value, language: Option<&str>) -> crate::Workflow {
+        use crate::mock::{graph, node};
+        let url = crate::media::bytes_to_data_url(bytes, Some("audio/wav"));
+        let mut target = node("s", "transcribe", fields);
+        target["fields"]["model"] = QWEN.into();
+        let mut nodes = vec![node("a", "aupload", json!({ "audio": url })), target];
+        let mut links = vec!["a.audio > s.audio"];
+        if let Some(text) = language {
+            nodes.push(node("t", "text", json!({ "text": text })));
+            links.push("t.text > s.language");
+        }
+        let mut ctx = Ctx::new("https://nano-gpt.com", "test-key");
+        ctx.catalog = row.map(|row| json!({ "audio": [row] }));
+        crate::Workflow::from_json(&graph(&nodes, &links).to_string()).unwrap().with_ctx(ctx)
+    }
+
+    fn uploaded(request: &Request) -> &[u8] {
+        assert!(request.body.is_null());
+        assert!(request.raw.len() <= 4 * 1024 * 1024);
+        let marker = b"Content-Type: audio/wav\r\n\r\n";
+        let at = request.raw.windows(marker.len()).position(|part| part == marker).unwrap() + marker.len();
+        let bytes = &request.raw[at..];
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[20..22], &1u16.to_le_bytes());
+        let len = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize + 8;
+        assert!(String::from_utf8_lossy(&bytes[len..]).contains("name=\"language\"\r\n\r\nauto\r\n"));
+        &bytes[..len]
+    }
+
+    #[test]
+    fn qwen_uses_the_file_behind_an_https_link_even_without_a_catalog() {
+        use crate::mock::{graph, node};
+        let net = qwen_net();
+        let graph = graph(&[node("s", "transcribe", json!({ "model": QWEN, "url": LINK, "language": " AUTO " }))], &[]);
+        net.run_in(Ctx::new("https://nano-gpt.com", "test-key"), graph).unwrap();
+        assert_eq!(net.opened(), ["files.example/talk.webm"]);
+        assert_eq!(uploaded(&net.posts()[0]), crate::local_media::test_wav(1.0));
+    }
+
+    #[test]
+    fn qwen_checks_the_effective_language_and_output_before_payment() {
+        use crate::RunOptions;
+        let net = qwen_net();
+        let wav = crate::local_media::test_wav(1.0);
+        for row in [None, Some(qwen_row())] {
+            for fields in [json!({ "language": "en" }), json!({ "output": "times" }), json!({ "output": "srt" }), json!({ "output": "speakers" })] {
+                let error = qwen_workflow(&wav, row.clone(), fields, None).run(RunOptions::new()).unwrap_err();
+                assert_eq!(error.code, Some(ErrorCode::InvalidSetting));
+            }
+            let wf = qwen_workflow(&wav, row, json!({}), None);
+            let error = wf.run(RunOptions::new().setting("s.language", "en")).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::InvalidSetting));
+        }
+        assert!(net.posts().is_empty());
+        for row in [None, Some(qwen_row())] {
+            let wf = qwen_workflow(&wav, row, json!({ "language": "en" }), Some("AUTO"));
+            wf.run(RunOptions::new()).unwrap();
+            assert!(wf.run(RunOptions::new().input("t", "en")).is_err());
+        }
+        assert!(net.opened().is_empty());
+        assert_eq!(net.posts().len(), 2);
+        assert!(net.posts().iter().all(|request| uploaded(request) == wav));
+    }
+
+    #[test]
+    fn qwen_measures_tiny_wavs_and_converts_float_samples() {
+        use crate::local_media::test_wav;
+        let net = qwen_net();
+        let too_short = test_wav(0.999);
+        for row in [None, Some(qwen_row())] {
+            let error = qwen_workflow(&too_short, row, json!({}), None).run(Default::default()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+        }
+        assert!(net.posts().is_empty());
+        let mut float = test_wav(2.0);
+        float[20..22].copy_from_slice(&3u16.to_le_bytes());
+        float[28..32].copy_from_slice(&32000u32.to_le_bytes());
+        float[32..36].copy_from_slice(&[4, 0, 32, 0]);
+        qwen_workflow(&float, Some(qwen_row()), json!({}), None).run(Default::default()).unwrap();
+        let posts = net.posts();
+        let pcm = uploaded(&posts[0]);
+        assert_eq!(&pcm[24..28], &16000u32.to_le_bytes());
+        assert_eq!(pcm.len(), 32044);
+    }
+
+    #[test]
+    fn qwen_splits_a_long_upload_even_when_it_is_smaller_than_400_kb() {
+        for seconds in [300, 301] {
+            let net = qwen_net();
+            let mut wav = crate::local_media::test_wav(seconds as f64 / 16.0);
+            wav[24..28].copy_from_slice(&500u32.to_le_bytes());
+            wav[28..32].copy_from_slice(&1000u32.to_le_bytes());
+            assert!(wav.len() < 400_000);
+            let result = qwen_workflow(&wav, Some(qwen_row()), json!({}), None).run(Default::default()).unwrap();
+            let posts = net.posts();
+            if seconds == 300 {
+                assert_eq!(uploaded(&posts[0]), wav);
+            } else {
+                assert_eq!(posts.len(), 4);
+                let samples: usize = posts.iter().map(|post| (uploaded(post).len() - 44) / 2).sum();
+                assert_eq!(samples, seconds * 16000);
+                assert_eq!(result.outputs["s"], "words words words words");
+                assert_eq!(result.cost_usd, 0.04);
+            }
+        }
+    }
+
+    #[test]
+    fn qwen_converts_flac_even_when_the_mime_type_claims_wav() {
+        let made = std::process::Command::new("ffmpeg")
+            .args("-v error -f lavfi -i anullsrc=r=8000:cl=mono -t 2 -f flac pipe:1".split_whitespace()).output();
+        let Ok(made) = made else { return };
+        assert!(made.status.success());
+        let net = qwen_net();
+        qwen_workflow(&made.stdout, None, json!({}), None).run(Default::default()).unwrap();
+        assert_eq!(uploaded(&net.posts()[0]).len(), 64044);
+    }
+
+    #[test]
+    fn qwen_honors_tighter_limits_or_refuses_before_sending_the_first_part() {
+        use crate::local_media::test_wav;
+        let net = qwen_net();
+        let mut row = qwen_row();
+        let sp = &mut row["supported_parameters"];
+        sp["min_duration_seconds"] = 2.into();
+        sp["max_duration_seconds"] = 3.into();
+        for seconds in [1.5, 3.5] {
+            let error = qwen_workflow(&test_wav(seconds), Some(row.clone()), json!({}), None).run(Default::default()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+        }
+        assert!(net.posts().is_empty());
+        qwen_workflow(&test_wav(4.0), Some(row), json!({}), None).run(Default::default()).unwrap();
+        assert_eq!(net.posts().len(), 2);
+        assert!(net.posts().iter().all(|post| uploaded(post).len() == 64044));
+    }
+
+    #[test]
+    fn qwen_splits_for_a_smaller_cap_on_either_the_file_or_the_whole_form() {
+        for limit in ["max_request_body_mb", "max_file_size_mb"] {
+            let net = qwen_net();
+            let mut row = qwen_row();
+            row["supported_parameters"][limit] = json!(0.04);
+            qwen_workflow(&crate::local_media::test_wav(5.0), Some(row), json!({}), None).run(Default::default()).unwrap();
+            let posts = net.posts();
+            assert_eq!(posts.len(), 5);
+            for post in &posts {
+                assert!(post.raw.len() <= 41943);
+                assert_eq!(uploaded(post).len(), 32044);
+            }
+        }
     }
 
     #[test]

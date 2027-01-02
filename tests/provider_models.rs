@@ -340,6 +340,133 @@ fn audio_settings_follow_the_catalog_row() {
 }
 
 #[test]
+fn speech_options_use_the_declared_format_and_speed_even_for_mp3_and_default_speed() {
+    let row = json!({ "audio": [{ "id": "m", "supported_parameters": {
+        "response_format": { "values": ["wav", "mp3"], "default": "wav" },
+        "speed": { "min": 0.5, "max": 2, "default": 1.25 }
+    } }] });
+    for (format, speed, sent_format, sent_speed, warnings) in [
+        ("mp3", 0.32, json!("mp3"), json!(0.5), 1),
+        ("flac", 2.3, Value::Null, json!(2), 2),
+        ("wav", 1.25, Value::Null, Value::Null, 0),
+        ("mp3", 1.0, json!("mp3"), json!(1), 0),
+    ] {
+        let provider = provider();
+        let voice = step("tts", json!({ "response_format": format, "speed": speed }));
+        let result = run(&provider, row.clone(), voice, &[]).unwrap();
+        let body = &provider.requests()[0].body;
+        assert_eq!((&body["response_format"], &body["speed"]), (&sent_format, &sent_speed));
+        assert_eq!(result.warnings.len(), warnings);
+        assert!(result.warnings.iter().all(|warning| warning.code == Some(ErrorCode::SettingDropped)));
+    }
+    let provider = provider();
+    let voice = step("tts", json!({ "response_format": "flac", "speed": 3, "extraJson": { "response_format": "ogg", "speed": 4 } }));
+    assert!(run(&provider, row, voice, &[]).unwrap().warnings.is_empty());
+    assert_eq!(provider.requests()[0].body, json!({ "model": "m", "input": "p", "response_format": "ogg", "speed": 4 }));
+}
+
+#[test]
+fn speech_options_use_the_same_limits_for_wires_and_refuse_bad_values_before_payment() {
+    let row = json!({ "id": "qwen-audio-4-tts", "supported_parameters": {
+        "response_format": { "values": ["wav", "mp3"], "default": "wav" },
+        "speed": { "min": "0.5", "max": "2", "default": "1" },
+        "instructions": { "max_length": "100", "alias": "instruction" }
+    } });
+    for (format, instructions, valid) in [("mp3", "😀".repeat(100), true), ("flac", "hi".into(), false), ("wav", "😀".repeat(101), false)] {
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(json!({ "audio": [row] }));
+        let workflow = provider.workflow(graph(&[
+            node("prior", "llm", json!({ "model": "m", "prompt": "hi" })),
+            node("f", "text", json!({ "text": format })),
+            node("s", "text", json!({ "text": "0.32" })),
+            node("i", "text", json!({ "text": instructions })),
+            step("tts", json!({ "model": "qwen-audio-4-tts", "instructions": "x".repeat(101) })),
+        ], &["f.text > n.response_format", "s.text > n.speed", "i.text > n.instructions"])).with_ctx(ctx);
+        let result = workflow.run(RunOptions::new());
+        if valid {
+            assert!(result.unwrap().warnings.is_empty());
+            let requests = provider.requests();
+            let body = &requests.iter().find(|request| request.path.ends_with("/speech")).unwrap().body;
+            assert_eq!(body, &json!({ "model": "qwen-audio-4-tts", "input": "p", "response_format": "mp3", "speed": 0.5, "instructions": instructions }));
+        } else {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::InvalidSetting));
+            assert!(provider.requests().is_empty());
+        }
+    }
+    let catalog = json!({ "audio": [row] });
+    let model = "qwen-audio-4-tts";
+    for key in ["instructions", "instruction"] {
+        let voice = step("tts", json!({ "model": model, "extraJson": { key: format!("{} ", "a".repeat(100)) } }));
+        assert_eq!(refused(catalog.clone(), voice, &[]), ErrorCode::InvalidSetting);
+    }
+    let voice = step("tts", json!({ "model": model, "instructions": "x".repeat(101), "extraJson": { "instructions": "short" } }));
+    assert_eq!(sent(catalog, voice, &[])["instructions"], "short");
+}
+
+#[test]
+fn speech_options_read_numeric_strings_but_ignore_invalid_numbers() {
+    let catalog = |min: Value, default: Value, limit: Value| json!({ "audio": [{ "id": "m", "supported_parameters": {
+        "speed": { "min": min, "max": " 2 ", "default": default }, "instructions": { "max_length": limit }
+    } }] });
+    let row = catalog(json!("0.5"), json!("1.25"), json!("1"));
+    let voice = |speed, text: &str| step("tts", json!({ "speed": speed, "instructions": text }));
+    assert_eq!(sent(row.clone(), voice(0.32, "😀"), &[])["speed"], 0.5);
+    assert_eq!(sent(row.clone(), voice(2.5, "😀"), &[])["speed"], 2);
+    assert!(sent(row.clone(), voice(1.25, "😀"), &[]).get("speed").is_none());
+    assert_eq!(refused(row, voice(1.0, "😀a"), &[]), ErrorCode::InvalidSetting);
+    for bad in [Value::Null, json!(true), json!([1]), json!({}), json!(" "), json!("1x"), json!("Infinity"), json!("-1")] {
+        let row = catalog(bad.clone(), json!(1.25), bad.clone());
+        assert_eq!(sent(row, voice(0.32, "hi"), &[])["speed"], 0.32, "{bad}");
+        let row = catalog(json!(0.5), bad.clone(), json!("1.5"));
+        assert!(sent(row, voice(1.0, "hi"), &[]).get("speed").is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn speech_options_ignore_malformed_limits_without_guessing_a_format_default() {
+    let row = |formats: Value| json!({ "audio": [{ "id": "m", "supported_parameters": {
+        "response_format": formats, "speed": { "min": 2, "max": 0.5 }, "instructions": { "max_length": "bad" }
+    } }] });
+    let voice = step("tts", json!({ "response_format": "mp3", "speed": 0.32, "instructions": "hi" }));
+    let body = sent(row(json!({ "values": ["mp3", "wav"], "default": "ogg" })), voice.clone(), &[]);
+    assert_eq!(body, json!({ "model": "m", "input": "p", "response_format": "mp3", "speed": 0.32, "instructions": "hi" }));
+    for bad in [json!(false), json!("  "), Value::Null] {
+        assert!(sent(row(json!({ "values": ["mp3", bad] })), voice.clone(), &[]).get("response_format").is_none());
+    }
+}
+
+#[test]
+fn speech_options_are_checked_when_a_later_wire_first_needs_the_row() {
+    let provider = Provider::start(|request| match request.path.as_str() {
+        "/api/v1/chat/completions" => chat(&"x".repeat(101), 0.02),
+        "/api/v1/audio-models" => json!({ "data": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "max_length": 100 } } }] }),
+        "/api/v1/audio/speech" => json!({ "url": "https://files.example.test/a.mp3", "cost": 0.02 }),
+        other => panic!("unexpected {other}"),
+    });
+    let workflow = provider.workflow(graph(&[
+        node("writer", "llm", json!({ "model": "m", "prompt": "hi" })),
+        step("tts", json!({ "model": "qwen-audio-4-tts" })),
+    ], &["writer.text > n.instructions"]));
+    let err = workflow.run(RunOptions::new()).unwrap_err();
+    assert_eq!(err.code, Some(ErrorCode::InvalidSetting));
+    assert!(err.message.contains("Voice instructions can be at most 100 characters."));
+    assert_eq!(provider.routes(), ["POST /api/v1/chat/completions", "GET /api/v1/audio-models"]);
+}
+
+#[test]
+fn speech_options_do_not_split_on_an_input_that_the_song_model_discards() {
+    for (model, key) in [("minimax/music-3", "prompt"), ("yue2-3b/text-to-music", "style")] {
+        let row = json!({ "audio": [{ "id": model, "supported_parameters": { "max_chars": 3 } }] });
+        let voice = step("tts", json!({ "model": model, "prompt": "hi", "extraJson": { "input": "longer", "lyrics": "la" } }));
+        let provider = Provider::start(|_| Reply::file("audio/mpeg", b"ID3").header("x-cost", "0.01"));
+        run(&provider, row, voice, &[]).unwrap();
+        assert_eq!(provider.requests().len(), 1);
+        assert_eq!(provider.requests()[0].body, json!({ "model": model, key: "hi", "lyrics": "la" }));
+    }
+}
+
+#[test]
 fn a_prompt_over_the_models_limit_is_cut_and_reported() {
     let run_with = |catalog: Value, ty: &str, model: &str, prompt: String| {
         let provider = provider();

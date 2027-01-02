@@ -1,0 +1,63 @@
+[
+  {
+    "name": "numeric-speed",
+    "note": "The same finite bounds and default can be written as numeric strings. Clamp the slow word and omit the declared default.",
+    "catalog": {
+      "audio": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "speed": { "min": "0.5", "max": "2", "default": "1.25" } } }]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "s", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Slow", "speed": "0.35" } },
+        { "id": "d", "type": "tts", "fields": { "model": "qwen-audio-4-tts", "prompt": "Normal", "speed": 1.25 } }
+      ],
+      "links": []
+    },
+    "assets": { "sample": { "wav": { "seconds": 0.1 } } },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sample", "headers": { "x-cost": "0.01" } }
+    ],
+    "expect": {
+      "costUsd": 0.02, "costExact": true, "warnings": ["setting-dropped"],
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-4-tts", "input": "Slow", "speed": 0.5 } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "qwen-audio-4-tts", "input": "Normal" } }
+      ]
+    }
+  },
+  {
+    "name": "numeric-instructions",
+    "note": "A cap written as a numeric string still counts Unicode code points before unrelated steps start.",
+    "catalog": {
+      "audio": [{ "id": "qwen-audio-4-tts", "supported_parameters": { "instructions": { "type": "string", "max_length": "2" } } }]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "qwen-audio-4-tts", "prompt": "Speak", "instructions": "声😀!" } }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "numeric-bytes",
+    "note": "A three-byte text limit and a nonzero rate in numeric strings must still refuse a single four-byte character before spending.",
+    "catalog": {
+      "audio": [{
+        "id": "kotoba-technologies/kotoba-tts/v2/tts/ws",
+        "pricing": { "per_thousand_utf8_bytes": "0.0255", "currency": "USD" },
+        "supported_parameters": { "max_input_bytes": "3" }
+      }]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "first", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "kotoba-technologies/kotoba-tts/v2/tts/ws", "prompt": "😀" } }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "say": "Title", "cost": 0.02 }],
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "s" }
+  }
+]

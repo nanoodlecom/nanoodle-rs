@@ -11,7 +11,7 @@ use crate::music_files::put_music_files;
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::unset::{is_unset, js_trim};
-use crate::values::{is_blank, is_hosted, is_true, is_word, js_string, json_number, number, truthy, value_text};
+use crate::values::{is_blank, is_hosted, is_true, is_word, js_string, json_number, number, number_text, truthy, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -50,20 +50,74 @@ pub(crate) fn needs_audio_row(node: &Node) -> bool {
     let Ok(extra) = extra_json(node) else { return false };
     let (out, _) = settings(node, None, &extra);
     out.needs_row() || (out.sent("response_format").is_some() && !extra.contains_key("response_format"))
+        || node.ty == "tts" && needs_speech_row(node, &extra)
 }
 
-/// What a step sends: its own settings, and `extraJson` over them. A row
-/// without supported_parameters says nothing.
+/// These models can default to wav or limit the speed or instructions.
+/// Check again at run time when an earlier step wrote those settings.
+pub(crate) fn needs_speech_row(node: &Node, extra: &Map<String, Value>) -> bool {
+    if !matches!(model_of(node).as_str(), "qwen-audio-4-tts" | "qwen-audio-3.1-tts-plus" | "qwen-audio-3.1-tts-flash"
+        | "heygen/heygen-voice" | "heygen/heygen-voice/turbo") {
+        return false;
+    }
+    let nonempty = |value: &Value| value.as_str().is_some_and(|text| !text.is_empty());
+    let instructions = extra.get("instructions").or_else(|| node.fields.get("instructions").filter(|value| is_filled(value)));
+    node.fields.get("response_format").is_some_and(|format| format == "mp3") && !extra.contains_key("response_format")
+        || node.fields.get("speed").and_then(number).is_some_and(|speed| speed != 1.0) && !extra.contains_key("speed")
+        || instructions.is_some_and(nonempty) || extra.get("instruction").is_some_and(nonempty)
+}
+
+/// Only a complete, positive range overrides the usual Speech wire limits.
+pub(crate) fn speed_range(supported: &Value) -> Option<(f64, f64)> {
+    let speed = &supported["speed"];
+    let (min, max) = (number(&speed["min"])?, number(&speed["max"])?);
+    (0.0 < min && min < max).then_some((min, max))
+}
+
+/// Catalog limits can be written as text. Only positive integers in
+/// JavaScript's safe range describe a count of characters or bytes.
+pub(crate) fn speech_limit(value: &Value) -> Option<usize> {
+    const MAX_SAFE_INTEGER: f64 = ((1_u64 << 53) - 1) as f64;
+    let n = number(value)?;
+    ((1.0..=MAX_SAFE_INTEGER).contains(&n) && n.fract() == 0.0).then_some(n as usize)
+}
+
+/// Check the text that will go out after advanced settings. The model can
+/// also name an alias for this instruction in advanced settings.
+pub(crate) fn check_instructions(row: Option<&Value>, saved: Option<&Value>, extra: &Map<String, Value>) -> Result<()> {
+    let Some(rule) = supported(row).map(|listed| &listed["instructions"]) else { return Ok(()) };
+    let Some(max) = speech_limit(&rule["max_length"]) else { return Ok(()) };
+    let instruction = extra.get("instructions").or_else(|| saved.filter(|value| is_filled(value)));
+    let alias = extra.get("instruction").filter(|_| rule["alias"] == "instruction");
+    for text in [instruction, alias].into_iter().flatten().filter_map(Value::as_str) {
+        if text.chars().count() > max {
+            let unit = if max == 1 { "character" } else { "characters" };
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
+                "Voice instructions can be at most {max} {unit}. Shorten them or choose another model."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Use the same row for Speech settings and splitting, including when it
+/// was only found after a wire delivered its text.
+pub(crate) fn speech_params(node: &Node, step: &Step, row: Option<&Value>, extra: Map<String, Value>) -> Result<Map<String, Value>> {
+    check_instructions(row, node.fields.get("instructions"), &extra)?;
+    let mut params = settings(node, row, &extra).0.send(step);
+    params.extend(extra);
+    Ok(params)
+}
+
+/// What Music and Remix send: their own settings, and `extraJson` over them.
 pub(crate) fn audio_params(node: &Node, inputs: &Inputs, step: &Step) -> Result<Map<String, Value>> {
     let row = step.cat_item("audio", &model_of(node));
     let extra = extra_json(node)?;
     let (mut out, mode) = settings(node, row, &extra);
     let mut params = out.take_keys();
     params.extend(extra);
-    if node.ty != "tts" {
-        // After extraJson, which could order, and pay for, several songs.
-        params.retain(|key, _| !orders_songs(key));
-    }
+    // After extraJson, which could order, and pay for, several songs.
+    params.retain(|key, _| !orders_songs(key));
     if let Some(mode) = mode {
         if is_blank(params.get("music_mode")) && !mode.is_empty() {
             params.insert("music_mode".into(), mode.as_str().into());
@@ -167,9 +221,7 @@ impl<'a> Sound<'a> {
                     self.text("voice");
                 }
                 self.language();
-                if let Some(speed) = self.number("speed").filter(|speed| *speed != 1.0) {
-                    self.out.put("speed", json_number(speed));
-                }
+                self.speed();
                 self.text("instructions");
                 self.format();
             }
@@ -201,6 +253,19 @@ impl<'a> Sound<'a> {
     fn text(&mut self, key: &str) {
         if let Some(text) = self.filled(key) {
             self.out.put(key, text.clone());
+        }
+    }
+
+    fn speed(&mut self) {
+        let Some(asked) = self.number("speed") else { return };
+        let range = self.supported.and_then(speed_range);
+        let speed = range.map_or(asked, |limits| clamp(asked, limits));
+        let default = range.and_then(|(min, max)| number(&self.supported?["speed"]["default"]).filter(|n| (min..=max).contains(n)));
+        if speed != asked && !self.extra.contains_key("speed") {
+            self.out.replaced("speed", &json_number(asked), Some(&number_text(speed)));
+        }
+        if speed != default.unwrap_or(1.0) {
+            self.out.put("speed", json_number(speed));
         }
     }
 
@@ -274,7 +339,7 @@ impl<'a> Sound<'a> {
             let own = lookup_start(AUDIO_FORMAT_MODELS, &model_of(self.node))?;
             return Some(Listed { key: own.key, values: own.values.to_vec(), default: Some(own.default) });
         };
-        listed_formats(supported)
+        listed_formats(supported, self.node.ty == "tts")
     }
 
     fn format(&mut self) {
@@ -337,7 +402,7 @@ impl<'a> Sound<'a> {
 }
 
 /// The file types a catalog row lists, and the request key they go out under.
-pub(crate) fn listed_formats(supported: &Value) -> Option<Listed<'_>> {
+pub(crate) fn listed_formats(supported: &Value, speech: bool) -> Option<Listed<'_>> {
     let upload = &supported["upload_audio_format"];
     let options = upload["options"].as_array().into_iter().flatten();
     let values: Vec<&str> = options.filter_map(|option| option.get("value").unwrap_or(option).as_str()).filter(|value| !value.is_empty()).collect();
@@ -347,8 +412,16 @@ pub(crate) fn listed_formats(supported: &Value) -> Option<Listed<'_>> {
     }
     // Yue2 ignores the usual response_format, so a chosen wav came back as
     // mp3.
-    let values = words(&supported["output_format"]["values"])?;
-    Some(Listed { key: "output_format", values, default: supported["output_format"]["default"].as_str().or(Some("mp3")) })
+    if let Some(values) = words(&supported["output_format"]["values"]) {
+        return Some(Listed { key: "output_format", values, default: supported["output_format"]["default"].as_str().or(Some("mp3")) });
+    }
+    if !speech {
+        return None;
+    }
+    let response = &supported["response_format"];
+    let values = words(&response["values"]).filter(|words| words.iter().all(|word| !js_trim(word).is_empty()))?;
+    let default = response["default"].as_str().filter(|value| values.contains(value));
+    Some(Listed { key: "response_format", values, default })
 }
 
 /// The texts of a list in the catalog, when it holds nothing else.

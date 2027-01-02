@@ -219,7 +219,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OdMlMXC6v+auT+uq8V+S7roi5Q4Dc/pu7a1mvOwzXcU='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-f53tUql3Eslv4aS+jbtkXI7Zn4fkUbXPJ/McmLK+Yas='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -912,6 +912,7 @@ const SETTING_SPECS = {
     { f: "language", label: "Language", kind: "text" },
     { f: "speed", label: "Speed", kind: "number", def: "1" },
     { f: "instructions", label: "Voice instructions", kind: "textarea" },
+    { f: "response_format", label: "Format", kind: "select", open: true },
   ],
   transcribe: [
     { f: "model", label: "Model", kind: "model" },

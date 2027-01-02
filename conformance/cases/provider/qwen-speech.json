@@ -1,0 +1,305 @@
+[
+  {
+    "name": "weighted-wire",
+    "note": "With the Qwen limit reduced to three, the wired prompt takes two parts. Both Han characters count twice and the emoji counts once.",
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "text", "fields": { "text": "  𠀀😀A汉  " } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "qwen-audio-4-tts", "prompt": "old" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "p", "port": "text" }, "to": { "node": "s", "port": "prompt" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 3,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "assets": {
+      "one": { "wav": { "seconds": 0.25, "level": [1000] } },
+      "two": { "wav": { "seconds": 0.25, "level": [2000] } }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "times": 1,
+        "asset": "one",
+        "headers": { "x-cost": "0.013" }
+      },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "two", "headers": { "x-cost": "0.017" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 0.5,
+          "tol": 0.001,
+          "rate": 8000,
+          "channels": 1,
+          "samples": [[0.1, 0, 1000], [0.35, 0, 2000]]
+        }
+      },
+      "costUsd": 0.03,
+      "costExact": true,
+      "promptTrims": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "𠀀😀" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "A汉" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "single-override",
+    "note": "A short override replaces a long prompt before splitting. Its spaces survive and it is billed once.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "abcdefghijklmnop",
+            "extraJson": "{\"input\":\" 汉😀 \",\"instructions\":\"softly\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 6,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "assets": { "one": { "wav": { "seconds": 0.25, "level": [1000] } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "one", "headers": { "x-cost": "0.013" } }],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": { "Voice": { "$media": "audio/wav", "same": "{{data:one}}" } },
+      "costUsd": 0.013,
+      "costExact": true,
+      "promptTrims": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": " 汉😀 ", "instructions": "softly" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "split-override",
+    "note": "A long override replaces a short prompt. Each part carries the instructions and only its own portion of the input.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": {
+            "model": "qwen-audio-4-tts",
+            "prompt": "hi",
+            "extraJson": "{\"input\":\" 汉A!    𠀀B😀 \",\"instructions\":\"calm\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 4,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "assets": {
+      "one": { "wav": { "seconds": 0.25, "level": [1000] } },
+      "two": { "wav": { "seconds": 0.25, "level": [2000] } }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "times": 1,
+        "asset": "one",
+        "headers": { "x-cost": "0.013" }
+      },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "two", "headers": { "x-cost": "0.017" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 0.5,
+          "tol": 0.001,
+          "rate": 8000,
+          "channels": 1,
+          "samples": [[0.1, 0, 1000], [0.35, 0, 2000]]
+        }
+      },
+      "costUsd": 0.03,
+      "costExact": true,
+      "promptTrims": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "汉A!", "instructions": "calm" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "qwen-audio-4-tts", "input": "𠀀B😀", "instructions": "calm" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "too-wide",
+    "note": "A Han character cannot fit in one unit. Even the initial ASCII parts must stay unsent.",
+    "graph": {
+      "nodes": [
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "qwen-audio-4-tts", "prompt": "abc𠀀" } }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 1,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "s" }
+  },
+  {
+    "name": "missing-prompt",
+    "note": "An input override does not supply the required Speech prompt.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": { "model": "qwen-audio-4-tts", "prompt": "", "extraJson": "{\"input\":\"hello\"}" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 6,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "missing-input", "refused": "s" }
+  },
+  {
+    "name": "blank-override",
+    "note": "A blank override cannot replace a valid prompt.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": { "model": "qwen-audio-4-tts", "prompt": "hello", "extraJson": "{\"input\":\"  \"}" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 6,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  },
+  {
+    "name": "non-text-override",
+    "note": "An input override must be a string.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": { "model": "qwen-audio-4-tts", "prompt": "hello", "extraJson": "{\"input\":42}" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "qwen-audio-4-tts",
+          "pricing": { "per_thousand_chars": 0.02, "currency": "USD" },
+          "supported_parameters": {
+            "max_chars": 6,
+            "character_weighting": "Han characters count twice. Other Unicode code points count once."
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "s" }
+  }
+]

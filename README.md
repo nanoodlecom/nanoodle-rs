@@ -191,8 +191,8 @@ a `.txt`, `.md` or `.csv` file.
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a
 warning with both sizes. Other files are refused before paying. A Trim video step makes a video
-small enough, and sounds go out in smaller copies. A public `https` link to a recording goes to
-Transcribe as a link.
+small enough, and sounds go out in smaller copies. Transcribe sends a public `https` link directly
+when the model accepts links. For upload-only models, the executor downloads the recording first.
 
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
@@ -281,7 +281,11 @@ This step runs locally with FFmpeg. Use `combine` for straight cuts.
 
 `transcribe` takes a recording of an hour and more, and `tts` a text of any length up to 40 times the
 limit of its model. What a model does not take whole goes out in parts, one paid request each, and
-you get one result. A recording that is no WAV needs `ffmpeg` for that.
+you get one result. Converting other audio formats to WAV requires `ffmpeg`.
+
+For `qwen-audio-4-asr`, set `language` to `auto` and `output` to `text`. Each upload needs 1 to 300 seconds
+of PCM WAV audio. The executor converts other formats to mono 16 kHz PCM and splits recordings as
+needed to fit the 4 MiB request limit. Each part counts as a separate paid request.
 
 When a part fails or you stop the run, nothing that you paid for is lost: run the same command again,
 with the same `--out`. It sends only what is missing. The parts wait in `unfinished-parts` in that folder.

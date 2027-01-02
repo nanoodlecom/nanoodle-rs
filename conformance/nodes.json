@@ -5275,6 +5275,12 @@
      "field": "instructions",
      "label": "Voice instructions",
      "kind": "textarea"
+    },
+    {
+     "field": "response_format",
+     "label": "Format",
+     "kind": "select",
+     "open": true
     }
    ]
   },
