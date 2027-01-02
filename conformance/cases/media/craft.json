@@ -1446,6 +1446,14 @@
   "graph": {
    "nodes": [
     {
+     "id": "writer",
+     "type": "llm",
+     "fields": {
+      "model": "chat",
+      "prompt": "Describe a street"
+     }
+    },
+    {
      "id": "w",
      "type": "text",
      "fields": {
@@ -1479,17 +1487,14 @@
   "routes": [],
   "expect": {
    "exit": 1,
-   "statuses": {
-    "t": "error"
-   },
-   "errors": [
-    {
-     "nodeId": "t",
-     "code": "invalid-input"
+   "refused": "t",
+   "runError": {
+    "code": "invalid-input",
+    "message": {
+     "$contains": "not a network from Train Network"
     }
-   ],
-   "costUsd": 0,
-   "requests": []
+   },
+   "requestCount": 0
   }
  },
  {

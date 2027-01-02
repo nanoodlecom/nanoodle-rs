@@ -219,7 +219,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Jh59+lADlDh3Zy9NtXBdhzkCWAQFesB3lBbKs8uEeIc=' 'wasm-unsafe-eval'; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JPAWuo+hVl5BbFaDwezX3386jhcd/VNWhcdyjy8LJx0=' 'wasm-unsafe-eval'; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -732,7 +732,8 @@ const SCENE_SETTINGS = [
 // The Game input name and the one step that produces its recipe.
 const GAME_NETWORKS = { collision: "collisionnet", effects: "effectsnet", steering: "steeringnet", voice: "voicenet" };
 /** A game's own networks from Train Network: trained, trained2, … */
-const TRAINED_PORT_RE = /^trained\d*$/, TRAINED_MAX = 4;
+const TRAINED_PORT_RE = /^trained\d*$/;
+const TRAINED_MAX = 4;
 const GAME_NETWORK_STEPS = Object.values(GAME_NETWORKS);
 const ASSET_STEPS = ["spellforge", "livingworlds"];
 const SEED = { f: "seed", label: "Seed", kind: "number", min: 0, max: 9999, def: "1" };
@@ -1164,7 +1165,7 @@ function mixSettings(port) {
     { f: `start${n}`, label: `Start ${n || 1} (s)`, kind: "number", def: "0", when: ["mode", "together"] },
   ];
 }
-return { get INPUT_SPECS() { return INPUT_SPECS; }, get VIDEO_TRANSITIONS() { return VIDEO_TRANSITIONS; }, get MOTION_FILMS() { return MOTION_FILMS; }, get IMAGE_TRANSITIONS() { return IMAGE_TRANSITIONS; }, get INK_DEFAULTS() { return INK_DEFAULTS; }, get MOTION_STEPS() { return MOTION_STEPS; }, get GAME_NETWORKS() { return GAME_NETWORKS; }, get TRAINED_PORT_RE() { return TRAINED_PORT_RE; }, get GAME_NETWORK_STEPS() { return GAME_NETWORK_STEPS; }, get ASSET_STEPS() { return ASSET_STEPS; }, get SETTING_SPECS() { return SETTING_SPECS; }, get keyframeSetting() { return keyframeSetting; }, get mixSettings() { return mixSettings; } };
+return { get INPUT_SPECS() { return INPUT_SPECS; }, get VIDEO_TRANSITIONS() { return VIDEO_TRANSITIONS; }, get MOTION_FILMS() { return MOTION_FILMS; }, get IMAGE_TRANSITIONS() { return IMAGE_TRANSITIONS; }, get INK_DEFAULTS() { return INK_DEFAULTS; }, get MOTION_STEPS() { return MOTION_STEPS; }, get GAME_NETWORKS() { return GAME_NETWORKS; }, get TRAINED_PORT_RE() { return TRAINED_PORT_RE; }, get TRAINED_MAX() { return TRAINED_MAX; }, get GAME_NETWORK_STEPS() { return GAME_NETWORK_STEPS; }, get ASSET_STEPS() { return ASSET_STEPS; }, get SETTING_SPECS() { return SETTING_SPECS; }, get keyframeSetting() { return keyframeSetting; }, get mixSettings() { return mixSettings; } };
 })();
 
 // ---------- page-assets/motion/patch.mjs
@@ -8231,7 +8232,9 @@ const { NanoodleError } = modules["errors.mjs"];
 
 /** Characters. The largest plan stays well below. */
 const LONGEST = 1_200_000, SOURCE_MAX = 60_000;
-const SIZES = [32], FRAMES = [1, 8], CHANNELS_MAX = 32;
+const SIZES = [32];
+const FRAMES = [1, 8];
+const CHANNELS_MAX = 32;
 
 /** The sizes of both networks for what they have to show. */
 function planOf({ size, frames, values, wrap, smooth }) {
@@ -8246,7 +8249,8 @@ const whole = (v, lo, hi) => ok(Number.isInteger(v) && v >= lo && v <= hi) && v;
 const plain = (v, most) => String(v ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/[<>`]/g, "").replace(/\s+/g, " ").trim().slice(0, most);
 const words = (v, most) => ok(typeof v === "string" && v === plain(v, most)) && v;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i, NAME = /^[a-z][a-z0-9_]{0,19}$/;
-const isColor = (v) => typeof v === "string" && HEX.test(v), isName = (v) => typeof v === "string" && NAME.test(v) && !["seed", "constructor", "prototype", "valueOf", "toString"].includes(v);
+const isColor = (v) => typeof v === "string" && HEX.test(v);
+const isName = (v) => typeof v === "string" && NAME.test(v) && !["seed", "constructor", "prototype", "valueOf", "toString"].includes(v);
 
 const rowsOf = ({ widths, code, size }, channels) => { const first = size / 2 ** (widths.length - 1); return [[widths[0] * first * first, code], ...widths.slice(1).map((to, i) => [to, widths[i] * 9]), [channels, widths.at(-1) * 9]]; };
 const floats = (list) => bytesToBase64(new Uint8Array(Float32Array.from(list).buffer));
@@ -8323,7 +8327,7 @@ function scoreOf(text) {
   const { score } = JSON.parse(text), share = (v) => typeof v === "number" && v >= 0 && v <= 1;
   return share(score?.closeness) && share(score?.own) ? { closeness: score.closeness, own: score.own } : null;
 }
-return { get SIZES() { return SIZES; }, get planOf() { return planOf; }, get plain() { return plain; }, get isColor() { return isColor; }, get packNetwork() { return packNetwork; }, get readTrained() { return readTrained; }, get sourceOf() { return sourceOf; }, get scoreOf() { return scoreOf; } };
+return { get SIZES() { return SIZES; }, get FRAMES() { return FRAMES; }, get CHANNELS_MAX() { return CHANNELS_MAX; }, get planOf() { return planOf; }, get plain() { return plain; }, get isColor() { return isColor; }, get isName() { return isName; }, get packNetwork() { return packNetwork; }, get readTrained() { return readTrained; }, get sourceOf() { return sourceOf; }, get scoreOf() { return scoreOf; } };
 })();
 
 // ---------- game-network-settings.mjs
@@ -8369,12 +8373,17 @@ function splitTrained(settings) {
   return { trained, own: Object.fromEntries(Object.entries(settings).filter(([port]) => !Object.hasOwn(trained, port))) };
 }
 
+/** Count occupied ports, even when the same network feeds several of them. */
+function checkTrainedCount(count) {
+  if (count > TRAINED_MAX) invalid(`A game takes at most ${TRAINED_MAX} trained networks.`);
+}
+
 /** The same whitelist applies to the editor, the maker bridge and an untrusted saved page. */
 function readNetworks(recipes = {}) {
   const fail = () => invalid("Connect a valid Game network recipe to its matching input.");
   if (!recipes || typeof recipes !== "object" || Array.isArray(recipes)) fail();
   const settings = {};
-  if (Object.keys(recipes).filter((port) => TRAINED_PORT_RE.test(port)).length > TRAINED_MAX) invalid(`A game takes at most ${TRAINED_MAX} trained networks.`);
+  checkTrainedCount(Object.keys(recipes).filter((port) => TRAINED_PORT_RE.test(port)).length);
   for (const [port, text] of Object.entries(recipes)) {
     if (TRAINED_PORT_RE.test(port)) { settings[port] = readTrained(text); continue; } // the one kind that brings its own weights. They are only ever numbers
     if (!Object.hasOwn(GAME_NETWORKS, port) || typeof text !== "string" || text.length > (port === "voice" ? 2048 : 512)) fail();
@@ -8390,7 +8399,7 @@ function readNetworks(recipes = {}) {
   }
   return settings;
 }
-return { get networkSettings() { return networkSettings; }, get gameNetwork() { return gameNetwork; }, get splitTrained() { return splitTrained; }, get readNetworks() { return readNetworks; } };
+return { get networkSettings() { return networkSettings; }, get gameNetwork() { return gameNetwork; }, get splitTrained() { return splitTrained; }, get checkTrainedCount() { return checkTrainedCount; }, get readNetworks() { return readNetworks; } };
 })();
 
 // ---------- trainnet/player.mjs
@@ -20692,7 +20701,8 @@ const { previewPage } = modules["trainnet/preview.mjs"];
 const { trainKit } = modules["trainnet/trainer.mjs"];
 const { guideOf, trainingReport } = modules["trainnet/words.mjs"];
 
-const EXAMPLES = 512, HELD = 192;
+const EXAMPLES = 512;
+const HELD = 192;
 /** Steps, and the seconds after which a slow computer stops. */
 const TRAININGS = { quick: { steps: 700, seconds: 75 }, normal: { steps: 1500, seconds: 180 }, long: { steps: 4000, seconds: 480 } };
 
@@ -20818,7 +20828,7 @@ async function makeNetwork(job, host, { references, effort, rounds, start, play 
   live.end();
   return outputs;
 }
-return { get EXAMPLES() { return EXAMPLES; }, get TRAININGS() { return TRAININGS; }, get trainHere() { return trainHere; }, get makeNetwork() { return makeNetwork; } };
+return { get EXAMPLES() { return EXAMPLES; }, get HELD() { return HELD; }, get TRAININGS() { return TRAININGS; }, get trainHere() { return trainHere; }, get makeNetwork() { return makeNetwork; } };
 })();
 
 // ---------- unset.mjs
