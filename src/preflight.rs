@@ -37,7 +37,7 @@ use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
 use crate::video_jobs::{needs_video_list, MAGIXX};
-use crate::video_reference::JSON_PORTS;
+use crate::video_reference::{JSON_PORTS, PIXVERSE_V7};
 use crate::wires::{always_emits, conditional_nodes, foreign_writers, Known};
 use crate::{cat_item, lettering, local_media, run_only_if, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -761,6 +761,8 @@ impl Plan<'_> {
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {
             looks_ahead || may_misread(node, &link.to_port) || is_blank_text(&link.to_port)
+                // PixVerse V7 on fal counts the prompt in UTF-8 bytes.
+                || link.to_port == "prompt" && matches!(node.ty.as_str(), "tvideo" | "ivideo") && self.model(index).as_deref() == Some(PIXVERSE_V7)
         }).collect();
         let mut brought = brought_fields(node, &early, &text_of, self.defaults)?;
         if brought.contains_key("frames") {
@@ -775,8 +777,8 @@ impl Plan<'_> {
     fn settle(&self, index: usize, catalog: Option<&Value>, is_last: bool) -> Result<Settled<'_>> {
         let node = &*self.nodes[index];
         let (fields, text_of) = (self.wires_into(index, true), |link: &Link| self.sure_text(link));
-        let brought = self.brings_early(index, &fields)?;
-        let stored = with_changes(node, brought.clone());
+        let mut brought = self.brings_early(index, &fields)?;
+        let mut stored = with_changes(node, brought.clone());
         let is_unlisted = self.list_for(index, &stored, &fields, catalog).is_some();
         // A long recording can ask for the list even though Qwen's only language is known.
         let model = self.model(index);
@@ -785,6 +787,12 @@ impl Plan<'_> {
         }
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
+        // A writer of the whole object can replace every saved PixVerse
+        // option. Only an independent provider wire can still force fal.
+        let pixverse = model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync");
+        if pixverse && brought_to("modelOpts", &fields, &text_of) == Brought::Later {
+            stored.to_mut().fields.shift_remove("modelOpts");
+        }
         let (planned, known) = match model.filter(|_| !is_waiting) {
             Some(model) => planned_settings(&stored, &model, &fields, &|link| self.setting_text(link), catalog)?,
             None => (Cow::Borrowed(stored.as_ref()), Vec::new()),
@@ -794,6 +802,15 @@ impl Plan<'_> {
         };
         let later = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
         // A wire into the whole modelOpts object wins over saved settings.
+        // As at execution, the individual provider wire applies last.
+        if let Some(options) = brought.get_mut("modelOpts").filter(|_| pixverse && known.contains(&"modelOpts.provider")) {
+            let mut all = model_opts(&stored);
+            all.shift_remove("provider");
+            if let Some(provider) = planned.fields.get("modelOpts").and_then(|opts| opts.get("provider")) {
+                all.insert("provider".into(), provider.clone());
+            }
+            *options = Some(all.into());
+        }
         let node = match planned {
             Cow::Borrowed(_) => stored,
             Cow::Owned(planned) if brought.is_empty() => Cow::Owned(planned),

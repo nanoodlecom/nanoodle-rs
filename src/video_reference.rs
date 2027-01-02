@@ -9,6 +9,9 @@
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
 mod magixx;
+mod pixverse;
+
+pub(crate) use pixverse::PIXVERSE_V7;
 
 use crate::link_only::{check_background, takes_links_only, Address};
 use crate::local_media::least_sound;
@@ -622,6 +625,11 @@ impl<'c> VideoModel<'c> {
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
         if let Some(row) = self.row {
             name_sound_switch(row, &mut saved);
+        }
+        if self.pixverse_fal(&saved) {
+            return self.fal_options(saved, wired);
+        }
+        if let Some(row) = self.row {
             if self.id == MAGIXX {
                 return self.magixx_options(saved, wired);
             }

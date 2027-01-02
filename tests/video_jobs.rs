@@ -457,3 +457,171 @@ fn magixx_checks_what_a_wire_to_the_options_cannot_change() {
         }
     }
 }
+
+const PIXVERSE: &str = "pixverse-v7";
+
+fn pixverse() -> Value {
+    video(json!({
+        "id": PIXVERSE, "supported_parameters": { "parameters": {
+            "provider": { "type": "string", "enum": ["auto", "fal"] },
+            "mode": { "type": "select", "default": "auto", "options": [
+                { "value": "auto" }, { "value": "text-to-video" }, { "value": "image-to-video" }, { "value": "reference-to-video" }
+            ] },
+            "reference_images": { "type": "array", "aliases": ["images", "image_urls", "referenceImages"] },
+            "imageUrl": { "type": "string", "aliases": ["image", "image_url", "imageDataUrl"] }
+        } }
+    }))
+}
+
+fn fal(ty: &str, mut options: Value) -> Value {
+    options["provider"] = " FAL ".into();
+    node("n", ty, json!({ "model": PIXVERSE, "prompt": "Rain", "modelOpts": options }))
+}
+
+#[test]
+fn pixverse_fal_rejects_other_inputs_even_without_the_catalog() {
+    let empty = json!({ "video": [] });
+    for key in [
+        "reference_images", "images", "referenceImages", "image_urls",
+        "reference_videos", "videos", "referenceVideos", "video_urls", "videoUrl",
+        "reference_audios", "audios", "referenceAudios", "audio_urls", "audioUrl",
+        "videoDataUrl", "audioDataUrl", "last_image",
+    ] {
+        refused(empty.clone(), &fal("tvideo", json!({ (key): [CLIP] })), &[]);
+    }
+    for options in [
+        json!({ "mode": "reference-to-video" }), json!({ "task": "edit" }), json!({ "mode": "image-to-video" }),
+        json!({ "image": [PIC] }), json!({ "image": PIC, "imageUrl": PIC }), json!({ "image": PIC, "mode": "text-to-video" }),
+    ] {
+        refused(empty.clone(), &fal("tvideo", options), &[]);
+    }
+    for (port, input) in [("ref1", PIC), ("refvideo2", CLIP), ("refaudio", VOICE), ("presenter_audio", VOICE)] {
+        refused(empty.clone(), &fal("tvideo", json!({})), &[(port, input)]);
+    }
+    for port in ["endframe", "middle1"] {
+        refused(empty.clone(), &fal("ivideo", json!({})), &[("image", PIC), (port, PIC)]);
+    }
+    refused(empty.clone(), &fal("vedit", json!({})), &[("video", CLIP)]);
+    refused(empty, &fal("lipsync", json!({})), &[("audio", SOUND), ("image", PIC)]);
+}
+
+#[test]
+fn pixverse_fal_sends_one_start_frame_and_only_the_checked_prompt() {
+    let start = fal("tvideo", json!({ "image_url": PIC, "mode": " IMAGE-TO-VIDEO ", "task": " Generate " }));
+    let (body, _) = sent(pixverse(), &start, &[]);
+    assert_eq!(body, json!({
+        "model": PIXVERSE, "prompt": "Rain", "provider": "fal", "image_url": PIC, "mode": "image-to-video", "task": "generate"
+    }));
+    let boundary = "🌟".repeat(512);
+    let mut start = fal("ivideo", json!({ "image": CLIP, "imageUrl": CLIP, "model": "old", "prompt": "stale" }));
+    start["fields"]["prompt"] = format!("{boundary}!").into();
+    let (body, _) = sent(pixverse(), &start, &[("image", PIC), ("prompt", &format!("  {boundary}  "))]);
+    assert_eq!(body, json!({ "model": PIXVERSE, "prompt": boundary, "provider": "fal", "imageDataUrl": PIC }));
+    refused(pixverse(), &start, &[("image", PIC)]);
+
+    start["fields"]["model"] = "another-model".into();
+    start["fields"]["modelOpts"] = json!({ "provider": "fal" });
+    let (body, _) = sent(json!({ "video": [] }), &start, &[("image", PIC)]);
+    assert_eq!(body["prompt"], format!("{boundary}!"));
+}
+
+#[test]
+fn pixverse_checks_static_wires_before_an_unrelated_writer() {
+    for (port, text, code) in [
+        ("prompt", format!("{}!", "🌟".repeat(512)), ErrorCode::UnsupportedModelInput),
+        ("prompt", "  ".to_owned(), ErrorCode::MissingInput),
+        ("modelOpts", json!({ "provider": "fal", "videos": [CLIP] }).to_string(), ErrorCode::UnsupportedModelInput),
+    ] {
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(pixverse());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Describe a scene" })),
+            node("frame", "text", json!({ "text": PIC })), node("control", "text", json!({ "text": text })),
+            fal("ivideo", json!({})),
+        ], &["frame.text > n.image", &format!("control.text > n.{port}")]);
+        let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(code), "{port}: {error}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
+fn pixverse_writer(text: &str) -> Provider {
+    let content = text.to_owned();
+    Provider::start(move |request| match request.path.as_str() {
+        "/api/v1/chat/completions" => json!({ "choices": [{ "message": { "content": content } }] }),
+        "/api/generate-video" => json!({ "runId": "job-1" }),
+        _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+    })
+}
+
+#[test]
+fn pixverse_checks_the_final_provider_and_prompt_after_a_writer() {
+    let long = format!("{}!", "🌟".repeat(512));
+    for (port, written, saved, accepted) in [
+        ("modelOpts.provider", "auto", "fal", true), ("modelOpts.provider", "fal", "auto", false),
+        ("modelOpts", r#"{"provider":"fal"}"#, "auto", false), ("modelOpts", r#"{"provider":"auto"}"#, "fal", true),
+        ("prompt", "Rain", "fal", true), ("prompt", &long, "fal", false),
+    ] {
+        let provider = pixverse_writer(written);
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(pixverse());
+        let link = format!("writer.text > n.{port}");
+        let mut wires = vec![link.as_str()];
+        if port != "prompt" {
+            wires.push("frame.text > n.ref1");
+        }
+        let prompt = if port == "prompt" && accepted { long.as_str() } else { "Rain" };
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("frame", "text", json!({ "text": PIC })),
+            node("n", "tvideo", json!({ "model": PIXVERSE, "prompt": prompt, "modelOpts": { "provider": saved } })),
+        ], &wires);
+        let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+        let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+        assert_eq!(posts.len(), 1 + usize::from(accepted), "{port} {saved}");
+        assert_eq!(posts[0].path, "/api/v1/chat/completions");
+        if accepted {
+            assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+            assert_eq!(posts[1].body["prompt"], "Rain");
+            if port != "prompt" {
+                assert_eq!(posts[1].body["provider"], "auto");
+                assert_eq!(posts[1].body["reference_images"], json!([PIC]));
+            }
+        } else {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+        }
+    }
+}
+
+#[test]
+fn pixverse_provider_wire_wins_over_both_known_and_pending_options() {
+    for pending in [false, true] {
+        for (forced, reference) in [("fal", true), ("auto", true), ("fal", false)] {
+            let provider = pixverse_writer(r#"{"provider":"fal"}"#);
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(pixverse());
+            let options = if forced == "fal" { "auto" } else { "fal" };
+            let mut wires = vec!["provider.text > n.modelOpts.provider", if pending { "writer.text > n.modelOpts" } else { "fixed.text > n.modelOpts" }];
+            if reference {
+                wires.push("frame.text > n.ref1");
+            }
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose settings" })),
+                node("fixed", "text", json!({ "text": json!({ "provider": options }).to_string() })),
+                node("provider", "text", json!({ "text": forced })), node("frame", "text", json!({ "text": PIC })),
+                fal("tvideo", json!({ "task": "edit" })),
+            ], &wires);
+            let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+            if forced == "fal" && reference {
+                assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+                assert!(provider.requests().is_empty(), "pending {pending}");
+            } else {
+                assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+                let submit = provider.requests().into_iter().find(|r| r.path == "/api/generate-video").unwrap();
+                assert_eq!(submit.body["provider"], forced);
+                assert!(submit.body.get("task").is_none());
+            }
+        }
+    }
+}

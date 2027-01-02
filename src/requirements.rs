@@ -28,7 +28,7 @@ use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, nu
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
 use crate::video_jobs::{is_set, needs_video_list};
-use crate::video_reference::VideoModel;
+use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
 use crate::fitted_sound::check_track;
@@ -639,6 +639,12 @@ impl Check<'_> {
         let id = self.model();
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
+        // A pending provider may still select auto. Other controls cannot
+        // change the input limits on fal, even with many possible settings.
+        if id == PIXVERSE_V7 && self.known("modelOpts.provider") {
+            let prompt = self.known("prompt").then(|| crate::nodes::prompt_of(self.node));
+            model.check_pixverse(&model_opts(self.node), &ports, prompt.as_deref())?;
+        }
         if !self.known("modelOpts") {
             model.check_pending_magixx(self.has_port_or_field("prompt"))?;
             let row = self.row("video").unwrap_or(&Value::Null);
