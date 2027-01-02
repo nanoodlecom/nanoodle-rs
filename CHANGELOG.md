@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.4 (2027-01-02)
+
+### Fixed
+- MAGIXX jobs now send the requested text, first frame, references, edit or extension. Validate the saved and wired inputs together before a paid step, including the prompt length, reference limits, sound and seed.
+- Image→Video, Avatar and Video edit refuse a model declared to take text alone. Avatar also stops before a paid step when a required source clip cannot be sent.
+
 ## 0.23.3 (2027-01-02)
 
 ### Changed
