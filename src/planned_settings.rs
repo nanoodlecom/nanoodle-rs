@@ -11,14 +11,14 @@ use crate::model_settings::{image_settings, video_settings};
 use crate::music_files::brings_music_file;
 use crate::nodes::basic::chosen_option;
 use crate::nodes::image::image_option;
-use crate::nodes::{model_of, trimmed};
+use crate::nodes::{model_id, model_of};
 use crate::preflight::{time_limit, with_changes, Changes};
 use crate::quiet_wires::is_quiet_text;
 use crate::requirements::{stored_field, wired_field};
 use crate::setting_kit::SettingKit;
 use crate::setting_ports::{is_setting_port, option_key};
 use crate::transcript::Output;
-use crate::unset::{is_unset, js_trim};
+use crate::unset::is_unset;
 use crate::video::model_opts;
 use crate::video_jobs::SOUND_SWITCHES;
 use crate::voice_sample::is_unknown_sampler;
@@ -94,11 +94,12 @@ pub(crate) fn refuse_unread(ty: &str, wires: &[&Link], is_sure: impl Fn(&Link) -
 /// The model that a step will run, or None when an earlier step still has to
 /// name it. `wires` are those into its fields.
 pub(crate) fn planned_model(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought) -> Option<String> {
-    match brought_to("model", wires, text_of) {
-        Brought::Later => None,
-        Brought::Nothing => Some(trimmed(node, "model")),
-        Brought::Text(name) => Some(js_trim(&name).to_owned()),
-    }
+    let name = match brought_to("model", wires, text_of) {
+        Brought::Later => return None,
+        Brought::Nothing => node.field_str("model").unwrap_or_default(),
+        Brought::Text(name) => name,
+    };
+    Some(model_id(node, &name))
 }
 
 /// The saved values below these wires, read as they are without a wire.

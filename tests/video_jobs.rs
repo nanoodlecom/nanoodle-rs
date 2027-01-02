@@ -330,7 +330,8 @@ fn a_speaker_wire_wins_over_saved_known_and_pending_options() {
     }
 }
 
-const MAGIXX: &str = "wavespeed-ai/magixx";
+const MAGIXX: &str = "magixx";
+const OLD_MAGIXX: &str = "wavespeed-ai/magixx";
 const VOICE: &str = "https://files.example.test/narration.wav";
 const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";
 
@@ -368,6 +369,133 @@ fn magixx() -> Value {
 
 fn magixx_step(ty: &str, options: Value) -> Value {
     node("n", ty, json!({ "model": MAGIXX, "prompt": "Scene", "modelOpts": options }))
+}
+
+#[test]
+fn magixx_sends_the_current_id_with_either_supplied_catalog_and_model_wire() {
+    for listed in [MAGIXX, OLD_MAGIXX] {
+        let mut catalog = magixx();
+        catalog["video"][0]["id"] = listed.into();
+        for id in [MAGIXX, OLD_MAGIXX] {
+            let mut edit = magixx_step("vedit", json!({ "duration": 16, "aspect_ratio": "4:3", "model": OLD_MAGIXX }));
+            edit["fields"]["model"] = id.into();
+            edit["fields"]["duration"] = 16.into();
+            edit["fields"]["aspect"] = "4:3".into();
+            let host = provider();
+            run(&host, catalog.clone(), &edit, &[("video", MOVIE), ("modelOpts.generate_audio", "off")]).unwrap();
+            let requests = host.requests();
+            assert_eq!(requests.len(), 2, "a supplied {listed} row should be sufficient for {id}");
+            assert_eq!(requests[0].body, json!({
+                "model": MAGIXX, "prompt": "Scene", "mode": "video-edit", "resolution": "720p",
+                "generate_audio": false, "videoDataUrl": MOVIE
+            }));
+
+            let (body, _) = sent(catalog.clone(), &step("ivideo"), &[("model", id), ("image", PIC), ("refvideo", MOVIE)]);
+            assert_eq!(body["model"], MAGIXX);
+            assert_eq!(body["mode"], "reference-to-video");
+            assert_eq!(body["reference_videos"], json!([MOVIE]));
+            let rejected = provider();
+            let failure = run(&rejected, catalog.clone(), &step("tvideo"), &[("model", id), ("refaudio", SOUND)]).unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::InvalidInput));
+            assert!(rejected.requests().is_empty());
+        }
+    }
+}
+
+#[test]
+fn magixx_prefers_the_new_rows_limits_without_rewriting_the_graph() {
+    let mut current = magixx()["video"][0].take();
+    current["supported_parameters"]["max_prompt_characters"] = 3.into();
+    let mut old = magixx()["video"][0].take();
+    old["id"] = OLD_MAGIXX.into();
+    for rows in [json!([old, current]), json!([current, old])] {
+        let catalog = json!({ "video": rows });
+        for id in [OLD_MAGIXX, MAGIXX] {
+            assert_eq!(nanoodle::cat_item(&catalog, "video", id), Some(&current));
+        }
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(catalog);
+        let scene = node("n", "tvideo", json!({ "model": OLD_MAGIXX, "prompt": "A🌄!" }));
+        let workflow = provider.workflow(graph(&[scene], &[])).with_ctx(ctx);
+        let result = workflow.run(RunOptions::new()).unwrap();
+        assert_eq!(workflow.graph().nodes[0].fields["model"], OLD_MAGIXX);
+        assert_eq!(result.prompt_trims[0].cap, 3);
+        assert_eq!(provider.requests()[0].body["prompt"], "A🌄");
+        assert_eq!(provider.requests()[0].body["model"], MAGIXX);
+    }
+}
+
+#[test]
+fn magixx_without_a_supplied_catalog_fetches_one_row_before_submitting() {
+    for id in [MAGIXX, OLD_MAGIXX] {
+        let provider = Provider::start(|request| match request.path.as_str() {
+            "/api/v1/video-models" => json!({ "data": magixx()["video"] }),
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+        });
+        let workflow = provider.workflow(graph(&[step("tvideo")], &[]));
+        workflow.run(RunOptions::new().setting("n.model", id)).unwrap();
+        let requests = provider.requests();
+        assert_eq!(requests.len(), 3);
+        assert_eq!(requests[0].route(), "GET /api/v1/video-models");
+        assert_eq!(requests[0].header("authorization"), None);
+        assert_eq!(requests[1].route(), "POST /api/generate-video");
+        assert_eq!(requests[1].body["model"], MAGIXX);
+        assert_eq!(workflow.graph().nodes[0].fields["model"], "m");
+    }
+}
+
+#[test]
+fn magixx_checks_for_a_row_before_a_writer_can_supply_the_options() {
+    for id in [OLD_MAGIXX, MAGIXX] {
+        let provider = Provider::start(|_| json!({ "data": [{ "id": "other/magixx" }] }));
+        let workflow = provider.workflow(graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose options" })),
+            node("n", "tvideo", json!({ "model": id, "prompt": "Scene" })),
+        ], &["writer.text > n.modelOpts"]));
+        let error = workflow.run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+        assert!(error.message.contains("magixx"));
+        assert_eq!(provider.routes(), ["GET /api/v1/video-models"]);
+    }
+}
+
+#[test]
+fn magixx_waits_when_a_writer_can_change_the_model_itself() {
+    for (saved, chosen, sent) in [("other", OLD_MAGIXX, MAGIXX), (OLD_MAGIXX, "other", "other")] {
+        let provider = Provider::start(move |request| match request.path.as_str() {
+            "/api/v1/chat/completions" => json!({ "choices": [{ "message": { "content": chosen } }] }),
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+        });
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(if sent == MAGIXX { magixx() } else { video(json!({ "id": "other" })) });
+        let workflow = provider.workflow(graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose a model" })),
+            node("n", "tvideo", json!({ "model": saved, "prompt": "Scene" })),
+        ], &["writer.text > n.model"])).with_ctx(ctx);
+        workflow.run(RunOptions::new()).unwrap();
+        let requests = provider.requests();
+        assert_eq!(requests[0].route(), "POST /api/v1/chat/completions");
+        assert_eq!(requests[1].route(), "POST /api/generate-video");
+        assert_eq!(requests[1].body["model"], sent);
+    }
+}
+
+#[test]
+fn magixx_alias_is_exact_and_video_only() {
+    let catalog = json!({ "chat": [{ "id": MAGIXX }, { "id": OLD_MAGIXX }] });
+    assert_eq!(nanoodle::cat_item(&catalog, "chat", OLD_MAGIXX).unwrap()["id"], OLD_MAGIXX);
+    let chat = node("n", "llm", json!({ "model": OLD_MAGIXX, "prompt": "Hi" }));
+    let provider = Provider::echo();
+    run(&provider, catalog, &chat, &[]).unwrap();
+    assert_eq!(provider.requests()[0].body["model"], OLD_MAGIXX);
+    for other in ["wavespeed-ai/magixx-fast", "Magixx", "other/magixx"] {
+        let other_step = node("n", "tvideo", json!({ "model": other, "prompt": "Rain" }));
+        let (body, _) = sent(magixx(), &other_step, &[]);
+        assert_eq!(body, json!({ "model": other, "prompt": "Rain" }));
+    }
 }
 
 #[test]

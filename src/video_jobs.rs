@@ -12,8 +12,15 @@ use std::borrow::Cow;
 
 const TALK: &str = "talking-avatar";
 const LAYOUT: &str = "layout-to-render";
-pub(crate) const MAGIXX: &str = "wavespeed-ai/magixx";
+pub(crate) const MAGIXX: &str = "magixx";
+pub(crate) const OLD_MAGIXX: &str = "wavespeed-ai/magixx";
 pub(crate) const FABRIC: &str = "veed-fabric-1.0";
+
+/// The video service renamed MAGIXX. Old catalog rows and workflows still
+/// describe the same job, but only the current ID may be submitted.
+pub(crate) fn video_id(id: &str) -> &str {
+    if id == OLD_MAGIXX { MAGIXX } else { id }
+}
 
 /// The option and its wire that switch these portraits between one and
 /// two voices. A two-voice-only model has no such switch.
@@ -148,7 +155,8 @@ pub(crate) fn needs_video_list(ty: &str, model: Option<&str>, options: &Options)
         "pruna-ai/p-video-2-pro/text-to-video",
     ];
     matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync")
-        && (model == Some(MAGIXX) || is_sound_job(options, None) || is_layout_job(options) || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
+        && (model.map(video_id) == Some(MAGIXX) || is_sound_job(options, None) || is_layout_job(options)
+            || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
 }
 
 // ---- the row for one job ----
@@ -247,7 +255,7 @@ pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c
         (Some(_), None) => None,
         (None, _) => job_prices(row, options, is_dub),
     };
-    let magixx_source = ty == "vedit" && row["id"] == MAGIXX;
+    let magixx_source = ty == "vedit" && row["id"].as_str().map(video_id) == Some(MAGIXX);
     let has_settings = talks.is_some() || is_dub || is_layout_job(options) || magixx_source;
     if prices.is_none() && !has_settings {
         return Cow::Borrowed(row);

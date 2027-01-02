@@ -5,6 +5,7 @@ use crate::model_rules::NO_PROMPT_MODELS;
 use crate::paid_parts::PaidParts;
 use crate::unset::js_trim;
 use crate::values::{json_bytes, one_line, truthy};
+use crate::video_jobs::{video_id, MAGIXX, OLD_MAGIXX};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::cell::Cell;
@@ -80,11 +81,14 @@ fn poll_with_remaining<T>(
 /// Permissive: no catalog, or a model absent from it, changes nothing.
 pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
     let id = unset::js_trim(id);
-    catalog
-        .get(kind)?
-        .as_array()?
-        .iter()
-        .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id))
+    let rows = catalog.get(kind)?.as_array()?;
+    let find = |name: &str| rows.iter().find(|row| row.get("id").and_then(Value::as_str) == Some(name));
+    if kind == "video" && video_id(id) == MAGIXX {
+        // An old supplied row can precede a freshly fetched one.
+        find(MAGIXX).or_else(|| find(OLD_MAGIXX))
+    } else {
+        find(id)
+    }
 }
 
 /// Can this chat model do that? Yes unless its catalog row lists what it can
