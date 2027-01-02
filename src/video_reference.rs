@@ -25,7 +25,7 @@ use crate::values::{compact_json, is_hosted, js_string, number, object, truthy, 
 use crate::video::{input_mods, parameters};
 use crate::video_jobs::{
     default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, magixx_extends, name_sound_switch,
-    option_values, talk_key, value_now, JOB_KEYS, MAGIXX,
+    option_values, talk_key, value_now, video_id, JOB_KEYS, MAGIXX,
 };
 use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, shared_limit, starts_word};
 use crate::{cat_item, ErrorCode, Kind, NanoodleError, Node, Result};
@@ -209,6 +209,7 @@ pub(crate) struct VideoModel<'c> {
 
 impl<'c> VideoModel<'c> {
     pub fn new(ty: &'c str, catalog: Option<&'c Value>, id: &'c str) -> Self {
+        let id = video_id(id);
         let row = catalog.and_then(|catalog| cat_item(catalog, "video", id));
         VideoModel { ty, id, row, mods: row.map(input_mods).unwrap_or_default() }
     }
@@ -623,6 +624,11 @@ impl<'c> VideoModel<'c> {
     /// character. Otherwise they are the saved ones. `wired` are the ports that
     /// bring something.
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
+        // A nested model override must never switch a job to or from
+        // MAGIXX after its inputs have been checked.
+        if self.id == MAGIXX || saved.get("model").and_then(Value::as_str).is_some_and(|id| video_id(js_trim(id)) == MAGIXX) {
+            saved.shift_remove("model");
+        }
         if let Some(row) = self.row {
             name_sound_switch(row, &mut saved);
         }

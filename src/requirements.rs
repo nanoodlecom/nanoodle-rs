@@ -27,7 +27,7 @@ use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list, speaker_option};
+use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list, speaker_option, MAGIXX};
 use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
@@ -641,6 +641,12 @@ impl Check<'_> {
     fn video_model(&self) -> Result<()> {
         let id = self.model();
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
+        let unlisted = || no_entry("video", self.given.catalog.map(|catalog| &catalog["video"]), &id);
+        // Every MAGIXX job needs its catalog row, even when a writer
+        // has yet to choose the job's options.
+        if id == MAGIXX && self.row("video").is_none() {
+            return Err(unlisted());
+        }
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
         // A pending provider may still select auto. Other controls cannot
         // change the input limits on fal, even with many possible settings.
@@ -666,7 +672,7 @@ impl Check<'_> {
         let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
         check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
             if self.row("video").is_none() && needs_video_list(&self.node.ty, Some(&id), options) {
-                return Err(no_entry("video", self.given.catalog.map(|catalog| &catalog["video"]), &id));
+                return Err(unlisted());
             }
             model.check_ports(options, &ports)?;
             if let Some(row) = self.row("video") {

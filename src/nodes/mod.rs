@@ -11,12 +11,14 @@ use crate::inputs::Inputs;
 use crate::known_picture::KnownPicture;
 use crate::link_only::Address;
 use crate::makers::{self, Maker};
+use crate::model_lists::list_of;
 use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
 use crate::result_files::ResultFiles;
 use crate::sound_limit::check_sound_length;
+use crate::video_jobs::video_id;
 use crate::{audio, endpoint, linked_sound, local_media, model3d, page_drawing, prompt_caps, provider_media, qr_code, render3d, transcribe, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -116,7 +118,15 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
 /// The node's model. The engine refuses to run a step whose model is blank
 /// unless its type has a default.
 pub(crate) fn model_of(node: &Node) -> String {
-    successor(node).map_or_else(|| trimmed(node, "model"), str::to_owned)
+    successor(node).map_or_else(|| model_id(node, &node.field_str("model").unwrap_or_default()), str::to_owned)
+}
+
+/// Resolve the ID at execution and preflight only. Loading or inspecting a
+/// workflow must preserve the model spelling the author saved.
+pub(crate) fn model_id(node: &Node, name: &str) -> String {
+    let id = js_trim(name);
+    let id = if list_of(&node.ty) == Some("video") { video_id(id) } else { id };
+    id.to_owned()
 }
 
 /// What took over from a retired model of a Decide step.
