@@ -3,6 +3,7 @@
 ## 0.23.4 (2027-01-02)
 
 ### Fixed
+- VEED Fabric 2.0 defaults to 720p. Version and resolution wires now take effect before the first paid step. An unsupported pair or a recording over the selected version’s limit stops the job.
 - MAGIXX jobs now send the requested text, first frame, references, edit or extension. Validate the saved and wired inputs together before a paid step, including the prompt length, reference limits, sound and seed.
 - Image→Video, Avatar and Video edit refuse a model declared to take text alone. Avatar also stops before a paid step when a required source clip cannot be sent.
 - PixVerse v7 checks the selected provider after applying input wires. The fal route takes text or a single starting image and a prompt of up to 2,048 UTF-8 bytes.
