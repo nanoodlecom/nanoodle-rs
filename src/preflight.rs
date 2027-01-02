@@ -262,6 +262,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, clients: &ModelClients, supplied: Suppl
     let (tools, films, sounds) = plan.check_requirements(clients)?;
     plan.check_avatar_sounds(&supplied_nodes)?;
     check_tools(tools)?;
+    plan.check_saved_games()?;
     for Film { node, fields, wired } in films {
         local_media::film::check_lettering(fields, wired).map_err(|e| e.at_node(node))?;
     }
@@ -893,6 +894,50 @@ impl Plan<'_> {
         links.chain(sound).try_for_each(|link| users.check_written(&link))
     }
 
+    /// A successful Train Network step fills a slot even before its output
+    /// exists. On these data ports Text keeps spaces, even when optional.
+    fn trained_input<'a>(&'a self, index: usize, link: &'a Link) -> Option<(&'a str, Option<&'a str>)> {
+        if !crate::game_networks::trained::accepts(&self.nodes[index].ty, &link.to_port) || !self.is_sure(link) {
+            return None;
+        }
+        let source = self.wiring.source(link);
+        let text = match self.nodes[source].ty.as_str() {
+            "trainnet" => None,
+            "text" if !self.is_pending(source, "text") => Some(self.nodes[source].fields.get("text")?.as_str()?),
+            _ => return None,
+        };
+        Some((&link.to_port, text))
+    }
+
+    /// Only a known, nonempty game wire replaces the saved page. When it
+    /// could come from another step or branch, wait for the maker itself.
+    fn known_game(&self, index: usize) -> Option<Cow<'_, str>> {
+        let mut wires = self.wires(index).filter(|link| link.to_port == "game");
+        let wired = match (wires.next(), wires.next()) {
+            (None, _) => None,
+            (Some(link), None) if self.is_sure(link) => match self.sure_text(link) {
+                Brought::Text(text) => Some(Cow::Owned(text)),
+                Brought::Nothing => None,
+                Brought::Later => Some(Cow::Borrowed(self.held(link)?)),
+            },
+            _ => return None,
+        };
+        wired.filter(|text| !js_trim(text).is_empty()).or_else(|| Some(Cow::Borrowed(self.nodes[index].fields.get("game")?.as_str()?)))
+    }
+
+    /// Run once after tool checks, even if we still have to get a model list.
+    fn check_saved_games(&self) -> Result<()> {
+        for (index, node) in self.nodes.iter().enumerate().filter(|(i, n)| self.certain[*i] && n.ty == "game") {
+            let ports: Vec<_> = self.wires(index).filter_map(|link| self.trained_input(index, link))
+                .filter_map(|(port, text)| (text != Some("")).then_some(port)).collect();
+            if ports.is_empty() { continue; }
+            if let Some(start) = self.known_game(index) {
+                crate::makers::check_game_networks(js_trim(&start), &ports).map_err(|e| e.at_node(&node.id))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Check what each certain step needs. Returns the programs it takes, the
     /// films that only the page can check, and the steps with sounds that have
     /// to be measured.
@@ -929,18 +974,7 @@ impl Plan<'_> {
             // carry. One port with several suppliers counts once.
             let wires = self.wires_into(index, false);
             if matches!(node.ty.as_str(), "game" | "trainnet") {
-                let networks = wires.iter().filter(|link| self.is_sure(link) && crate::game_networks::trained::accepts(&node.ty, &link.to_port));
-                let known = networks.filter_map(|link| {
-                    let source = self.wiring.source(link);
-                    // Data ports keep spaces in a Text input. Only the empty
-                    // string leaves a slot free, including on an optional input.
-                    let text = match self.nodes[source].ty.as_str() {
-                        "trainnet" => None,
-                        "text" if !self.is_pending(source, "text") => Some(self.nodes[source].field_str("text")?),
-                        _ => return None,
-                    };
-                    Some((link.to_port.as_str(), text))
-                });
+                let known = wires.iter().filter_map(|link| self.trained_input(index, link));
                 crate::game_networks::trained::check(&node.ty, known).map_err(at_node)?;
             }
             let mut ports: Vec<(&str, bool, Option<Cow<str>>)> = Vec::new();
@@ -1158,4 +1192,24 @@ fn check_tools(tools: Vec<NeededTool>) -> Result<()> {
 /// The author chose to go on without this step when it fails.
 pub(crate) fn skips_failure(node: &Node) -> bool {
     node.fields.get("onError").and_then(Value::as_str) == Some("skip")
+}
+
+#[test]
+fn saved_game_waits_for_an_uncertain_replacement() {
+    let page = |source: &str, text: &str, certain: bool| {
+        let graph = crate::graph::from_value(serde_json::json!({
+            "nodes": [
+                {"id":"p", "type":source, "fields":{"text":text}},
+                {"id":"g", "type":"game", "fields":{"game":"<saved>"}},
+            ],
+            "links":[{"from":{"node":"p","port":"text"},"to":{"node":"g","port":"game"}}],
+        })).unwrap();
+        let mut plan = Plan::unchecked(&graph);
+        plan.certain[0] = certain;
+        plan.known_game(1).map(Cow::into_owned)
+    };
+    assert_eq!(page("text", "data:text/html,new", true).as_deref(), Some("data:text/html,new"));
+    assert_eq!(page("text", "   ", true).as_deref(), Some("<saved>"));
+    assert_eq!(page("llm", "", true), None);
+    assert_eq!(page("text", "data:text/html,new", false), None);
 }

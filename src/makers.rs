@@ -24,6 +24,7 @@ use crate::step::Step;
 use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, number, value_text};
 use crate::{local_media, Event, Live, Node, Result};
+pub(crate) use loop_page::check_game_networks;
 use loop_page::{Host, Play, Tell};
 use plays::Plays;
 use serde_json::{json, Value};

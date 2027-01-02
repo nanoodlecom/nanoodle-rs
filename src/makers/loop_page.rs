@@ -6,7 +6,7 @@ use super::{Effort, Job, Maker};
 use crate::chat_stream::Hear;
 use crate::chromium::{ClosedBrowser, ClosedPage, Given, PageFault};
 use crate::json_text::{self, readable};
-use crate::media::b64_encode;
+use crate::media::{b64_encode, data_url_bytes};
 use crate::stop;
 use crate::values::{ascii_json, has_prefix, start_of};
 use crate::{ErrorCode, Live, NanoodleError, Result};
@@ -61,13 +61,48 @@ pub(super) trait Host {
     fn live(&self, live: Live);
 }
 
-/// Make what the job asks for: the outputs by port.
-pub(super) fn run(job: &Job, host: &dyn Host, html: &str, compute: Duration) -> Result<Map<String, Value>> {
-    let browser = ClosedBrowser::start(job.maker.step(), false)?;
+fn open(browser: &ClosedBrowser, html: &str, compute: Duration) -> Result<ClosedPage> {
     let given = Given { address: ADDRESS, text: b64_encode(html.as_bytes()).into(), own: true };
     let limit = Instant::now() + compute;
     let ready = format!("location.href === '{ADDRESS}' && !!window.__makers");
-    let page = browser.open(&given, limit).and_then(|mut page| page.wait_until(&ready, limit).map(|()| page)).map_err(broken)?;
+    browser.open(&given, limit).and_then(|mut page| page.wait_until(&ready, limit).map(|()| page)).map_err(broken)
+}
+
+/// A cheap marker check avoids opening Chromium for ordinary edits. Only
+/// the shared unpacker decides which networks the saved page contains.
+fn may_have_networks(start: &str) -> bool {
+    let marked = |text: &str| text.contains("<script id=\"nanoodle-files-networks\">") && text.contains(";const trained=");
+    if start.starts_with('<') { return marked(start); }
+    data_url_bytes(start).is_ok_and(|(bytes, _)| marked(&String::from_utf8_lossy(&bytes)))
+}
+
+/// Give the trusted loop page the saved game only as string data. There
+/// is no maker job, host, model, file lookup or browser for playing it.
+pub(crate) fn check_game_networks(mut start: &str, ports: &[&str]) -> Result<()> {
+    if ports.is_empty() || !may_have_networks(start) { return Ok(()); }
+    let browser = ClosedBrowser::start(Maker::Game.step(), false)?;
+    let mut page = open(&browser, PAGE, COMPUTE_LIMIT)?;
+    let limit = Instant::now() + COMPUTE_LIMIT;
+    while !start.is_empty() {
+        let (piece, rest) = start.split_at(start.floor_char_boundary(PIECE));
+        let part = ascii_json(&Value::from(piece));
+        page.evaluate(&format!("void (globalThis.__savedGame ??= []).push({part})"), limit).map_err(broken)?;
+        start = rest;
+    }
+    let call = format!("__makers.checkGameNetworks(__savedGame.join(''), {})", ascii_json(&json!(ports)));
+    let answer = page.evaluate(&call, limit).map_err(broken)?;
+    if answer == json!({}) { return Ok(()); }
+    let error = &answer["error"];
+    match (error["code"].as_str(), error["message"].as_str()) {
+        (Some("invalid-input"), Some(message)) => Err(NanoodleError::with_code(ErrorCode::InvalidInput, message)),
+        _ => refuse("an unknown saved network check"),
+    }
+}
+
+/// Make what the job asks for: the outputs by port.
+pub(super) fn run(job: &Job, host: &dyn Host, html: &str, compute: Duration) -> Result<Map<String, Value>> {
+    let browser = ClosedBrowser::start(job.maker.step(), false)?;
+    let page = open(&browser, html, compute)?;
     let mut driver = Driver {
         job, host, page, compute,
         waiting: VecDeque::new(), messages: 0, given: HashSet::new(), failures: HashMap::new(), pages: Vec::new(), plays: None, chats: 0,

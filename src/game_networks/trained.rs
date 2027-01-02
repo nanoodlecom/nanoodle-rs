@@ -18,10 +18,10 @@ pub(crate) fn accepts(ty: &str, port: &str) -> bool {
 
 /// A certain Train Network output takes a slot before its text exists.
 /// Count distinct occupied ports, not the largest suffix or repeated wires.
-pub(crate) fn check<'a, S: AsRef<str>>(ty: &str, inputs: impl Iterator<Item = (&'a str, Option<S>)>) -> Result<()> {
+pub(crate) fn check<'a>(ty: &str, inputs: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> Result<()> {
     let mut ports = BTreeMap::new();
     for (port, text) in inputs {
-        if !accepts(ty, port) || text.as_ref().is_some_and(|value| value.as_ref().is_empty()) {
+        if !accepts(ty, port) || text == Some("") {
             continue;
         }
         ports.insert(port, text);
@@ -30,7 +30,7 @@ pub(crate) fn check<'a, S: AsRef<str>>(ty: &str, inputs: impl Iterator<Item = (&
         }
     }
     for text in ports.into_values().flatten() {
-        if valid(text.as_ref(), ty == "trainnet").is_none() {
+        if valid(text, ty == "trainnet").is_none() {
             return Err(NanoodleError::with_code(ErrorCode::InvalidInput, INVALID));
         }
     }
@@ -180,6 +180,20 @@ mod tests {
         n["source"] = json!("🌊".repeat(30_000) + "x");
         assert!(valid(&n.to_string(), true).is_none());
         assert!(valid(&n.to_string(), false).is_some());
+    }
+
+    #[test]
+    fn editing_a_local_game_counts_saved_and_new_port_names_together() {
+        if crate::chromium::missing().is_some() { return; }
+        let trained = json!({"trained":sample(), "trained2":sample(), "trained3":sample(), "trained4":sample()});
+        let header = r#"<!doctype html><meta http-equiv="Content-Security-Policy" content=""><script id="nanoodle-files">window.art={};</script>"#;
+        let tag = r#"<script id="nanoodle-files-networks">window.kitNetwork=(()=>{const settings={};const trained="#;
+        let page = format!("{header}{tag}{trained};throw Error('do not play');}})();</script>");
+        crate::makers::check_game_networks(&page, &["trained2"]).unwrap();
+        let data = format!("data:text/html;base64,{}", b64_encode(page.as_bytes()));
+        let error = crate::makers::check_game_networks(&data, &["trained5"]).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidInput));
+        assert!(error.message.contains("at most 4 trained networks"), "{error}");
     }
 
     #[test]

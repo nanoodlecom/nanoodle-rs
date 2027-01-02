@@ -127,6 +127,27 @@ fn trained_inputs_are_checked_before_any_paid_step() {
 }
 
 #[test]
+fn a_damaged_local_export_is_refused_before_training_or_writing() {
+    if common::chromium().is_none() { return; }
+    let provider = Provider::echo();
+    let page = concat!(
+        r#"<!doctype html><meta http-equiv="Content-Security-Policy" content=""><script id="nanoodle-files">window.art={};</script>"#,
+        r#"<script id="nanoodle-files-networks">window.kitNetwork=(()=>{const settings={};const trained=broken;})();</script>"#,
+    );
+    let data = graph(&[
+        node("writer", "llm", json!({"model":"m","prompt":"make a title"})),
+        node("n", "trainnet", json!({"model":"m","prompt":"make waves"})),
+        node("g", "game", json!({"model":"m","prompt":"add waves","game":page})),
+    ], &["n.network > g.trained5"]);
+    let error = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{error}");
+    assert_eq!(error.node_id.as_deref(), Some("g"));
+    assert!(error.message.contains("original Game page"), "{error}");
+    assert!(error.result.is_none());
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
 fn blank_and_conditional_network_inputs_wait_for_the_run() {
     let provider = Provider::echo();
     for (ty, wire) in [("game", "t.text > g.trained"), ("trainnet", "t.text > g.network")] {
