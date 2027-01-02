@@ -91,7 +91,7 @@ const REQUIRED = {
 const NEEDS = {
   vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], transitionvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   artdirector: ["chrome"], spellforge: ["chrome"], livingworlds: ["chrome"],
-  render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], skeleton: ["chrome"], localskeleton: ["chrome"], moveset: ["chrome"], build3d: ["chrome"], animated: ["chrome"], facerig: ["chrome"], lipsync3d: ["chrome"], circuit: ["circuit-kit"], case: ["circuit-kit"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+  render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], skeleton: ["chrome"], localskeleton: ["chrome"], moveset: ["chrome"], build3d: ["chrome"], trainnet: ["chrome"], animated: ["chrome"], facerig: ["chrome"], lipsync3d: ["chrome"], circuit: ["circuit-kit"], case: ["circuit-kit"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
   particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
   transitionimage: ["chrome", "ffmpeg"],
 };

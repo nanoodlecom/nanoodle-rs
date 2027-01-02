@@ -117,11 +117,11 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     results.extend((2..).zip(pictures).map(|(number, picture)| file(&format!("image{number}"), picture)));
 
     // Both Living Worlds and Game return a map. Only the island map is text.
-    let texts = ["text", "layout", "report", "layers", "assets", "decision", "controls", "cues", "plan", "map"]
+    let texts = ["text", "guide", "layout", "report", "layers", "assets", "decision", "controls", "cues", "plan", "map"]
         .into_iter().filter(|port| *port != main && (*port != "map" || node.ty == "livingworlds"));
     results.extend(texts.filter_map(|port| {
         let text = Cow::Owned(value_text(filled(port)?).into());
-        Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_json: !matches!(port, "text" | "report"), is_main: false })
+        Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_json: !matches!(port, "text" | "guide" | "report"), is_main: false })
     }));
     results
 }

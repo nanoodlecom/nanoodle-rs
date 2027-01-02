@@ -80,10 +80,15 @@ fn game_accepts_only_the_matching_network_output() {
         ("t.text > g.effects", "effects takes only the network output of Effects Network"),
         ("c.network > g.effects", "effects takes only the network output of Effects Network"),
         ("i.image > c.seed", "Connect text to this network setting."),
+        ("c.network > g.trained", "trained takes only the network output of Train Network"),
+        ("n.guide > g.trained3", "trained3 takes only the network output of Train Network"),
+        ("n.preview > g.game", "connect the network output of Train Network to trained on Game."),
+        ("n.network > g.image", "connect the network output of Train Network to trained on Game."),
+        ("i.image > n.network", "network takes only the network output of Train Network"),
     ] {
         let workflow = provider.workflow(graph(&[
             node("t", "text", json!({})), node("g", "game", json!({})),
-            node("i", "upload", json!({})), node("c", "collisionnet", json!({})),
+            node("i", "upload", json!({})), node("c", "collisionnet", json!({})), node("n", "trainnet", json!({})),
         ], &[wire]));
         let error = workflow.run(RunOptions::new()).unwrap_err();
         assert_eq!(error.code, Some(ErrorCode::InvalidTargetPort), "{error}");

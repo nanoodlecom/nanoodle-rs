@@ -438,7 +438,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 69);
+        assert_eq!(node_type_names().len(), 70);
         for (role, ty) in crate::game_networks::NETWORKS {
             let net = node_spec(ty).unwrap();
             assert_eq!(net.outputs, [Port { name: "network".into(), kind: Kind::Text }]);
@@ -480,7 +480,7 @@ mod coverage {
             }
             for port in &spec.input_ports {
                 let data = ["text", "prompt", "system", "a", "b", "in", "document"].contains(port)
-                    || (ty == "game" && crate::game_networks::step_for(port).is_some())
+                    || (matches!(ty, "game" | "trainnet") && crate::game_networks::is_network_port(port))
                     || JSON_PORTS.contains(port)
                     || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), data, "{ty}.{port}: is it media?");

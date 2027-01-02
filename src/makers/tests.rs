@@ -87,7 +87,7 @@ impl Host for Fake {
 }
 
 fn job(maker: Maker, fields: Value, inputs: Value) -> Job {
-    let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::Animated => "animated",
+    let ty = match maker { Maker::Game => "game", Maker::Draw2d => "draw2d", Maker::Build3d => "build3d", Maker::TrainNetwork => "trainnet", Maker::Animated => "animated",
         Maker::Skeleton => "skeleton", Maker::LocalSkeleton => "localskeleton", Maker::Moveset => "moveset",
         Maker::FaceRig => "facerig", Maker::LipSync3d => "lipsync3d",
         Maker::SpellForge => "spellforge",
@@ -114,6 +114,19 @@ fn game_networks_are_neither_files_nor_prompt_text() {
     assert_eq!(request.ports, ["image"]);
     assert_eq!(request.value["ports"], json!(["image"]));
     assert_eq!(request.value["prompt"], "walk");
+}
+
+#[test]
+fn trained_networks_travel_as_text() {
+    let kept = json!({"trained": "{\"kind\":\"trained\"}", "trained2": "{}", "voice": "{\"kind\":\"voice\"}"});
+    let plays = job(Maker::Game, json!({}), kept.clone());
+    assert_eq!((&plays.value["networks"], plays.ports.len()), (&kept, 0));
+    // A step that changes one reads it like a file, and nobody loads it.
+    let learns = job(Maker::TrainNetwork, json!({"training": "quick"}), json!({"network": "{}", "image2": PNG}));
+    assert_eq!(learns.value["training"], "quick");
+    assert!(learns.ports.len() == 2 && learns.ports.contains(&"network".to_owned()), "{:?}", learns.ports);
+    assert_eq!(learns.most_chats, 5);
+    assert!(learns.value.get("networks").is_none());
 }
 
 /// A page that asks for these things one after another, whatever the answers
@@ -192,7 +205,15 @@ fn a_live_report_has_the_listed_keys_only() {
     assert_eq!(report["type"], "node-live");
     let keys = json!({ "stage": "look", "usual": [60, 90.5], "passed": 3, "picture": PNG });
     assert!(keys.as_object().unwrap().iter().all(|(key, value)| report[key] == *value), "{report}");
-    assert!(["round", "rounds", "checks", "thinking", "lines", "code", "label"].iter().all(|key| report.get(key).is_none()), "{report}");
+    assert!(["round", "rounds", "checks", "thinking", "lines", "code", "label", "step", "closeness", "fight", "training"].iter().all(|key| report.get(key).is_none()), "{report}");
+}
+
+#[test]
+fn a_training_says_how_far_it_is() {
+    let live = Live { stage: "train".into(), step: Some(0), steps: Some(1500), examples: Some(512), closeness: Some(0.41), fight: Some(false), training: Some(true), ..Live::default() };
+    let report = Progress { node_id: "n".into(), name: "N".into(), event: Event::NodeLive(live) }.to_json();
+    let keys = json!({ "stage": "train", "step": 0, "steps": 1500, "examples": 512, "closeness": 0.41, "fight": false, "training": true });
+    assert!(keys.as_object().unwrap().iter().all(|(key, value)| report[key] == *value), "{report}");
 }
 
 #[test]

@@ -123,12 +123,13 @@ pub enum Event {
     },
 }
 
-/// How far a Game, Draw 2D or Build 3D step has come. What is not known is
+/// How far a Game, Draw 2D, Build 3D or Train Network step has come. What is not known is
 /// None.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Live {
-    /// `write`, `look`, `repair`, `again` or `change`.
+    /// `write`, `look`, `repair`, `again` or `change`. Train Network goes on
+    /// with `lessons`, `train` and `pack`.
     pub stage: String,
     /// The seconds that the whole step usually takes, from and to.
     pub usual: Option<(f64, f64)>,
@@ -150,16 +151,32 @@ pub struct Live {
     pub picture: Option<String>,
     /// What the picture shows.
     pub label: Option<String>,
+    /// The step of the training that it is at.
+    pub step: Option<u64>,
+    /// All of them.
+    pub steps: Option<u64>,
+    /// The examples that the network learns from.
+    pub examples: Option<u64>,
+    /// How close its pictures are to examples that it never saw, 0 to 1.
+    pub closeness: Option<f64>,
+    /// Does a second network judge its pictures by now?
+    pub fight: Option<bool>,
+    /// Is this a step that trains after its program is done?
+    pub training: Option<bool>,
 }
 
 impl Live {
     fn entries(&self) -> impl Iterator<Item = (&'static str, Value)> + '_ {
-        let counts = [("round", self.round), ("rounds", self.rounds), ("passed", self.passed), ("checks", self.checks), ("thinking", self.thinking), ("lines", self.lines)];
+        let counts = [("round", self.round), ("rounds", self.rounds), ("passed", self.passed), ("checks", self.checks), ("thinking", self.thinking), ("lines", self.lines),
+            ("step", self.step), ("steps", self.steps), ("examples", self.examples)];
+        let flags = [("fight", self.fight), ("training", self.training)];
         let texts = [("code", &self.code), ("picture", &self.picture), ("label", &self.label)];
         [("stage", json!(self.stage))].into_iter()
             .chain(self.usual.map(|(from, to)| ("usual", json!([json_number(from), json_number(to)]))))
             .chain(counts.into_iter().filter_map(|(key, count)| Some((key, json!(count?)))))
             .chain(texts.into_iter().filter_map(|(key, text)| Some((key, json!(text.as_ref()?)))))
+            .chain(self.closeness.map(|share| ("closeness", json_number(share))))
+            .chain(flags.into_iter().filter_map(|(key, flag)| Some((key, json!(flag?)))))
     }
 }
 

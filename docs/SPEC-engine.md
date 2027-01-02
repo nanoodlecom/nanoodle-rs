@@ -238,7 +238,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated`, `skeleton`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `trainnet`, `circuit`, `case`, `program`, `animated`, `skeleton`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -505,7 +505,7 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 | `llm` | `img1…` | — |
 | `decide` | `img1…` | [Refused](#decide) |
 | `edit` | `image`, `image2…`. Not with a model that has [a place for each picture](#pictures) | Left out, with the warning `input-dropped` |
-| `composite`, `game`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated` | `image`, `image2…` | — |
+| `composite`, `game`, `draw2d`, `build3d`, `trainnet`, `circuit`, `case`, `program`, `animated` | `image`, `image2…` | — |
 | `model3d` | `image`, `image2…` when the model takes several pictures and [names no sides](#what-a-3d-model-is-given) | Left out, with the warning `input-dropped` |
 | `tvideo`, `ivideo`, `vedit` | `ref1…`, `refvideo1…`, `refaudio1…`, `middle1…` | Left out, with the warning `input-dropped` |
 | `endpoint` | every one. It always gets a list, also when that holds one picture | — |
@@ -718,7 +718,7 @@ It ends when every check holds, or after `rounds` repairs. The default is 3, the
 
 Each local step returns one compact JSON string on `network`. For example, the default Collision Network returns `{"version":1,"kind":"collision","style":"rubber","strength":70,"seed":1}`. The three behavior settings follow this order. [Voice](#voice-network) has its own settings. Trim surrounding spaces and use the defaults for missing, null or blank fields. Style names are lowercase. Strength and seed are whole numbers in the listed ranges. Stored or wired text for a number must contain decimal digits only. Reject invalid fields with `invalid-input` as soon as they are known, before any paid request when possible. These steps require no model choice, key, browser or network access.
 
-In the editor, Game shows one violet **Network** slot. Connect a Network node and the next slot appears. The saved keys are `collision`, `effects`, `steering` and `voice`. Each takes only the `network` output of its matching step (`collisionnet`, `effectsnet`, `steeringnet` or `voicenet`). Slot order has no effect on routing. A mismatched source or a file wired to a Network setting is an `invalid-target-port`. A recipe can also feed an ordinary text input.
+In the editor, Game shows one violet **Network** slot. Connect a Network node and the next slot appears. The saved keys are `collision`, `effects`, `steering` and `voice`. Each takes only the `network` output of its matching step (`collisionnet`, `effectsnet`, `steeringnet` or `voicenet`). Slot order has no effect on routing. A mismatched source or a file wired to a Network setting is an `invalid-target-port`. A recipe can also feed an ordinary text input. A network from [Train Network](#a-network-trained-for-a-game) goes into `trained`, `trained2` and so on, at most four of them.
 
 The game page provides `window.kitNetwork` with only the connected methods and their `settings`. On a change to a saved game, keep its behavior recipes and replace each kind rewired. Speech requires a fresh Network connection on the new Game. The build and repair prompts describe the interface and styles. The code and trained weights stay in the local page. Regenerate that code from the recipes when editing, and reject an invalid or unsupported recipe before calling the model.
 
@@ -843,6 +843,35 @@ Pins are followed through names, tuples, dictionaries, loops, functions and clas
 - The first line of `report` starts with `finished`, or with one of these words, which are also the warning `not-finished`. The first that fits is taken: `NOT FINISHED` when a check failed, `NOT AS ASKED` when the circuit names something in its key `missing`, which no program can make up for, `NOT FULLY CHECKED` when a check could not be made, and `NOT COMPARED` when the `compared` of the circuit is not `true`.
 - `finished` says that the program fits the wires. Whether it does what was asked for, nobody has checked, and the first line says that too.
 - An answer without a program is `empty-result`, with the answer as `text`. So is an empty one. When a repair fails, the step ends with the best program so far, and `report` ends with `stopped early` and the reason. When the step is stopped or runs out of time, its error has the first program as `text`.
+
+### A network trained for a game
+
+`trainnet` makes a small neural network that draws endless new ones of one thing while a game runs: waves, flames, floors, creatures, heights. A chat model writes a program that makes examples. The step then trains the network on them, on the computer of the user. The training asks no model and costs nothing.
+
+1. The build: the prompt and the wired pictures. The answer is a script that sets `window.examples`. It says what the network is for, which values a pixel holds, whether it is a still or a clip of 8 frames, whether its edges meet, and what can be chosen (`traits`, each from 0 to 1). `sample(random)` makes one example.
+2. The step runs the script in Chromium and checks it: the same random numbers give the same example, all values are from 0 to 1, the examples differ, their shapes are large enough to be learned, edges and loops meet, nothing stands on a plain background (colors can have `alpha`, in clips too), and the traits use their whole range. It makes a picture of examples for the model.
+3. Improvements, as for [a drawing or a 3D model](#a-drawing-or-a-3d-model-as-code), with the same `rounds`, `reasoningEffort` and rules.
+4. The script makes 704 examples of 32 × 32 pixels. The network learns from 512 of them. The other 192 only serve to measure it.
+5. The training. `training` is `quick` (700 steps), `normal` (1,500) or `long` (4,000). A slow computer stops with fewer steps after 75, 180 or 480 seconds. The version with the best score is kept.
+
+When the examples are not steady, hardly differ or are mostly noise after all rounds, the step fails with `empty-result` and trains nothing.
+
+The network is a generative adversarial network with learned particles, the idea of ParticleGAN: each particle starts out tied to one example. It is a small trainer of its own in JavaScript and WebAssembly, not the Python package. It has about 68,000 weights. The same examples give the same network on the same kind of processor, for any number of threads.
+
+| Output | What it is |
+| --- | --- |
+| `network` | JSON text of about 120,000 characters: the weights as whole numbers from -127 to 127, the particles, the description, and the script |
+| `preview` | A small HTML page that runs the network, with a button for another sample and a slider for each trait. It fits a frame of 260 × 320 pixels |
+| `image` | A new sample, a PNG of 512 × 512 pixels |
+| `sheet` | New samples with the first trait from low to high. Of a clip each row is one sample over time |
+| `guide` | How to use it in a game, for a person or another chat |
+| `report` | `finished` or `not finished`, the checks, and how well it learned |
+
+- The report gives two measures. *Closeness* compares new samples with examples that the network never saw. 100% is what a second set of real examples reaches. The other one is the share of particles that draw their own example better than any other.
+- Wire `network` into `trained` of a `game`. The page gets `window.kitNetwork.trained`, and the model is told what it shows, its traits and how to call it: `make({ seed, trait: 0.8 })`, `picture(time)`, `at(u, v, time, value)` and `mix(a, b, amount)`. A playtest that never shows or reads a sample is a fault, as for the other networks. Weights and script never enter a prompt. A later change to the game keeps its trained networks, and a new wire replaces the one with the same name.
+- Wire `network` into `network` of another `trainnet`, and the prompt is a change to its script, with at least one round. Then it trains anew.
+- A `text` step may hold a saved network for both. Every other source is `invalid-target-port`. The text is read with a whitelist: only numbers, short names, colors and plain words, in exactly the sizes that its description asks for. Anything else is `invalid-input` before the first request.
+- A page whose security policy allows no WebAssembly can serve the text of `trainerSource()` as a file and put its address in `globalThis.nanoodleTrainWorker`.
 
 ### Game assets
 
@@ -1205,7 +1234,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `circuit`, `case`, `animated`, `facerig`, `lipsync3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `trainnet`, `circuit`, `case`, `animated`, `facerig`, `lipsync3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1969,12 +1998,12 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 | `spellforge`, `livingworlds` | Sandboxed Chromium or Chrome. Living Worlds needs WebGL 2. |
 | `artdirector` | The JS executor can apply a Patchling edit directly. Python and Rust use the shared page in sandboxed Chromium or Chrome. |
-| `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
+| `game`, `draw2d`, `build3d`, `trainnet`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 | `circuit`, `case` | [The circuit kit](#a-circuit-board-and-its-case), which needs Chromium or Chrome with its sandbox |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
-- Only a start tells whether Chromium can have its sandbox on this computer. So for `game`, `draw2d`, `build3d`, `animated`, `skeleton` and `moveset` it is started once before the run and closed again.
+- Only a start tells whether Chromium can have its sandbox on this computer. So for `game`, `draw2d`, `build3d`, `trainnet`, `animated`, `skeleton` and `moveset` it is started once before the run and closed again.
 - Chromium that does not start is `missing-tool`. One that ends in the middle of a step is `media-failed`.
 - When a network of the computer comes or goes while Chromium opens a page of the package, it answers `net::ERR_NETWORK_CHANGED`. The page is then opened again.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.

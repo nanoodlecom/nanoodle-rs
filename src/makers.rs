@@ -1,5 +1,6 @@
 //! Game, Draw 2D and Build 3D play and repair a generated program. Animated
-//! edits and checks keyframes. Art Director edits a design plan. Two
+//! edits and checks keyframes. Train Network repairs a program that makes
+//! examples, from which a small network then learns in the page. Art Director edits a design plan. Two
 //! local makers use that plan to draw a spell or island.
 //! The shared loop is Nanoodle's code, which runs
 //! in a page of its own ([`loop_page`]). What it needs from outside, it asks
@@ -38,6 +39,7 @@ pub(crate) enum Maker {
     Game,
     Draw2d,
     Build3d,
+    TrainNetwork,
     Animated,
     Skeleton,
     LocalSkeleton,
@@ -56,6 +58,7 @@ impl Maker {
             Maker::Game => "game",
             Maker::Draw2d => "Draw 2D",
             Maker::Build3d => "Build 3D",
+            Maker::TrainNetwork => "Train Network",
             Maker::Animated => "Animated",
             Maker::Skeleton => "Skeleton",
             Maker::LocalSkeleton => "Local Skeleton",
@@ -113,7 +116,7 @@ struct StepHost<'a> {
 
 /// Is this a port of these steps that brings a file?
 fn brings_file(port: &str) -> bool {
-    matches!(port, "audio" | "game" | "drawing") || ["image", "mesh", "vid"].iter().any(|family| port_number(port, family).is_some())
+    matches!(port, "audio" | "game" | "drawing" | "network") || ["image", "mesh", "vid"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// The game that a step keeps to change it, when none is wired in: a `data:`
@@ -152,11 +155,12 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
     });
     // Recipes travel as text, outside the ports a page can ask us to fetch.
     if maker == Maker::Game {
-        for (port, _) in crate::game_networks::NETWORKS {
-            if let Some(text) = inputs.text(port) {
-                value["networks"][port] = Value::from(text);
-            }
+        for (port, text) in inputs.filled().into_iter().filter(|(port, _)| crate::game_networks::is_network_port(port)) {
+            value["networks"][port] = Value::from(text);
         }
+    }
+    if let Some(training) = node.fields.get("training").filter(|_| maker == Maker::TrainNetwork) {
+        value["training"] = training.clone();
     }
     let most_chats = match maker {
         Maker::SpellForge | Maker::LivingWorlds | Maker::ArtDirector => {
@@ -200,10 +204,10 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
 impl StepHost<'_> {
     /// The files on a port as `data:` URLs.
     fn inline(&self, port: &str) -> impl Iterator<Item = Result<Cow<'_, str>>> {
-        let game = port == "game";
+        let (game, is_network) = (port == "game", port == "network");
         self.files[port].iter().map(move |&file| {
             let is_page = game && file.trim_start_matches(js_space).starts_with('<');
-            if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
+            if is_network || is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
         })
     }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 (2027-01-02)
+
+### Added
+- **Train Network** (`trainnet`), as in nanoodle-js 0.43.0. It trains a small neural network for a game: waves, flames, floors, creatures, heights. A chat model writes a program that makes examples, the step checks and improves it, and the network learns from 512 of them in Chromium on your own computer. The training costs nothing.
+- Its `network` output goes into the new `trained`, `trained2`… inputs of Game. The Game model is told what the network shows and how to call it, and the finished game runs it offline. Other outputs are a small `preview` page, pictures, a `guide` and a `report`.
+- `Live` has `step`, `steps`, `examples`, `closeness`, `fight` and `training` while a network trains.
+
 ## 0.23.3 (2027-01-02)
 
 ### Changed

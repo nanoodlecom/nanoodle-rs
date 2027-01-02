@@ -175,7 +175,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment, collisionnet, effectsnet, steeringnet, voicenet |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d, lipsync3d, livingworlds |
 | local media† | localskeleton, moveset, resize, composite, mask, depthshift, qr, lettering, vlettering, particles, spellforge, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, animated¶, skeleton, facerig¶, motiondirector, artdirector |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, trainnet¶, animated¶, skeleton, facerig¶, motiondirector, artdirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -219,13 +219,14 @@ The link has to start with `https://`, and it must not lead to your own computer
   For a **build3d** input, ask for a standing character with separate feet, hands clear
   of the waist, no ground and `clips: {}`. Pass the model to **localskeleton**, then **moveset**.
   Connect the resulting GLB to Game. All three steps use Chromium. See the [catalog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#skeleton-and-moveset).
-- ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
+- ¶ **game, draw2d, build3d, trainnet:** a chat model writes a browser game, a drawing, a 3D model or
+  the examples for a network as code.
   The step runs it in Chromium and lets the model improve it. See below.
 - ¶ **animated** adds a motion clip to a GLB. A chat model edits keyframes with Patchling.
   Chromium previews and checks the result locally.
 
 **render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **transitionimage**, **qr** in another `look` than `plain`, **game**,
-**draw2d**, **build3d**, **animated**, **livingworlds**, **spellforge**, **artdirector**
+**draw2d**, **build3d**, **trainnet**, **animated**, **livingworlds**, **spellforge**, **artdirector**
 and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
 
@@ -388,6 +389,14 @@ The first three networks accept a whole-number `strength` from 0 to 100 (default
 from 0 to 9999 (default 1). Running just these steps makes repeatable JSON recipes
 without a browser or API key. Game still uses paid chat for the build. The saved
 page runs the selected networks locally through `window.kitNetwork`.
+
+For a network of your own, add `trainnet` with a `prompt`, such as “the sea from above, from calm
+to a storm”, and connect its `network` output to `game.trained`. A chat model writes a program that
+makes examples. The network then learns from 512 of them in Chromium on your computer, which takes
+one to five minutes and costs nothing. `preview` is a small page that runs it, `guide` explains it,
+and `report` says how close it came to real examples. It draws 32 × 32 pixels, so large, soft
+shapes come out best. To change it, connect `network` to another `trainnet` step. See
+[A network trained for a game](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#a-network-trained-for-a-game).
 
 `draw2d` gives a picture with a see-through background and a sprite sheet with every clip.
 `build3d` gives a GLB file with named parts and animations. Both can change what they made too.

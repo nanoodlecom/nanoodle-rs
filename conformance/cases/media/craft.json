@@ -1302,5 +1302,247 @@
    "refused": "x"
   }
  },
- {"name": "json-format", "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "note": "a request for a JSON answer goes only to a model that can give one, as for an llm step", "requires": ["chrome"], "graph": {"nodes": [{"id": "words", "type": "draw2d", "fields": {"model": "words", "prompt": "a ball", "rounds": 0, "format": "JSON"}}, {"id": "lists", "type": "draw2d", "fields": {"model": "lists", "prompt": "a ball", "rounds": 0, "format": "JSON"}}], "links": []}, "catalog": {"chat": [{"id": "words", "capabilities": {"structured_output": false}}, {"id": "lists", "capabilities": {"structured_output": true}}]}, "routes": [{"method": "POST", "path": "/chat/completions$", "json": {"choices": [{"message": {"content": "No."}}], "cost": 0.01}}], "expect": {"exit": 1, "costUsd": 0.02, "errors": [{"nodeId": "words", "code": "empty-result"}, {"nodeId": "lists", "code": "empty-result"}], "requests": [{"path": {"$re": "/chat/completions$"}, "body": {"model": "words", "response_format": {"$absent": true}}}, {"path": {"$re": "/chat/completions$"}, "body": {"model": "lists", "response_format": {"type": "json_object"}}}]}}
+ {"name": "json-format", "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "note": "a request for a JSON answer goes only to a model that can give one, as for an llm step", "requires": ["chrome"], "graph": {"nodes": [{"id": "words", "type": "draw2d", "fields": {"model": "words", "prompt": "a ball", "rounds": 0, "format": "JSON"}}, {"id": "lists", "type": "draw2d", "fields": {"model": "lists", "prompt": "a ball", "rounds": 0, "format": "JSON"}}], "links": []}, "catalog": {"chat": [{"id": "words", "capabilities": {"structured_output": false}}, {"id": "lists", "capabilities": {"structured_output": true}}]}, "routes": [{"method": "POST", "path": "/chat/completions$", "json": {"choices": [{"message": {"content": "No."}}], "cost": 0.01}}], "expect": {"exit": 1, "costUsd": 0.02, "errors": [{"nodeId": "words", "code": "empty-result"}, {"nodeId": "lists", "code": "empty-result"}], "requests": [{"path": {"$re": "/chat/completions$"}, "body": {"model": "words", "response_format": {"$absent": true}}}, {"path": {"$re": "/chat/completions$"}, "body": {"model": "lists", "response_format": {"type": "json_object"}}}]}},
+ {
+  "name": "trainnet",
+  "note": "one request writes the examples. The network learns from them on this computer, and the results say what it is and how a game uses it",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 300000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "trainnet",
+     "name": "Floor",
+     "fields": {
+      "model": "m",
+      "prompt": "stone floors",
+      "training": "quick",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nwindow.examples = {\n  title: \"Dungeon floor\",\n  summary: \"Stone floors seen from above, clean or overgrown with moss, that repeat without a seam.\",\n  use: \"Give each room a floor of its own: one sample per room, its picture() repeated as tiles. Raise moss the deeper the player goes.\",\n  values: [\"red\", \"green\", \"blue\"], wrap: [true, true], edges: \"hard\",\n  traits: { moss: \"clean stone to green moss\", warmth: \"cold grey to warm brown\" },\n  sample(random) {\n    const moss = random(), warmth = random(), cols = 2 + Math.floor(random() * 2), rows = 2 + Math.floor(random() * 3), shade = Array.from({ length: 16 }, () => .75 + .4 * random());\n    return {\n      traits: { moss, warmth },\n      draw(ctx) {\n        ctx.fillStyle = `rgb(${30 + 20 * warmth - 15 * moss},${32 + 60 * moss},${36 - 10 * warmth})`;\n        ctx.fillRect(0, 0, 1, 1);\n        for (let r = 0; r < rows; r++) for (let c = -1; c <= cols; c++) {\n          const s = shade[(r * 4 + ((c + cols) % cols)) % 16], x = (c + (rows % 2 === 0 && r % 2 ? .5 : 0)) / cols, mix = (a, b) => (a * (1 - moss * .7) + b * moss * .7) * s;\n          ctx.fillStyle = `rgb(${mix(107 + 30 * warmth, 41)},${mix(107, 102)},${mix(117 - 30 * warmth, 36)})`;\n          ctx.fillRect(x + .025, r / rows + .025, 1 / cols - .05, 1 / rows - .05);\n        }\n      },\n    };\n  },\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "t": "done"
+   },
+   "outputs": {
+    "Floor": {
+     "$re": "^\\{\"nanoodle\":\"tr"
+    }
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1,
+   "report": {
+    "extraOutputs": {
+     "t": {
+      "image": {
+       "$media": "image/png"
+      },
+      "preview": {
+       "$any": true
+      },
+      "guide": {
+       "$re": "kitNetwork\\."
+      },
+      "report": {
+       "$re": "^finished"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "trainnet-no-code",
+  "note": "an answer without examples is empty-result, was paid for, and nothing is trained",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 300000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "trainnet",
+     "name": "Floor",
+     "fields": {
+      "model": "m",
+      "prompt": "stone floors"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "I would rather not."
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "t",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "trainnet-not-a-network",
+  "note": "a wired text that is no trained network is refused before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 300000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "w",
+     "type": "text",
+     "fields": {
+      "text": "hello"
+     }
+    },
+    {
+     "id": "t",
+     "type": "trainnet",
+     "name": "Floor",
+     "fields": {
+      "model": "m",
+      "prompt": "more moss"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "w",
+      "port": "text"
+     },
+     "to": {
+      "node": "t",
+      "port": "network"
+     }
+    }
+   ]
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "t": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "t",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0,
+   "requests": []
+  }
+ },
+ {
+  "name": "trainnet-without-chrome",
+  "note": "without Chromium, the paid step above trainnet never starts",
+  "hide": [
+   "chrome"
+  ],
+  "env": {
+   "NANOODLE_CHROME": "{{files}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "p",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "an idea"
+     }
+    },
+    {
+     "id": "x",
+     "type": "trainnet",
+     "name": "Out",
+     "fields": {
+      "model": "m"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "p",
+      "port": "text"
+     },
+     "to": {
+      "node": "x",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "missing-tool",
+    "message": {
+     "$re": "hromium"
+    }
+   },
+   "refused": "x"
+  }
+ }
 ]

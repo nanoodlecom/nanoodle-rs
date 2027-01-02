@@ -228,9 +228,21 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
                 let title = node_spec(expected).expect("registered Game network").title;
                 return issue(ErrorCode::InvalidTargetPort, format!("{link}: {} takes only the network output of {title}", link.to_port));
             }
-        } else if link.from_port == "network" && crate::game_networks::is_step(&source.ty) && spec.is_input_port(&link.to_port) {
+        } else if link.from_port == "network" && crate::game_networks::is_step(&source.ty) && spec.is_input_port(&link.to_port)
+            && !crate::game_networks::is_trained(&link.to_port) {
             return issue(ErrorCode::InvalidTargetPort, format!("{link}: connect this network to Network on Game."));
         }
+    }
+    let trained = source.ty == "trainnet" && link.from_port == "network";
+    let plays = target.ty == "game" && crate::game_networks::is_trained(&link.to_port);
+    let learns = target.ty == "trainnet" && link.to_port == "network";
+    let title = || node_spec("trainnet").expect("registered step").title;
+    // A Text step can hold a network that was saved.
+    if (learns || plays) && !trained && source.ty != "text" {
+        return issue(ErrorCode::InvalidTargetPort, format!("{link}: {} takes only the network output of {}", link.to_port, title()));
+    }
+    if target.ty == "game" && source.ty == "trainnet" && !(trained && plays) && (trained || link.from_port == "preview") {
+        return issue(ErrorCode::InvalidTargetPort, format!("{link}: connect the network output of {} to trained on Game.", title()));
     }
     let design = crate::asset_design::is_step(&target.ty);
     let network = crate::game_networks::is_step(&target.ty);
