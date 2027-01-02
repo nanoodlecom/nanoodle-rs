@@ -928,6 +928,21 @@ impl Plan<'_> {
             // Data ports count as filled: only the run can tell what they
             // carry. One port with several suppliers counts once.
             let wires = self.wires_into(index, false);
+            if matches!(node.ty.as_str(), "game" | "trainnet") {
+                let networks = wires.iter().filter(|link| self.is_sure(link) && crate::game_networks::trained::accepts(&node.ty, &link.to_port));
+                let known = networks.filter_map(|link| {
+                    let source = self.wiring.source(link);
+                    // Data ports keep spaces in a Text input. Only the empty
+                    // string leaves a slot free, including on an optional input.
+                    let text = match self.nodes[source].ty.as_str() {
+                        "trainnet" => None,
+                        "text" if !self.is_pending(source, "text") => Some(self.nodes[source].field_str("text")?),
+                        _ => return None,
+                    };
+                    Some((link.to_port.as_str(), text))
+                });
+                crate::game_networks::trained::check(&node.ty, known).map_err(at_node)?;
+            }
             let mut ports: Vec<(&str, bool, Option<Cow<str>>)> = Vec::new();
             // A text where a file belongs.
             let as_file = |link: &Link| self.sure_text(link).text().filter(|_| is_media_port(&link.to_port)).map(|text| js_trim(&text).to_owned());

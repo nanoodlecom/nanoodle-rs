@@ -1,5 +1,7 @@
 //! Local recipes for Game. The shared maker page owns the trained networks.
 
+pub(crate) mod trained;
+
 use crate::nodes::trimmed;
 use crate::spec::Kind;
 use crate::values::number;
