@@ -248,6 +248,7 @@ fn magixx_counts_the_first_frame_and_wires_replace_saved_media_under_any_alias()
 fn magixx_refuses_invalid_saved_options_before_a_submit() {
     use ErrorCode::{InvalidInput, InvalidSetting, MissingInput, UnsupportedModelInput};
     for (ty, options, code) in [
+        ("lipsync", json!({}), InvalidSetting),
         ("vedit", json!({ "mode": "video-edit", "task": "extend" }), InvalidSetting),
         ("vedit", json!({ "mode": "reference-to-video" }), InvalidSetting),
         ("vedit", json!({ "referenceAudios": [VOICE] }), UnsupportedModelInput),
@@ -273,7 +274,12 @@ fn magixx_refuses_invalid_saved_options_before_a_submit() {
         ("tvideo", json!({ "generateAudio": "sometimes" }), InvalidSetting),
     ] {
         let provider = provider();
-        let wires = match ty { "vedit" => &[("video", CLIP)][..], "ivideo" => &[("image", PIC)], _ => &[] };
+        let wires = match ty {
+            "lipsync" => &[("image", PIC), ("audio", SOUND)][..],
+            "vedit" => &[("video", CLIP)],
+            "ivideo" => &[("image", PIC)],
+            _ => &[],
+        };
         let failure = run(&provider, magixx(), &magixx_step(ty, options.clone()), wires).unwrap_err();
         assert_eq!(failure.code, Some(code), "{ty} {options}: {failure}");
         assert!(provider.requests().is_empty(), "{ty} {options}");
@@ -400,4 +406,54 @@ fn incompatible_video_inputs_stop_the_run_even_before_a_model_writes_the_options
     assert_eq!(body["audioDataUrl"], SOUND);
     let (body, _) = sent(text, &step("tvideo"), &[]);
     assert_eq!(body["prompt"], "p");
+}
+
+#[test]
+fn magixx_checks_what_a_wire_to_the_options_cannot_change() {
+    for (ty, prompt, error) in [
+        ("lipsync", "Speak", Some(ErrorCode::InvalidSetting)),
+        ("ivideo", "", Some(ErrorCode::MissingInput)),
+        ("vedit", "", Some(ErrorCode::MissingInput)),
+        ("ivideo", "", None), // both the prompt and the options arrive later
+    ] {
+        let provider = Provider::start(|request| match request.path.as_str() {
+            "/api/v1/chat/completions" => {
+                let content = if request.body["model"] == "settings" { "{}" } else { "Sunrise" };
+                json!({ "choices": [{ "message": { "content": content } }] })
+            }
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+        });
+        let mut ctx = provider.ctx();
+        let mut catalog = magixx();
+        // Even a catalog with too many potential jobs to enumerate must fail early.
+        let choices: Vec<_> = (1..=501).map(|value| json!({ "value": value })).collect();
+        catalog["video"][0]["supported_parameters"]["parameters"]["people"]["options"] = choices.into();
+        ctx.catalog = Some(catalog);
+        let mut wires = vec!["writer.text > n.modelOpts"];
+        wires.push(if ty == "vedit" { "source.text > n.video" } else { "photo.text > n.image" });
+        if ty == "lipsync" {
+            wires.push("voice.text > n.audio");
+        }
+        let mut nodes = vec![
+            node("n", ty, json!({ "model": MAGIXX, "prompt": prompt })),
+            node("writer", "llm", json!({ "model": "settings", "prompt": "Choose options" })),
+            node("photo", "text", json!({ "text": PIC })), node("source", "text", json!({ "text": CLIP })),
+            node("voice", "text", json!({ "text": SOUND })),
+        ];
+        if error.is_none() {
+            nodes.push(node("scene", "llm", json!({ "model": "scene", "prompt": "Describe the scene" })));
+            wires.push("scene.text > n.prompt");
+        }
+        let result = provider.workflow(graph(&nodes, &wires)).with_ctx(ctx).run(RunOptions::new());
+        if let Some(code) = error {
+            assert_eq!(result.unwrap_err().code, Some(code), "{ty}");
+            assert!(provider.requests().is_empty(), "{ty}");
+        } else {
+            assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+            let submits: Vec<_> = provider.requests().into_iter().filter(|r| r.path == "/api/generate-video").collect();
+            assert_eq!(submits.len(), 1);
+            assert_eq!(submits[0].body["prompt"], "Sunrise");
+        }
+    }
 }

@@ -58,7 +58,28 @@ fn seed_of(value: &Value) -> Option<i64> {
     (-1..=2_147_483_647).contains(&seed).then_some(seed)
 }
 
+fn wrong_job() -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a mode and task that match this step.")
+}
+
+fn missing_prompt() -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::MissingInput, "This mode needs a prompt. Describe the result you want.")
+}
+
 impl VideoModel<'_> {
+    /// A wire can choose a job later, but cannot turn MAGIXX into an avatar
+    /// model or supply a missing prompt through the job options.
+    pub(crate) fn check_pending_magixx(&self, has_prompt: bool) -> Result<()> {
+        if self.id != MAGIXX || self.row.is_none() {
+            return Ok(());
+        }
+        match self.ty {
+            "lipsync" => Err(wrong_job()),
+            "ivideo" | "vedit" if !has_prompt => Err(missing_prompt()),
+            _ => Ok(()),
+        }
+    }
+
     /// The wires replace saved files, including copies under a different name.
     /// Otherwise keep just the row's own key, with its own value first.
     pub(super) fn magixx_options(&self, mut options: Options, ports: &[&str]) -> Options {
@@ -109,7 +130,7 @@ impl VideoModel<'_> {
             _ => None,
         };
         if task.is_none() || options.get("task").is_some_and(|saved| saved.as_str() != task) {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a mode and task that match this step."));
+            return Err(wrong_job());
         }
         if options.get("seed").is_some_and(|value| seed_of(value).is_none()) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a seed from -1 to 2147483647."));
@@ -118,7 +139,7 @@ impl VideoModel<'_> {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Turn Generate sound on or off."));
         }
         if !has_prompt {
-            return Err(NanoodleError::with_code(ErrorCode::MissingInput, "This mode needs a prompt. Describe the result you want."));
+            return Err(missing_prompt());
         }
         let unsupported = |why| NanoodleError::with_code(ErrorCode::UnsupportedModelInput, why);
         if self.ty != "vedit" && options.contains_key("videoUrl")

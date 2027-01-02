@@ -640,6 +640,7 @@ impl Check<'_> {
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
         if !self.known("modelOpts") {
+            model.check_pending_magixx(self.has_port_or_field("prompt"))?;
             let row = self.row("video").unwrap_or(&Value::Null);
             check_each_job(row, |options| model.check_ports(options, &ports))?;
             // A wire can change the job, but cannot add a missing port to this step.
