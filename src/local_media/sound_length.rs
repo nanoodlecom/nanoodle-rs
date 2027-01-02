@@ -36,6 +36,7 @@ pub(super) struct Wav<'a> {
     pub(super) channels: usize,
     /// Bytes in one sample of one channel.
     width: usize,
+    integer: bool,
     read: fn(&[u8]) -> f64,
     data: &'a [u8],
 }
@@ -102,6 +103,13 @@ pub(super) fn wav_data(bytes: &[u8], body: usize, size: usize) -> &[u8] {
     &bytes[body..if size == 0 { bytes.len() } else { bytes.len().min(body.saturating_add(size)) }]
 }
 
+/// The duration of a PCM WAV, from the samples actually present. IEEE float
+/// WAVs can be decoded here too, but must first be converted for a PCM upload.
+pub(crate) fn pcm_wav_seconds(bytes: &[u8]) -> Option<f64> {
+    let wav = Some(bytes).filter(|bytes| sniff_mime(bytes) == WAV).and_then(parse_wav)?;
+    wav.integer.then(|| wav.seconds())
+}
+
 /// The sound of a WAV, or None when ffmpeg must read it.
 pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
     let mut layout = None;
@@ -111,13 +119,14 @@ pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
                 if size < 16 || body + 16 > bytes.len() {
                     return None;
                 }
-                layout = sample_reader(word(bytes, body), word(bytes, body + 14))
-                    .map(|reader| (usize::from(word(bytes, body + 2)), dword(bytes, body + 4), reader))
-                    .filter(|(channels, sample_rate, _)| *channels > 0 && *sample_rate > 0);
+                let format = word(bytes, body);
+                layout = sample_reader(format, word(bytes, body + 14))
+                    .map(|reader| (usize::from(word(bytes, body + 2)), dword(bytes, body + 4), format == 1, reader))
+                    .filter(|(channels, sample_rate, _, _)| *channels > 0 && *sample_rate > 0);
             }
             b"data" => {
-                let (channels, sample_rate, (width, read)) = layout?;
-                return Some(Wav { sample_rate, channels, width, read, data: wav_data(bytes, body, size) });
+                let (channels, sample_rate, integer, (width, read)) = layout?;
+                return Some(Wav { sample_rate, channels, width, integer, read, data: wav_data(bytes, body, size) });
             }
             _ => {}
         }

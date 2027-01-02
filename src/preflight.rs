@@ -2,6 +2,7 @@
 //! graph's shape, every name and value the caller gave, and whether a step is
 //! already certain to fail.
 
+use crate::audio_params::extra_json;
 use crate::branches::{is_answer, is_run_if, BranchPlan};
 use crate::fitted_sound::{check_held, held_too_large, Held};
 use crate::graph::{is_field_wire, wire_issue, Wiring};
@@ -30,7 +31,7 @@ use crate::qr_code::{has_own_sides, or_plain};
 use crate::requirements::{check_requirements, held_media, may_misread, mesh_source, normal_field, sound_too_long, Given, Portrait};
 use crate::shared_inputs::static_competing_wires;
 use crate::spec::{port_number, Kind, Runs};
-use crate::speech_parts::texts_to_speak;
+use crate::speech_parts::{speech_input, texts_to_speak};
 use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
@@ -604,7 +605,7 @@ impl Plan<'_> {
         let text_of = |link: &Link| self.sure_text(link);
         let model = planned_model(&self.nodes[index], fields, &text_of);
         let counts = counts_pictures(&self.nodes[index], self.wiring.outbound[index].iter().map(|&link| &self.graph.links[link]))
-            || self.is_long(index)
+            || self.is_long(index, stored)
             || wires.iter().any(|link| link.to_port == "multi_prompt" || stored.ty == "model3d" && needs_model3d_row(link))
             || (kind == "video" && (needs_video_list(&stored.ty, model.as_deref(), &model_opts(stored))
                 || brought_to("modelOpts", fields, &text_of) == Brought::Later))
@@ -618,19 +619,21 @@ impl Plan<'_> {
     }
 
     /// The text of a Speech step, blank when only the run can tell.
-    fn spoken_text(&self, node: usize) -> String {
-        match self.spoken(node) {
+    fn spoken_text(&self, index: usize, node: &Node) -> String {
+        let prompt = || match self.spoken(index) {
             Brought::Later => String::new(),
             Brought::Text(text) => text,
-            Brought::Nothing => self.nodes[node].field_str("prompt").unwrap_or_default(),
-        }
+            Brought::Nothing => node.field_str("prompt").unwrap_or_default(),
+        };
+        // check_requirements reports a malformed override.
+        extra_json(node).and_then(|mut params| speech_input(node, &mut params, prompt)).unwrap_or_default()
     }
 
     /// Is this a text or a recording that may have to go out in parts? The
     /// list says how long they are.
-    fn is_long(&self, index: usize) -> bool {
+    fn is_long(&self, index: usize, stored: &Node) -> bool {
         match self.nodes[index].ty.as_str() {
-            "tts" => is_long_speech(&self.spoken_text(index)),
+            "tts" => is_long_speech(&self.spoken_text(index, stored)),
             "transcribe" => {
                 let uploads = self.wires(index).filter(|link| link.to_port == "audio" && held_media(&self.source(link).ty).is_some());
                 let sound = uploads.filter_map(|link| self.held(link)).find(|sound| has_prefix(sound, "data:"));
@@ -641,15 +644,14 @@ impl Plan<'_> {
     }
 
     /// Is this a Speech step that joins the sounds of a long text?
-    pub fn is_joined(&self, index: usize, catalog: Option<&Value>) -> bool {
-        let node = &self.nodes[index];
+    pub fn is_joined(&self, index: usize, node: &Node, catalog: Option<&Value>) -> bool {
         if node.ty != "tts" {
             return false;
         }
         let Some(model) = self.model(index) else { return false };
         let row = catalog.and_then(|catalog| cat_item(catalog, "audio", &model));
         let node = with_changes(node, Changes::from([("model".to_owned(), Some(model.into()))]));
-        texts_to_speak(&node, &self.spoken_text(index), listed_cap(row)).len() > 1
+        texts_to_speak(&node, &self.spoken_text(index, &node), row, listed_cap(row)).is_ok_and(|speech| speech.is_joined())
     }
 
     /// Does this wire come from an optional file input that was left empty? It
@@ -776,12 +778,14 @@ impl Plan<'_> {
         let brought = self.brings_early(index, &fields)?;
         let stored = with_changes(node, brought.clone());
         let is_unlisted = self.list_for(index, &stored, &fields, catalog).is_some();
-        if is_unlisted && is_last {
+        // A long recording can ask for the list even though Qwen's only language is known.
+        let model = self.model(index);
+        if is_unlisted && is_last && !(node.ty == "transcribe" && model.as_deref() == Some(crate::long_recording::QWEN_ASR)) {
             refuse_unread(&node.ty, &fields, |link| self.brings_text(link))?;
         }
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
-        let (planned, known) = match self.model(index).filter(|_| !is_waiting) {
+        let (planned, known) = match model.filter(|_| !is_waiting) {
             Some(model) => planned_settings(&stored, &model, &fields, &|link| self.setting_text(link), catalog)?,
             None => (Cow::Borrowed(stored.as_ref()), Vec::new()),
         };

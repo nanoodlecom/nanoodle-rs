@@ -55,7 +55,7 @@ pub(crate) use sound::{cut_sound, sample_file, sound_seconds, wav_copy, Copy as 
 pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, SoundFile};
 #[cfg(test)]
 pub(crate) use sound_files::tests::wav as test_wav;
-pub(crate) use sound_length::{stated_seconds, Tracks};
+pub(crate) use sound_length::{pcm_wav_seconds, stated_seconds, Tracks};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 pub(crate) use stills::video_stills;

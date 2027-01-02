@@ -82,7 +82,7 @@ impl<'p> SureLinks<'p> {
             // A routed model must return media inline, whatever the model
             // name or how many parts a speech request takes.
             "tts" | "image" | "edit" | "inpaint" if clients.host.endpoints.contains_key(&node.id) => Some(Address::File),
-            ty if MAKES_FILE.contains(&ty) || self.plan.is_joined(index, clients.catalog(node)) => Some(Address::File),
+            ty if MAKES_FILE.contains(&ty) || known("extraJson") && self.plan.is_joined(index, node, clients.catalog(node)) => Some(Address::File),
             // Some of these models answer with a link.
             "image" | "edit" | "inpaint" => Some(Address::Drawn).filter(|_| known("model") && !has_prefix(&model_of(node), "recraft-ai/")),
             "decide" => self.best(self.handed_on(index).into_iter()),

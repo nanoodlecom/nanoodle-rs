@@ -1457,9 +1457,15 @@ A recording at the port `audio` of `tts` is the voice to copy. The first line th
 
 ### A long text to speak
 
-When the text of a `tts` step, without the spaces around it, is longer than the limit of its model, it is spoken [in parts](#paid-parts), and never cut. The limit is the one that a rejection taught the loaded workflow, else `supported_parameters.max_chars`. When a text of more than 200 characters goes to a model that is not in the catalog, the public list of audio models is asked for it, once in a run and without the key. Without a limit the text goes out whole. A model with `voice-design` in its id makes another voice for every request, so its text is [cut](#long-prompts) as before.
+When the text of a `tts` step, without the spaces around it, is longer than the limit of its model, it is spoken [in parts](#paid-parts), and never cut. The limit is the one that a rejection taught the loaded workflow, else `supported_parameters.max_chars`. When a text of more than 200 UTF-16 units goes to a model that is not in the catalog, the public list of audio models is asked for it, once in a run and without the key. Without a limit the text goes out whole. A model with `voice-design` in its id makes another voice for every request, so its text is [cut](#long-prompts) as before.
 
-Characters are UTF-16 units, as JavaScript counts them. While the rest is longer than the limit, one part is taken off:
+For Speech models that can speak in parts and take `input`, a supplied `extraJson.input` replaces the text before splitting and pricing. The step still needs a prompt. The override must be a nonblank string, otherwise the step fails with `invalid-setting`. A string within the limit goes out exactly as written, including surrounding spaces. Over the limit, the usual rules for trimming and splitting apply. Each request gets its own part once, along with the other settings.
+
+Characters normally count as UTF-16 units. A `tts` row whose `supported_parameters.character_weighting` is exactly `Han characters count twice. Other Unicode code points count once.` counts each Unicode code point with `Script=Han` as two units and every other code point as one. For example, `汉𠀀😀A` counts as six. This rule applies to both catalog and learned limits. A Han character anywhere in a text with a one-unit limit fails the step with `unsupported-model-input` before buying any part.
+
+With this rule the estimate and character counts in warnings use the units sent in each request, including text from a known wire. Each request is priced separately. Spaces removed between parts do not count, and no joining space is added. The provider's reported charge still determines the actual cost.
+
+While the rest is longer than the limit, one part is taken off:
 
 | Kind of place, best first | Where |
 | --- | --- |
@@ -1467,7 +1473,7 @@ Characters are UTF-16 units, as JavaScript counts them. While the rest is longer
 | 2 | after `,`, `;` or `:` when a space follows; after a `—` or `–` between spaces; after `、`, `，`, `；` or `：` |
 | 3 | after a space |
 
-Of each kind the last place within the limit counts, and of the kinds the first whose place leaves a part of at least 40% of the limit. The character behind the limit may be the space that has to follow. Without a place the part is as long as the limit, or one shorter when that would split a surrogate pair. With a limit of 1 such a pair is a part of its own. Spaces at both ends of a part are left out.
+Of each kind the last place within the limit counts, and of the kinds the first whose place leaves a part of at least 40% of the limit in the model's units. The character behind the limit may be the space that has to follow. Without a place the part takes as many whole code points as fit. For models counting UTF-16 units with a limit of 1, a surrogate pair is a part of its own. Spaces at both ends of a part are left out.
 
 The sounds of the parts become one:
 
@@ -1522,6 +1528,8 @@ This length is what counts for a [limit](#a-sound-that-is-too-long-for-an-avatar
 - Everything else goes out as a form with the field `file`: a sound in the graph, an `http` link, which is downloaded for it, and an `https` link when the catalog entry says `supports_remote_url: false`. The file has the media type of the sound without parameters: `audio/webm`, not `audio/webm;codecs=opus`. A type that names no sound format, such as `application/octet-stream`, gives way to the one that [the first bytes](SPEC-report.md#file-endings) show, for the parts of a recording and in an estimate too. When they show none either, it goes out as `audio/mpeg`.
 - When the provider answers 400 to a link, it could not open it. If the file can be downloaded here, and is not a web page or JSON, it is uploaded instead, once or [in parts](#a-recording-in-parts). Otherwise nothing more is sent, and the provider's answer is the error. An answer that names a job or a price above zero is final, and so is any other status.
 
+**Qwen Audio 4 ASR.** These rules apply to `qwen-audio-4-asr` even when its catalog row is missing. An HTTPS recording is downloaded without a key and uploaded as a file. The model detects the language. Blank or `auto` in any letter case sends `language` set to `auto`. The only output is `text`, read from the completed JSON reply. Check the effective settings after any wires. Another language or output gives `invalid-setting` before the request.
+
 `output` says what the text looks like:
 
 | `output` | Needs, in the catalog entry | Adds to the request | Text |
@@ -1531,7 +1539,7 @@ This length is what counts for a [limit](#a-sound-that-is-too-long-for-an-avatar
 | `srt` | the same | the same | subtitles: a number, `HH:MM:SS,mmm --> HH:MM:SS,mmm`, the words, an empty line. One line break at the end. |
 | `speakers` | `capabilities.diarization` | the same, and `diarize: true` | `Speaker 1: words` for each turn |
 
-An output that the entry does not list is refused with `invalid-setting` before the run. Without a catalog it is sent as if listed. `Elevenlabs-STT` gives `times` and `srt` although its entry lists only `json`: nothing extra is asked for, and the finished job has the times of each word.
+An output that the entry does not list is refused with `invalid-setting` before the run. Without a catalog it is sent as if listed except for `qwen-audio-4-asr`. `Elevenlabs-STT` gives `times` and `srt` although its entry lists only `json`: nothing extra is asked for, and the finished job has the times of each word.
 
 - `response_format` is `verbose_json` when the entry lists that. `timestamp_granularities` is `["segment"]` for `times` and `srt` when that is listed, otherwise the whole list. Without a list it is not sent. A form carries each item in a field `timestamp_granularities[]`, and `diarize` as `true`.
 - The lines are the segments in `diarization.segments`, else those in `segments`. For `speakers`, only a list in which someone is named counts. They can stand at the top level, in `data` or in `metadata`.
@@ -1545,10 +1553,13 @@ An output that the entry does not list is refused with `invalid-setting` before 
 A sound that is uploaded goes [in parts](#paid-parts) when one of these holds. Otherwise its request is the one above. A link goes in parts only when it has to be uploaded.
 
 - It has more than 3.5 MiB (3,670,016 bytes).
-- It plays longer than `supported_parameters.max_duration_seconds`. A file of up to 400,000 bytes is not measured for that.
+- It plays longer than `supported_parameters.max_duration_seconds`. For models other than `qwen-audio-4-asr`, omit this check up to 400,000 bytes.
 - Its kind is not in `supported_parameters.supported_formats`, and the model is `meta/muse-voice-transcribe…`, `qwen/qwen3-asr-…` or `voxtral-…`, which refuse every other kind. The kind comes from its media type, else from its first bytes: `mpeg` is `MP3`, `mp4` is `M4A`, `opus` is `OGG`.
+- It needs conversion to integer PCM WAV for `qwen-audio-4-asr`. Check the file itself even when its media type says WAV. Decode other formats to mono PCM WAV at 16 kHz, using one part if it fits.
 
-When the model is not in the catalog, and the file has more than 400,000 bytes or the model is one of those three, the public list is asked for it, once in a run and without the key.
+Each `qwen-audio-4-asr` upload must contain 1 to 300 seconds of sound. A recording too short to upload gives `unsupported-model-input`. Keep the multipart body within 4 MiB, using the usual 3.5 MiB file limit. Respect tighter catalog limits on seconds, file size and request size, leaving 1 KiB for the form fields and boundaries. Shorten the parts and narrow the range of cuts as needed to keep every part within these limits. If no split fits, refuse with `unsupported-model-input` before the first upload.
+
+When the model is not in the catalog, and the file has more than 400,000 bytes or the model is one of the three that check `supported_formats`, the public list is asked for it, once in a run and without the key.
 
 **The form of a part.** Mono at 16 kHz. These models get Opus in an OGG file (24 kbit/s that the encoder keeps to, `-vbr constrained` in ffmpeg, in packets of 20 ms), named `audio.ogg` with the type `audio/ogg`, of at most 900 seconds: ids that begin with `nvidia/parakeet-tdt`, `voxtral-mini-transcribe` or `qwen/qwen3-asr-`, and `gemini-transcribe-1`, `elevenlabs/scribe-v3`, `Whisper-Large-V3`, `whisper-1` and `microsoft/mai-transcribe-2.5`. Every other model gets a 16-bit WAV of at most 110 seconds, and so do these when ffmpeg cannot write Opus. No part is longer than `max_duration_seconds`.
 
@@ -1792,7 +1803,7 @@ Some things only the row of a model can tell. So a run asks NanoGPT for its publ
 | `music` | `num_samples` (not for `mirelo-ai/sfx2…`) |
 | `tts` | a `language` that the last line of [its table](#the-language-of-speech) leaves out |
 | `remix` | none has to be saved, because its track goes out as `audio` or as `audio_url`. `minimax/music-cover` takes `audio_url`, so there only `music_mode`, `strength`, `repainting_start` and `repainting_end` count |
-| `transcribe` | `output`: `times`, `srt` or `speakers` |
+| `transcribe` | `output`: `times`, `srt` or `speakers`. For `qwen-audio-4-asr`, both output and language are known without a list. |
 
 A blank setting is none, and neither is 0, except for `steps`, `guidance`, `strength` and the repainting range. A setting that a [known text](#checks-before-a-run) brings counts with that text, and one that an earlier step still has to write counts as filled in. A step counts also when it may not run, or may fail without failing the run. `llm`, `vision` and `decide` never ask.
 

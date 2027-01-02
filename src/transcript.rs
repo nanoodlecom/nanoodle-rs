@@ -91,10 +91,9 @@ impl Output {
     }
 
     /// The request keys that this output needs. `row` is the model's catalog
-    /// row. Without one everything is asked for. An output that the row does
-    /// not list is refused, because the paid answer could not be turned into
-    /// it.
-    pub fn fields(self, row: Option<&Value>) -> Result<Map<String, Value>> {
+    /// row. Qwen Audio 4 returns only text even without a row. Refuse outputs
+    /// that a paid answer cannot supply.
+    pub fn fields(self, model: &str, row: Option<&Value>) -> Result<Map<String, Value>> {
         let mut fields = Map::new();
         if self == Output::Text {
             return Ok(fields);
@@ -108,7 +107,8 @@ impl Output {
         // Its row lists only JSON, yet its finished job has the times of each
         // word. It needs no key for them.
         let has_job_times = || row.is_some_and(|row| row["id"] == "Elevenlabs-STT");
-        if if by_speaker { lacks_speakers } else { !is_timed && !has_job_times() } {
+        let unavailable = if by_speaker { lacks_speakers } else { !is_timed && !has_job_times() };
+        if model == crate::long_recording::QWEN_ASR || unavailable {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
                 "this model cannot return {} — set the output to text, or pick another model", if by_speaker { "who speaks" } else { "times" }
             )));

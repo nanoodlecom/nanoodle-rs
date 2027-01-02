@@ -15,7 +15,7 @@ use crate::prompt_caps::{is_long_speech, speech_cap};
 use crate::provider_media::require_inline;
 use crate::reply::first_link;
 use crate::result_files::ResultFiles;
-use crate::speech_parts::{speak_in_parts, texts_to_speak};
+use crate::speech_parts::{speak_in_parts, speech_input, texts_to_speak};
 use crate::step::{empty_result, job_id, Content, Expect, Step};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, object, value_text};
@@ -153,11 +153,13 @@ pub(crate) fn run_music(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
 }
 
 pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
-    let params = with_voice_sample(node, inputs.text("audio"), audio_params(node, inputs, step)?, step)?;
-    let (model, text) = (model_of(node), prompt_of(node));
+    let mut params = with_voice_sample(node, inputs.text("audio"), audio_params(node, inputs, step)?, step)?;
+    let model = model_of(node);
+    let text = speech_input(node, &mut params, || prompt_of(node))?;
     let row = if is_long_speech(&text) { step.find_row("audio", &model)? } else { step.cat_item("audio", &model).map(Cow::Borrowed) };
-    let texts = texts_to_speak(node, &text, speech_cap(&model, step, row.as_deref()));
-    done(if texts.len() < 2 { gen_audio(step, &model, &text, params)? } else { speak_in_parts(step, node, &texts, &params, files)? })
+    let row = row.as_deref();
+    let speech = texts_to_speak(node, &text, row, speech_cap(&model, step, row))?;
+    done(if speech.is_joined() { speak_in_parts(step, node, &speech, &params, files)? } else { gen_audio(step, &model, speech.first(), params)? })
 }
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {

@@ -108,6 +108,9 @@ impl<'c> SettingKit<'c> {
     pub fn new(ty: &'c str, model: &str, catalog: Option<&'c Value>) -> Option<Self> {
         let own = |row| Some(SettingKit { ty, model: model.to_owned(), row, rows: &[], options: None });
         let Some(kind) = list_of(ty) else { return own(None) };
+        if ty == "transcribe" && model == crate::long_recording::QWEN_ASR {
+            return own(None);
+        }
         if ty == "llm" {
             return own(catalog.and_then(|catalog| cat_item(catalog, kind, model)));
         }
@@ -123,6 +126,9 @@ impl<'c> SettingKit<'c> {
 
     /// The plain settings that the model has, for a step with these fields.
     pub fn settings(&self, node: &Node) -> Vec<Control<'c>> {
+        if node.ty == "transcribe" && self.model == crate::long_recording::QWEN_ASR {
+            return vec![Control { options: choices(["auto"]), ..control("language", "language") }];
+        }
         if node.ty == "llm" {
             return chat_settings(&self.model, self.row);
         }

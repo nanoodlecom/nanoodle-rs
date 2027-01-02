@@ -36,7 +36,7 @@ use crate::long_recording::check_held_recording;
 use crate::prompt_caps::listed_cap;
 use crate::saved_drawing::check_drawing;
 use crate::sound_limit::check_held_length;
-use crate::speech_parts::{check_speech_texts, texts_to_speak};
+use crate::speech_parts::{speech_input, texts_to_speak};
 use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -274,10 +274,12 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     match ty {
         "tts" if check.known("model") => {
-            let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
-            let text = given.spoken.map(str::to_owned).or_else(own).unwrap_or_default();
-            let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
-            check_speech_texts(&texts_to_speak(node, &text, listed_cap(row)))?;
+            if check.known("extraJson") {
+                let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
+                let text = speech_input(node, &mut extra_json(node)?, || given.spoken.map(str::to_owned).or_else(own).unwrap_or_default())?;
+                let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
+                texts_to_speak(node, &text, row, listed_cap(row))?;
+            }
             let sound = check.has("audio").then(|| (given.link)("audio"));
             check_voice_sample(node, sound, check.known("extraJson"), given.catalog)?;
         }
@@ -303,9 +305,14 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             if !check.has("audio") && check.known("url") {
                 public_link(&node.field_str("url").unwrap_or_default())?;
             }
-            if check.known("model") && check.known("output") {
-                let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
-                Output::of(node.fields.get("output"))?.fields(row)?;
+            if check.known("model") {
+                let model = check.model();
+                if check.known("language") {
+                    crate::transcribe::language(node, &model)?;
+                }
+                if check.known("output") {
+                    Output::of(node.fields.get("output"))?.fields(&model, check.row("audio"))?;
+                }
             }
         }
         // A wired address is checked when it arrives.

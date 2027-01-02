@@ -70,6 +70,143 @@ fn run(workflow: &Workflow) -> Result<RunResult, RunFailure> {
     workflow.run(RunOptions::new())
 }
 
+fn weighted_voice(cap: usize) -> Value {
+    json!({ "id": "qwen-audio-4-tts", "supported_parameters": {
+        "voices": ["longanlingxin_v4"], "max_chars": cap,
+        "character_weighting": "Han characters count twice. Other Unicode code points count once."
+    } })
+}
+
+#[test]
+fn weighted_speech_splits_wired_text_the_same_with_a_snapshot_or_a_fetched_row() {
+    let first = format!("{}😀", "汉".repeat(9_999));
+    let text = format!("{first}𠀀A");
+    for snapshot in [true, false] {
+        let provider = provider(|_, request| (request.path == "/api/v1/audio-models")
+            .then(|| json!({ "data": [weighted_voice(20_000)] }).into()));
+        let mut ctx = provider.ctx();
+        if snapshot {
+            ctx.catalog = Some(json!({ "audio": [weighted_voice(20_000)] }));
+        }
+        let source = node("t", "text", json!({ "text": text }));
+        let mut voice = node("s", "tts", json!({ "model": "qwen-audio-4-tts", "voice": "longanlingxin_v4" }));
+        voice["name"] = "Voice".into();
+        let workflow = provider.workflow(graph(&[source, voice], &["t.text > s.prompt"])).with_ctx(ctx);
+        let mut notices = Vec::new();
+        let result = workflow.run(RunOptions::new().on_progress(|progress| {
+            if let Event::NodeProgress { message } = &progress.event {
+                notices.push(message.clone());
+            }
+        })).unwrap();
+        assert_eq!(levels(&result), [1, 2]);
+        assert_eq!(notices, ["speaking part 1/2…", "speaking part 2/2…"]);
+        let requests = provider.requests();
+        assert_eq!(requests.len(), if snapshot { 2 } else { 3 });
+        for (request, input) in requests[requests.len() - 2..].iter().zip([first.as_str(), "𠀀A"]) {
+            assert_eq!(request.method, "POST");
+            assert_eq!(request.path, "/api/v1/audio/speech");
+            assert_eq!(request.body, json!({ "model": "qwen-audio-4-tts", "voice": "longanlingxin_v4", "input": input }));
+        }
+    }
+}
+
+#[test]
+fn weighted_speech_keeps_the_count_when_the_model_teaches_a_shorter_limit() {
+    let address = Arc::new(Mutex::new(String::new()));
+    let host = address.clone();
+    let provider = provider(move |number, _| match number {
+        Some(1) => Some(Reply { status: 400, ..json!({ "error": "Please shorten it to 10 characters or less.", "code": "prompt_too_long" }).into() }),
+        Some(3) => Some(json!({ "url": format!("{}/2.wav", host.lock().unwrap()), "cost": 0.01 }).into()),
+        None => Some(Reply::status(403)),
+        _ => None,
+    });
+    address.lock().unwrap().clone_from(&provider.url);
+    let prompt = "汉汉汉汉汉𠀀😀汉AB汉CD";
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(json!({ "audio": [weighted_voice(20_000)] }));
+    let voice = node("s", "tts", json!({ "model": "qwen-audio-4-tts", "prompt": prompt }));
+    let workflow = provider.workflow(graph(&[voice], &[])).with_ctx(ctx);
+    assert_eq!(run(&workflow).unwrap_err().code, Some(ErrorCode::Http));
+    assert_eq!(sent(&provider), [prompt]);
+    let result = run(&workflow).unwrap();
+    assert_eq!(sent(&provider), [prompt, "汉汉汉汉汉", "𠀀😀汉AB汉C"]);
+    let warning = result.warnings.iter().find(|warning| warning.code == Some(ErrorCode::TextCut)).unwrap();
+    assert!(warning.message.contains("only the first 10 of 21 characters"), "{warning}");
+}
+
+#[test]
+fn weighted_speech_that_must_be_joined_cannot_feed_a_link_only_step() {
+    let provider = provider(|_, _| None);
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(json!({ "audio": [weighted_voice(4)] }));
+    let nodes = [
+        node("t", "text", json!({ "text": "汉汉汉" })),
+        node("s", "tts", json!({ "model": "qwen-audio-4-tts" })),
+        node("c", "cleanvoice", json!({})),
+    ];
+    let workflow = provider.workflow(graph(&nodes, &["t.text > s.prompt", "s.audio > c.audio"])).with_ctx(ctx);
+    let error = run(&workflow).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::InvalidInput));
+    assert!(error.message.contains("Clean voice needs a hosted file"), "{error}");
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn weighted_speech_refuses_an_impossible_character_or_a_forty_first_part_before_paying() {
+    for (cap, text, message) in [
+        (1, "a汉".to_owned(), "A Han character needs two units, but this model allows only one. Choose another model."),
+        (2, "汉".repeat(41), "This text is too long for this model: 82 characters, and at most about 80 go in one run. Shorten it, or choose another model."),
+    ] {
+        let provider = provider(|_, _| None);
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(json!({ "audio": [weighted_voice(cap)] }));
+        let voice = node("s", "tts", json!({ "model": "qwen-audio-4-tts", "prompt": text }));
+        let workflow = provider.workflow(graph(&[voice], &[])).with_ctx(ctx);
+        let failure = run(&workflow).unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput));
+        assert!(failure.message.contains(message), "{}", failure.message);
+        assert!(provider.requests().is_empty());
+    }
+}
+
+#[test]
+fn speech_splits_the_advanced_input_once_instead_of_repeating_it_for_every_prompt_part() {
+    for (cap, prompt, input, expected) in [
+        (4, "汉".repeat(90), " ok ", vec![" ok "]),
+        (4, "old".into(), "汉𠀀😀AB", vec!["汉𠀀", "😀AB"]),
+        (4, "old".into(), "  abcd  ", vec!["abcd"]),
+    ] {
+        let provider = provider(|_, _| None);
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(json!({ "audio": [weighted_voice(cap)] }));
+        let extra = json!({ "input": input, "seed": 3 }).to_string();
+        let nodes = [
+            node("e", "text", json!({ "text": extra })),
+            node("s", "tts", json!({ "model": "qwen-audio-4-tts", "prompt": prompt, "extraJson": { "input": "stale" } })),
+        ];
+        let workflow = provider.workflow(graph(&nodes, &["e.text > s.extraJson"])).with_ctx(ctx);
+        let result = run(&workflow).unwrap();
+        assert_eq!(result.cost_usd, 0.01 * expected.len() as f64);
+        let requests = provider.requests();
+        assert_eq!(requests.len(), expected.len());
+        for (request, part) in requests.iter().zip(expected) {
+            assert_eq!(request.body, json!({ "model": "qwen-audio-4-tts", "input": part, "seed": 3 }));
+        }
+    }
+}
+
+#[test]
+fn blank_or_nonstring_speech_input_is_refused_without_spending() {
+    for input in [Value::Null, json!(false), json!(12), json!("   "), json!([]), json!({})] {
+        let provider = provider(|_, _| None);
+        let voice = node("s", "tts", json!({ "model": "ordinary", "prompt": "short", "extraJson": { "input": input } }));
+        let err = run(&provider.workflow(graph(&[voice], &[]))).unwrap_err();
+        assert_eq!(err.code, Some(ErrorCode::InvalidSetting));
+        assert!(err.message.contains("The extraJson.input setting for Speech must be a nonempty string."), "{err}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
 /// The first word of each text that went out.
 fn sent(provider: &Provider) -> Vec<String> {
     let texts = provider.requests().into_iter().filter(|request| request.method == "POST");
