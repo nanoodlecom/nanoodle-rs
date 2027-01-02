@@ -787,10 +787,18 @@ impl Plan<'_> {
         }
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
-        // A writer of the whole object can replace every saved PixVerse
-        // option. Only an independent provider wire can still force fal.
-        let pixverse = model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync");
-        if pixverse && brought_to("modelOpts", &fields, &text_of) == Brought::Later {
+        // A writer of the whole object can replace every saved option,
+        // but an independent wire can still force the provider or version.
+        let fabric = node.ty == "lipsync" && catalog.and_then(|catalog| cat_item(catalog, "video", model.as_deref()?))
+            .and_then(|row| fabric_versions(&node.ty, row)).is_some();
+        let individual = if fabric {
+            Some(("version", "modelOpts.version"))
+        } else if model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
+            Some(("provider", "modelOpts.provider"))
+        } else {
+            None
+        };
+        if individual.is_some() && brought_to("modelOpts", &fields, &text_of) == Brought::Later {
             stored.to_mut().fields.shift_remove("modelOpts");
         }
         let (planned, known) = match model.filter(|_| !is_waiting) {
@@ -800,14 +808,17 @@ impl Plan<'_> {
         let is_open = |field: &&str| {
             !brought.contains_key(*field) && !known.contains(field) && brought_to(field, &fields, &text_of) != Brought::Nothing
         };
-        let later = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
+        let mut later: Vec<_> = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
+        if fabric && later.contains(&"modelOpts") && !known.contains(&"modelOpts.version") && !later.contains(&"modelOpts.version") {
+            later.push("modelOpts.version");
+        }
         // A wire into the whole modelOpts object wins over saved settings.
-        // As at execution, the individual provider wire applies last.
-        if let Some(options) = brought.get_mut("modelOpts").filter(|_| pixverse && known.contains(&"modelOpts.provider")) {
+        // As at execution, the individual wire applies last.
+        if let Some(((key, _), options)) = individual.filter(|(_, port)| known.contains(port)).zip(brought.get_mut("modelOpts")) {
             let mut all = model_opts(&stored);
-            all.shift_remove("provider");
-            if let Some(provider) = planned.fields.get("modelOpts").and_then(|opts| opts.get("provider")) {
-                all.insert("provider".into(), provider.clone());
+            all.shift_remove(key);
+            if let Some(value) = planned.fields.get("modelOpts").and_then(|opts| opts.get(key)) {
+                all.insert(key.into(), value.clone());
             }
             *options = Some(all.into());
         }

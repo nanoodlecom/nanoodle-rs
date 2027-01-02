@@ -803,6 +803,21 @@ fn fabric_checks_audio_against_the_version_that_will_run() {
         let code = refused(catalog.clone(), portrait(options), &[("image", PIC), ("audio", &silence(limit + 1, 100))]);
         assert_eq!(code, ErrorCode::UnsupportedModelInput);
     }
+    // An individual version wire wins even when a writer will supply the
+    // options object. The writer itself should never have to run.
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(catalog.clone());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+        node("version", "text", json!({ "text": "1.0" })),
+        node("photo", "upload", json!({ "image": PIC })),
+        node("voice", "choice", json!({ "options": silence(121, 100) })),
+        portrait(json!({ "version": "2.0" })),
+    ], &["writer.text > n.modelOpts", "version.text > n.modelOpts.version", "photo.image > n.image", "voice.text > n.audio"]);
+    let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+    assert!(provider.requests().is_empty());
     // A writer can replace both a too-short limit and a too-long one.
     for (port, answer, saved, accepted) in [
         ("modelOpts.version", "2.0", "1.0", true), ("modelOpts.version", "1.0", "2.0", false),

@@ -590,7 +590,7 @@ impl Check<'_> {
                 check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
             }
             // A pending Fabric version can still change the audio limit.
-            "lipsync" if (!self.known("modelOpts") || !self.known("modelOpts.version"))
+            "lipsync" if !self.known("modelOpts.version")
                 && self.row("video").and_then(|row| fabric_versions("lipsync", row)).is_some() => Ok(()),
             "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => check_held_length(self.node, self.given.media, self.given.catalog),
             "transcribe" if self.known("model") => inline("audio").map_or(Ok(()), |sound| {
@@ -651,6 +651,9 @@ impl Check<'_> {
         if !self.known("modelOpts") {
             model.check_pending_magixx(self.has_port_or_field("prompt"))?;
             let row = self.row("video").unwrap_or(&Value::Null);
+            if self.known("modelOpts.version") && fabric_versions(&self.node.ty, row).is_some() {
+                check_fabric(self.node, row, &model_opts(self.node), self.known("resolution"))?;
+            }
             check_each_job(row, |options| model.check_ports(options, &ports))?;
             // A wire can change the job, but cannot add a missing port to this step.
             return check_needs(&self.node.ty, row);

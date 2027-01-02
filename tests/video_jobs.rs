@@ -235,6 +235,35 @@ fn unsupported_fabric_settings_stop_before_the_first_paid_step() {
     }
 }
 
+#[test]
+fn fabric_version_wire_wins_over_both_known_and_pending_options() {
+    for source in ["fixed", "writer"] {
+        for (version, options, accepted) in [("1.0", "2.0", true), ("2.0", "1.0", false)] {
+            let text = json!({ "version": options }).to_string();
+            let provider = video_writer(&text);
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(fabric());
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+                node("fixed", "text", json!({ "text": text })),
+                node("version", "text", json!({ "text": version })),
+                node("photo", "text", json!({ "text": PIC })),
+                node("voice", "text", json!({ "text": SOUND })),
+                node("n", "lipsync", json!({ "model": FABRIC, "resolution": "480p" })),
+            ], &[&format!("{source}.text > n.modelOpts"), "version.text > n.modelOpts.version", "photo.text > n.image", "voice.text > n.audio"]);
+            let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+            if accepted {
+                result.unwrap();
+                let submit = provider.requests().into_iter().find(|r| r.path == "/api/generate-video").unwrap();
+                assert_eq!(submit.body["version"], version);
+            } else {
+                assert_eq!(result.unwrap_err().code, Some(ErrorCode::InvalidSetting));
+                assert!(provider.requests().is_empty());
+            }
+        }
+    }
+}
+
 const MAGIXX: &str = "wavespeed-ai/magixx";
 const VOICE: &str = "https://files.example.test/narration.wav";
 const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";
@@ -619,7 +648,7 @@ fn pixverse_checks_static_wires_before_an_unrelated_writer() {
     }
 }
 
-fn pixverse_writer(text: &str) -> Provider {
+fn video_writer(text: &str) -> Provider {
     let content = text.to_owned();
     Provider::start(move |request| match request.path.as_str() {
         "/api/v1/chat/completions" => json!({ "choices": [{ "message": { "content": content } }] }),
@@ -636,7 +665,7 @@ fn pixverse_checks_the_final_provider_and_prompt_after_a_writer() {
         ("modelOpts", r#"{"provider":"fal"}"#, "auto", false), ("modelOpts", r#"{"provider":"auto"}"#, "fal", true),
         ("prompt", "Rain", "fal", true), ("prompt", &long, "fal", false),
     ] {
-        let provider = pixverse_writer(written);
+        let provider = video_writer(written);
         let mut ctx = provider.ctx();
         ctx.catalog = Some(pixverse());
         let link = format!("writer.text > n.{port}");
@@ -671,7 +700,7 @@ fn pixverse_checks_the_final_provider_and_prompt_after_a_writer() {
 fn pixverse_provider_wire_wins_over_both_known_and_pending_options() {
     for pending in [false, true] {
         for (forced, reference) in [("fal", true), ("auto", true), ("fal", false)] {
-            let provider = pixverse_writer(r#"{"provider":"fal"}"#);
+            let provider = video_writer(r#"{"provider":"fal"}"#);
             let mut ctx = provider.ctx();
             ctx.catalog = Some(pixverse());
             let options = if forced == "fal" { "auto" } else { "fal" };
