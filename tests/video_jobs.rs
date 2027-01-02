@@ -264,6 +264,72 @@ fn fabric_version_wire_wins_over_both_known_and_pending_options() {
     }
 }
 
+#[test]
+fn a_speaker_wire_wins_over_saved_known_and_pending_options() {
+    for (id, key, pair) in [("longcat-avatar-1.6", "generation_mode", "multi"), ("infinitetalk", "people", "two")] {
+        let catalog = video(json!({
+            "id": id, "capabilities": { "image_to_video": true, "audio_input": true },
+            "supported_parameters": { "parameters": {
+                key: { "type": "select", "default": "single", "options": [{ "value": "single" }, { "value": pair }] },
+                "left_audio": { "type": "string" }, "right_audio": { "type": "string" }
+            } }
+        }));
+        for source in ["saved", "fixed", "writer"] {
+            for (selected, second, saved_pair) in [("single", false, false), ("single", true, false), (pair, true, false), (pair, false, false), (pair, false, true)] {
+                let mut other = json!({ key: if selected == pair { "single" } else { pair } });
+                if saved_pair {
+                    other["left_audio"] = "https://files.example.test/left.wav".into();
+                    other["right_audio"] = "https://files.example.test/right.wav".into();
+                }
+                let provider = video_writer(&other.to_string());
+                let mut ctx = provider.ctx();
+                ctx.catalog = Some(catalog.clone());
+                let speaker = format!("speaker.text > n.modelOpts.{key}");
+                let options = format!("{source}.text > n.modelOpts");
+                let mut links = vec!["photo.text > n.image", "left.text > n.audio", &speaker];
+                if second {
+                    links.push("right.text > n.audio2");
+                }
+                if source != "saved" {
+                    links.push(&options);
+                }
+                let workflow = graph(&[
+                    node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+                    node("fixed", "text", json!({ "text": other.to_string() })),
+                    node("speaker", "text", json!({ "text": selected })),
+                    node("photo", "text", json!({ "text": PIC })),
+                    node("left", "text", json!({ "text": VOICE })),
+                    node("right", "text", json!({ "text": "https://files.example.test/second.wav" })),
+                    node("n", "lipsync", json!({ "model": id, "modelOpts": if source == "saved" { other.clone() } else { json!({}) } })),
+                ], &links);
+                let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+                let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+                if (selected == pair) != (second || saved_pair) {
+                    let code = if second { ErrorCode::UnsupportedModelInput } else { ErrorCode::MissingInput };
+                    assert_eq!(result.unwrap_err().code, Some(code));
+                    // Only a pending object can still supply both saved voices.
+                    assert_eq!(posts.len(), usize::from(!second && source == "writer"), "{id} {selected} {source}");
+                    assert!(posts.iter().all(|r| r.path == "/api/v1/chat/completions"));
+                } else {
+                    result.unwrap();
+                    let body = &posts.iter().find(|r| r.path == "/api/generate-video").unwrap().body;
+                    assert_eq!(body[key], selected);
+                    if second {
+                        assert_eq!(body["left_audio"], VOICE);
+                        assert_eq!(body["right_audio"], "https://files.example.test/second.wav");
+                    } else {
+                        assert_eq!(body["audioUrl"], VOICE);
+                    }
+                    if saved_pair {
+                        assert_eq!(body["left_audio"], other["left_audio"]);
+                        assert_eq!(body["right_audio"], other["right_audio"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
 const MAGIXX: &str = "wavespeed-ai/magixx";
 const VOICE: &str = "https://files.example.test/narration.wav";
 const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";

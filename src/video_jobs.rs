@@ -15,6 +15,16 @@ const LAYOUT: &str = "layout-to-render";
 pub(crate) const MAGIXX: &str = "wavespeed-ai/magixx";
 pub(crate) const FABRIC: &str = "veed-fabric-1.0";
 
+/// The option and its wire that switch these portraits between one and
+/// two voices. A two-voice-only model has no such switch.
+pub(crate) fn speaker_option(ty: &str, id: &str) -> Option<(&'static str, &'static str)> {
+    match (ty, id) {
+        ("lipsync", "longcat-avatar-1.6") => Some(("generation_mode", "modelOpts.generation_mode")),
+        ("lipsync", "infinitetalk") => Some(("people", "modelOpts.people")),
+        _ => None,
+    }
+}
+
 /// MAGIXX cannot auto-detect a source clip. Video edit uses the edit job
 /// unless an explicit mode or the task asks for an extension.
 pub(crate) fn magixx_extends(options: &Options) -> bool {

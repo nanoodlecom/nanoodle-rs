@@ -27,7 +27,7 @@ use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list};
+use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list, speaker_option};
 use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
@@ -652,6 +652,11 @@ impl Check<'_> {
             let row = self.row("video").unwrap_or(&Value::Null);
             if self.known("modelOpts.version") && fabric_versions(&self.node.ty, row).is_some() {
                 check_fabric(self.node, row, &model_opts(self.node), self.known("resolution"))?;
+            }
+            // The writer may supply a saved pair of voices, but cannot make
+            // a wired second voice fit a single-speaker job.
+            if ports.contains(&"audio2") && speaker_option(&self.node.ty, &id).is_some_and(|(_, port)| self.known(port)) {
+                model.check_ports(&model_opts(self.node), &["audio2"])?;
             }
             check_each_job(row, |options| model.check_ports(options, &ports))?;
             // A wire can change the job, but cannot add a missing port to this step.

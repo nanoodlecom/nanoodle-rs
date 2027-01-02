@@ -36,7 +36,7 @@ use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
-use crate::video_jobs::{fabric_versions, needs_video_list, FABRIC, MAGIXX};
+use crate::video_jobs::{fabric_versions, needs_video_list, speaker_option, FABRIC, MAGIXX};
 use crate::video_reference::{JSON_PORTS, PIXVERSE_V7};
 use crate::wires::{always_emits, conditional_nodes, foreign_writers, Known};
 use crate::{cat_item, lettering, local_media, run_only_if, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
@@ -788,15 +788,18 @@ impl Plan<'_> {
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
         // A writer of the whole object can replace every saved option,
-        // but an independent wire can still force the provider or version.
+        // but an independent wire can still fix a provider, version or voice count.
         let fabric = node.ty == "lipsync" && catalog.and_then(|catalog| cat_item(catalog, "video", model.as_deref()?))
             .and_then(|row| fabric_versions(&node.ty, row)).is_some();
-        let individual = if fabric {
+        let portrait = if fabric {
             Some(("version", "modelOpts.version"))
-        } else if model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
+        } else {
+            model.as_deref().and_then(|id| speaker_option(&node.ty, id))
+        };
+        let individual = if model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
             Some(("provider", "modelOpts.provider"))
         } else {
-            None
+            portrait
         };
         if individual.is_some() && brought_to("modelOpts", &fields, &text_of) == Brought::Later {
             stored.to_mut().fields.shift_remove("modelOpts");
@@ -809,8 +812,8 @@ impl Plan<'_> {
             !brought.contains_key(*field) && !known.contains(field) && brought_to(field, &fields, &text_of) != Brought::Nothing
         };
         let mut later: Vec<_> = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
-        if fabric && later.contains(&"modelOpts") && !known.contains(&"modelOpts.version") && !later.contains(&"modelOpts.version") {
-            later.push("modelOpts.version");
+        if let Some((_, port)) = portrait.filter(|(_, port)| later.contains(&"modelOpts") && !known.contains(port) && !later.contains(port)) {
+            later.push(port);
         }
         // A wire into the whole modelOpts object wins over saved settings.
         // As at execution, the individual wire applies last.
