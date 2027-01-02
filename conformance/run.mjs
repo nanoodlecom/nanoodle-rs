@@ -9,7 +9,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EXT, h264Encoder, makeMp4, makePng, makeWav, makeWithFfmpeg, sniff } from "./lib/media.mjs";
-import { assign, checkMatcher, inRange, match } from "./lib/match.mjs";
+import { assign, checkMatcher, inRange, match, nonnegative, validRange } from "./lib/match.mjs";
 import { violations } from "./lib/schema.mjs";
 import { startMock } from "./lib/mock.mjs";
 
@@ -107,6 +107,7 @@ const STDIO_KEYS = ["stdout", "stderr"], FULL_DEVICE = "/dev/full";
 // Expectations that need a report. Without one they would pass unseen.
 const REPORT_KEYS = ["statuses", "nodes", "outputs", "outputKeys", "costUsd", "costExact", "errors", "runError", "refused", "gated", "promptTrims", "warnings", "report"];
 const KILL_MS = 60_000;
+const isCount = n => Number.isSafeInteger(n) && n >= 0;
 
 /** Mistakes in a case file. A misspelled key must never look like a passing check. */
 export function checkCase(c) {
@@ -125,11 +126,15 @@ export function checkCase(c) {
   for (const [name, a] of Object.entries(c.assets || {})) keys(a, ASSET_KEYS, `assets.${name}`);
   for (const [i, r] of (c.routes || []).entries()) {
     if (!keys(r, ROUTE_KEYS, `routes[${i}]`)) continue;
+    if ("times" in r && !isCount(r.times)) bad.push(`routes[${i}].times: expected a nonnegative safe integer`);
     if (!r.path) bad.push(`routes[${i}]: path is required`); else regex(r.path, `routes[${i}].path`);
     if (r.match) regex(r.match, `routes[${i}].match`);
     if ("body" in r) bad.push(...checkMatcher(r.body, `routes[${i}].body`));
     if (r.asset && !c.assets?.[r.asset]) bad.push(`routes[${i}]: no asset "${r.asset}"`);
-    for (const turn of r.turns ?? []) if (typeof turn !== "string") keys(turn, ROUTE_KEYS, `routes[${i}].turns`);
+    for (const [j, turn] of (r.turns ?? []).entries()) if (typeof turn !== "string") {
+      const at = `routes[${i}].turns[${j}]`;
+      if (keys(turn, ROUTE_KEYS, at) && "times" in turn) bad.push(`${at}.times: set times on the route`);
+    }
   }
   for (const step of [c.interrupt ?? []].flat()) keys(step, INTERRUPT_KEYS, "interrupt");
   if (c.stdio && keys(c.stdio, STDIO_KEYS, "stdio")) {
@@ -142,13 +147,27 @@ export function checkCase(c) {
   }
   for (const [run, e] of Object.entries({ expect: c.expect ?? null, ...("then" in c ? { then: c.then } : {}) })) {
     if (!keys(e, EXPECT_KEYS, run)) return bad;
+    if ("costUsd" in e && !nonnegative(e.costUsd)) bad.push(`${run}.costUsd: expected a nonnegative number`);
+    if ("costTolerance" in e && (!("costUsd" in e) || !nonnegative(e.costTolerance))) {
+      bad.push(`${run}.costTolerance: expected a nonnegative tolerance for costUsd`);
+    }
+    if ("elapsedMs" in e && !validRange(e.elapsedMs)) bad.push(`${run}.elapsedMs: expected a number or min/max range`);
+    for (const k of ["requestCount", "connections", "maxInFlight"]) {
+      if (k in e && !validRange(e[k], isCount)) bad.push(`${run}.${k}: expected a nonnegative safe integer or count range`);
+    }
     for (const list of ["requests", "forbidden"]) for (const [i, r] of (e[list] || []).entries()) {
       const at = `${run}.${list}[${i}]`;
       if (!keys(r, REQUEST_KEYS, at)) continue;
       for (const k of ["path", "headers", "body", "bodyExact", "bodyText", "form"]) if (k in r) bad.push(...checkMatcher(r[k], `${at}.${k}`));
-      if (e.ordered && typeof r.times === "object") bad.push(`${at}: a times range needs an unordered list`);
+      if ("times" in r) {
+        if (list === "forbidden") bad.push(`${at}.times: a forbidden request must never occur`);
+        else if (!validRange(r.times, isCount)) bad.push(`${at}.times: expected a nonnegative safe integer or count range`);
+        else if (e.ordered && typeof r.times === "object") bad.push(`${at}.times: a range needs an unordered list`);
+      }
     }
-    for (const k of ["nodes", "outputs", "report", "stderr", "stdoutText", "runError", "errors", "files"]) if (k in e) bad.push(...checkMatcher(e[k], `${run}.${k}`));
+    for (const k of ["nodes", "statuses", "outputs", "report", "stderr", "stdoutText", "runError", "errors", "warnings", "gated", "promptTrims", "files"]) {
+      if (k in e) bad.push(...checkMatcher(e[k], `${run}.${k}`));
+    }
   }
   for (const m of JSON.stringify(c).matchAll(/\{\{(data|b64|file|text):([^}]*)\}\}/g)) if (!c.assets?.[m[2]]) bad.push(`no asset "${m[2]}" for ${m[0]}`);
   return bad;
@@ -594,8 +613,12 @@ async function checkRequests(actual, expect) {
   const out = [];
   if (expect.requests) {
     const slots = expect.requests.flatMap((want) => {
-      const t = want.times ?? 1, min = t.min ?? (typeof t === "number" ? t : 0), max = t.max ?? min;
-      return Array.from({ length: Math.min(max, Math.max(min, actual.length)) }, (_, i) => ({ want, optional: i >= min }));
+      const times = want.times ?? 1;
+      const { min = 0, max = actual.length } = typeof times === "number" ? { min: times, max: times } : times;
+      // Even a huge minimum only needs one more slot than the observed
+      // requests to prove that at least one request was missing.
+      const length = min > actual.length ? actual.length + 1 : Math.min(max, actual.length);
+      return Array.from({ length }, (_, i) => ({ want, optional: i >= min }));
     });
     if (expect.ordered) {
       for (let i = 0; i < Math.max(slots.length, actual.length); i++) {

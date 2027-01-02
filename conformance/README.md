@@ -187,7 +187,7 @@ All are optional. Values are compared as described under Matching.
 | `nodes` | Parts of the node records, such as `{ "a": { "costUsd": 0.01, "runId": "r1", "gatedBy": "d" } }`. |
 | `outputs` | By output name. Names left out are not checked. |
 | `outputKeys` | The complete list of output names, in any order. |
-| `costUsd`, `costTolerance`, `costExact` | Tolerance defaults to 1e-9. |
+| `costUsd`, `costTolerance`, `costExact` | Give the total as a nonnegative number in `costUsd`. Set its tolerance separately in `costTolerance` (default 1e-9). Both numbers must be finite. |
 | `errors` | The complete list, in order: `[{ "nodeId": "a", "code": "http" }]`. Compare codes, not messages. |
 | `runError` | `null`, a code, or an object. |
 | `refused` | The run is refused before it starts: no step records, no cost, `costExact` true and no request. Give the id of the step to blame, and `errors` must hold just that step with the code of `runError`, and the message must name the id. Give `true` when it is not about one step. Needs `exit` and `runError`. |
@@ -208,7 +208,9 @@ All are optional. Values are compared as described under Matching.
 | `clean` | `true`: nothing is left in the temporary folder and no program keeps running (found on Linux; elsewhere only in the same process group). |
 | `elapsedMs` | A number range for the whole command, start included. |
 
-A request expectation has `method`, `path` (exact text with the query, or a matcher), `origin` (default `"base"`), `headers` (lowercase names), `auth` (whether any key header was sent), `times` (a number, or `{ "min", "max" }` in an unordered list) and one body check:
+Counts and their bounds must be nonnegative safe integers. This covers `requestCount`, `connections`, `maxInFlight` and `times`. An unordered request can use `"times": { "min": 1 }` for one or more matches or `"times": { "max": 2 }` for zero to two. Ordered requests and routes take an exact count. Omit `times` on forbidden requests and individual turns.
+
+A request expectation has `method`, `path` (exact text with the query, or a matcher), `origin` (default `"base"`), `headers` (lowercase names), `auth` (whether any key header was sent), `times` (one by default) and one body check.
 
 - `body`: these keys must match and others are ignored.
 - `bodyExact`: no other keys at any depth.
@@ -228,7 +230,7 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 | Rule | Meaning |
 | --- | --- |
 | `{ "$re": "^a" }` | Text that fits the regular expression. |
-| `{ "$near": 0.3, "$tol": 0.01 }`, `{ "$min": 1, "$max": 5 }` | Numbers. |
+| `{ "$near": 0.3, "$tol": 0.01 }`, `{ "$min": 1, "$max": 5 }` | Numeric matchers. `$near` takes a number and `$tol` takes a nonnegative tolerance. |
 | `{ "$any": true }`, `{ "$absent": true }`, `{ "$none": true }` | Present. No such key. Null or no such key. |
 | `{ "$type": "string" }` | `string`, `number`, `boolean`, `object`, `array`, `null`. |
 | `{ "$len": 3 }` | Length of text, list or object. Also `{ "min", "max" }`. |
@@ -238,6 +240,8 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 | `{ "$json": x }` | Text that holds JSON like x. |
 | `{ "$exact": x }` | No keys beyond those in x, at any depth. |
 | `{ "$media": "image/png", ... }` | A media file: a data URL, a saved path, `{ "file" }` or an uploaded form file. |
+
+For range fields such as `elapsedMs`, `requestCount`, `$len` and media measurements, give an inclusive `min`, `max` or both. For example, `"elapsedMs": { "max": 8000 }` permits up to eight seconds and `"lag": { "min": 0.44, "max": 0.56 }` permits half a second with a margin of 0.06 seconds. Range keys have no `$` prefix. All bounds and tolerances must be finite.
 
 Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `samples` (`[[second, channel, level, tolerance]]`: the 16-bit sample there, tolerance 2 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1), `lag` (seconds the picture starts after the sound) and `qr` (a [QR code](#qr-codes) in it). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
 

@@ -425,7 +425,7 @@
       {"origin": "other", "path": "^/p\\.png$", "record": false, "hang": true},
       {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
     ],
-    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}], "elapsedMs": {"$min": 9500, "$max": 25000}}
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}], "elapsedMs": {"min": 9500, "max": 25000}}
   },
   {
     "name": "stop-while-looking",
@@ -443,7 +443,7 @@
       {"origin": "other", "path": "^/p\\.png$", "record": true, "hang": true},
       {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
     ],
-    "expect": {"exit": 130, "runError": "cancelled", "costUsd": 0, "costExact": true, "elapsedMs": {"$max": 8000}, "forbidden": [{"path": "/v1/images/generations"}]},
+    "expect": {"exit": 130, "runError": "cancelled", "costUsd": 0, "costExact": true, "elapsedMs": {"max": 8000}, "forbidden": [{"path": "/v1/images/generations"}]},
     "interrupt": {"requests": 1, "delayMs": 200}
   },
   {

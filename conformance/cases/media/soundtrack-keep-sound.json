@@ -200,7 +200,7 @@
       "a": {"wav": {"seconds": 3, "rate": 44100, "level": [6000]}}
     },
     "expect": {
-      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "audio": true, "lag": {"$near": 0.5, "$tol": 0.06}, "samples": [[0.2, 0, 14192, 400], [2.4, 0, 14192, 400]]}},
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "audio": true, "lag": {"min": 0.44, "max": 0.56}, "samples": [[0.2, 0, 14192, 400], [2.4, 0, 14192, 400]]}},
       "costUsd": 0,
       "requests": []
     }

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { EXT, h264Encoder, makeMp4, makePng, makeWav, mediaInfo, pixelReader, sampleReader, sniff } from "./lib/media.mjs";
-import { checkMatcher, match } from "./lib/match.mjs";
+import { checkMatcher, inRange, match } from "./lib/match.mjs";
 import { violations } from "./lib/schema.mjs";
 import { checkCase, loadCases, parseCommand, runAll, splitCommand, unroll } from "./run.mjs";
 
@@ -181,6 +181,38 @@ test("caught: a missing request, a forbidden request and a wrong order", async (
   assert.equal((await go("good", { expect: { requests: [...two, { path: "/more" }] } })).status, "fail");
   assert.deepEqual(places(await go("good", { expect: { forbidden: [{ path: "/chat" }] } })), ["forbidden"]);
   assert.equal((await go("extra", { expect: { requests: [{ ...two[1], times: { min: 1, max: 2 } }, two[0]] } })).status, "pass");
+});
+
+test("request counts and repetition bounds must be nonnegative safe integers", async () => {
+  for (const value of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1, "2", null]) {
+    assert.ok(checkCase({ ...GOOD, routes: [{ path: "/a", times: value }] })[0]?.startsWith("routes[0].times:"));
+    for (const count of [value, { min: value }, { max: value }]) for (const run of ["expect", "then"]) {
+      for (const key of ["requestCount", "connections", "maxInFlight"]) {
+        assert.ok(checkCase({ ...GOOD, [run]: { [key]: count } })[0]?.startsWith(run + "." + key + ":"));
+      }
+      assert.ok(checkCase({ ...GOOD, [run]: { requests: [{ times: count }] } })[0]?.startsWith(run + ".requests[0].times:"));
+    }
+  }
+  assert.deepEqual(checkCase({ ...GOOD, expect: { elapsedMs: { min: 1.5 }, connections: 0, requestCount: { max: 2 } } }), []);
+  assert.ok(checkCase({ ...GOOD, expect: { forbidden: [{ times: 1 }] } })[0]?.startsWith("expect.forbidden[0].times:"));
+  assert.ok(checkCase({ ...GOOD, routes: [{ path: "x", turns: [{ times: 2 }] }] })[0]?.startsWith("routes[0].turns[0].times:"));
+  const requests = [...GOOD.expect.requests, { path: "/missing", times: 0.5 }];
+  assert.deepEqual(places(await go("good", { expect: { requests } })), ["case file"]);
+});
+
+test("unordered repetitions honor open bounds and a huge minimum reports a missing request", async () => {
+  const [chat, picture] = GOOD.expect.requests;
+  const run = (times, ordered = false) => go("extra", { expect: { requests: [{ ...chat, times }, picture], ordered } });
+  assert.equal((await run({ min: 1 })).status, "pass");
+  assert.equal((await run({ max: Number.MAX_SAFE_INTEGER })).status, "pass");
+  assert.equal((await run(2, true)).status, "pass");
+  assert.equal((await run({ max: 1 })).status, "fail");
+  assert.deepEqual(places(await run({ min: 2 }, true)), ["case file"]);
+  for (const count of [Number.MAX_SAFE_INTEGER, { min: Number.MAX_SAFE_INTEGER }]) {
+    const result = await run(count);
+    assert.equal(result.status, "fail");
+    assert.ok(places(result).includes("requests[0]"));
+  }
 });
 
 test("requests in flight are counted", async () => {
@@ -419,6 +451,64 @@ test("a mistake in a case file is an error, not a pass", async () => {
   assert.match(wrong({ stdio: { stdout: "closed" } })[0], /must be "any"/);
   assert.match(wrong({ interrupt: [{ signal: "SIGINT" }, { singal: "x" }] })[0], /unknown key "singal"/);
   assert.equal((await go("good", { typo: 1 })).status, "fail");
+});
+
+test("bad cost assertions fail before the executor starts, including on a second run", async () => {
+  const nested = { $near: 0.03, $tol: 1e-8 };
+  assert.notDeepEqual(await match(99, { $near: nested, $tol: 1e-9 }, "costUsd"), []);
+  for (const run of ["expect", "then"]) {
+    const bad = await go("good", { [run]: { costUsd: nested } });
+    assert.equal(bad.status, "fail");
+    assert.equal(bad.ms, 0);
+    assert.deepEqual(places(bad), ["case file"]);
+    assert.ok(bad.failures[0].actual.startsWith(run + ".costUsd:"));
+    for (const field of ["costUsd", "costTolerance"]) for (const value of [null, false, "0.03", -1, Infinity, {}]) {
+      const errors = checkCase({ ...GOOD, [run]: { costUsd: 0, [field]: value } });
+      assert.ok(errors[0]?.startsWith(run + "." + field + ":"), JSON.stringify(errors));
+    }
+  }
+  assert.deepEqual(checkCase({ ...GOOD, expect: { costUsd: 0, costTolerance: 0, nodes: { a: { costUsd: nested } } } }), []);
+  assert.ok(checkCase({ ...GOOD, expect: { costTolerance: 1 } })[0]?.startsWith("expect.costTolerance:"));
+  assert.deepEqual(places(await go("good", { expect: { costUsd: 0.02 } })), ["costUsd"]);
+});
+
+test("numeric rules reject typos and invalid bounds without losing one-sided ranges", async () => {
+  for (const range of [{}, { $max: 8 }, { min: 1, mx: 2 }, { min: "0" }, { max: null }, { min: 2, max: 1 }, { max: Infinity }]) {
+    assert.equal(inRange(5, range), false);
+    assert.ok(checkMatcher({ $len: range }, "list")[0]?.startsWith("list.$len:"));
+    for (const key of ["elapsedMs", "requestCount", "maxInFlight", "connections"]) {
+      assert.ok(checkCase({ ...GOOD, expect: { [key]: range } })[0]?.startsWith("expect." + key + ":"));
+    }
+  }
+  for (const rule of [{ $min: "0" }, { $max: null }, { $near: "1" }, { $near: 1, $tol: null }, { $tol: 2 },
+    { $near: 0, $tol: "2" }, { $near: 1, $tol: -1 }, { $near: 1, $tol: Infinity }, { $len: {} }]) {
+    assert.ok(checkMatcher(rule, "x").length);
+    assert.ok((await match(1, rule, "x")).length);
+  }
+  for (const [field, media] of [["tol", { tol: null }], ["samples[0][3]", { samples: [[0, 0, 0, "2"]] }],
+    ["pixels[0][3]", { pixels: [[0, 0, "#000000ff", -1]] }], ["qr.flaws", { qr: { flaws: {} } }]]) {
+    const bad = checkMatcher({ $media: "*", ...media }, "file");
+    assert.ok(bad[0]?.startsWith("file." + field + ":"));
+  }
+  assert.ok(checkCase({ ...GOOD, then: { requests: [{ times: {} }] } })[0]?.startsWith("then.requests[0].times:"));
+  assert.deepEqual(await match(1, { $min: 0, $max: 1 }, "x"), []);
+  assert.deepEqual(await match(1, { $near: 1, $tol: 0 }, "x"), []);
+  assert.ok(inRange(9, { min: 8 }));
+  assert.ok(inRange(-1, { max: 0 }));
+  assert.equal(inRange(0, { max: -1 }), false);
+  assert.equal(inRange(0, { min: 1 }), false);
+});
+
+test("picture lookup and soundtrack fixtures enforce the intended time windows", () => {
+  const get = (file, name) => JSON.parse(readFileSync(join(HERE, "cases", file + ".json"))).find(c => c.name === name).expect;
+  const slow = get("provider/picture-shape", "slow-link").elapsedMs;
+  const stop = get("provider/picture-shape", "stop-while-looking").elapsedMs;
+  const lag = get("media/soundtrack-keep-sound", "pictures-start-late").outputs.Out.lag;
+  assert.ok(inRange(9500, slow) && inRange(25000, slow) && !inRange(9499, slow) && !inRange(25001, slow));
+  assert.ok(inRange(8000, stop) && !inRange(8001, stop));
+  assert.ok(inRange(0.44, lag) && inRange(0.56, lag) && !inRange(0.43, lag) && !inRange(0.57, lag));
+  const outputs = { Out: { $media: "video/mp4", lag: { $near: 0.5, $tol: 0.06 } } };
+  assert.ok(checkCase({ ...GOOD, then: { outputs } })[0]?.startsWith("then.outputs.Out.lag:"));
 });
 
 test("every case in this folder is well formed", () => {
