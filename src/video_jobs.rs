@@ -178,16 +178,19 @@ fn job_prices<'c>(row: &'c Value, options: &Options, is_dub: bool) -> Option<&'c
     truthy(pricing["modes"].get(value_text(mode)))
 }
 
-/// Fabric lists the union of the resolutions, but the default and the
-/// usable subset are specific to the version. Only an absent version
-/// takes the default: even a null in modelOpts goes out in the request.
-fn fabric_terms<'c>(ty: &str, row: &'c Value, options: &Options) -> Result<Option<&'c Value>> {
+/// Older Fabric rows do not distinguish versions.
+pub(crate) fn fabric_versions<'c>(ty: &str, row: &'c Value) -> Option<&'c Map<String, Value>> {
     if ty != "lipsync" || row["id"] != "veed-fabric-1.0" {
-        return Ok(None);
+        return None;
     }
-    let pricing = &row["pricing"];
-    let Some(versions) = pricing["versions"].as_object().filter(|versions| !versions.is_empty()) else { return Ok(None) };
-    let version = options.get("version").or_else(|| pricing.get("default_version")).or_else(|| default_of(row, "version"));
+    row["pricing"]["versions"].as_object().filter(|versions| !versions.is_empty())
+}
+
+/// Fabric's resolution choices and audio limit both depend on its version.
+/// Only an absent version takes the default: even a null in modelOpts goes out.
+pub(crate) fn fabric_terms<'c>(ty: &str, row: &'c Value, selected: Option<&Value>) -> Result<Option<&'c Value>> {
+    let Some(versions) = fabric_versions(ty, row) else { return Ok(None) };
+    let version = selected.or_else(|| row["pricing"].get("default_version")).or_else(|| default_of(row, "version"));
     let terms = version.map_or(Some("1.0"), Value::as_str).and_then(|key| versions.get(key)).filter(|terms| terms.is_object());
     terms.map(Some).ok_or_else(|| NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a listed Fabric version."))
 }
@@ -195,7 +198,7 @@ fn fabric_terms<'c>(ty: &str, row: &'c Value, options: &Options) -> Result<Optio
 /// Check the resolution that would actually go out. A fitted node setting
 /// wins over a saved copy, and a pending wire can still change it.
 pub(crate) fn check_fabric(node: &Node, row: &Value, options: &Options, known_resolution: bool) -> Result<()> {
-    let Some(terms) = fabric_terms(&node.ty, row, options)?.filter(|_| known_resolution) else { return Ok(()) };
+    let Some(terms) = fabric_terms(&node.ty, row, options.get("version"))?.filter(|_| known_resolution) else { return Ok(()) };
     let Some(rates) = terms["per_second_by_resolution"].as_object().filter(|rates| !rates.is_empty()) else { return Ok(()) };
     let job = job_row(&node.ty, row, options);
     let settings = video_settings(node, Some(&job), options);
@@ -213,7 +216,7 @@ pub(crate) fn check_fabric(node: &Node, row: &Value, options: &Options, known_re
 pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c, Value> {
     // This row also serves the setting wires before the version is final.
     // Keep the full list so an explicit, incompatible pair can be refused.
-    if let Ok(Some(terms)) = fabric_terms(ty, row, options) {
+    if let Ok(Some(terms)) = fabric_terms(ty, row, options.get("version")) {
         let resolution = &row["supported_parameters"]["parameters"]["resolution"];
         let default = &terms["default_resolution"];
         if resolution.is_object() && default.is_string() && resolution["default"] != *default {

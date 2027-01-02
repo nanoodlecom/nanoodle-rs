@@ -36,7 +36,7 @@ use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
-use crate::video_jobs::{needs_video_list, MAGIXX};
+use crate::video_jobs::{fabric_versions, needs_video_list, MAGIXX};
 use crate::video_reference::{JSON_PORTS, PIXVERSE_V7};
 use crate::wires::{always_emits, conditional_nodes, foreign_writers, Known};
 use crate::{cat_item, lettering, local_media, run_only_if, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
@@ -918,6 +918,8 @@ impl Plan<'_> {
             // A text where a file belongs.
             let as_file = |link: &Link| self.sure_text(link).text().filter(|_| is_media_port(&link.to_port)).map(|text| js_trim(&text).to_owned());
             let magixx = matches!(own.ty.as_str(), "tvideo" | "ivideo" | "vedit") && model_of(own) == MAGIXX;
+            let fabric = own.ty == "lipsync" && catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(own)))
+                .and_then(|row| fabric_versions(&own.ty, row)).is_some();
             for link in &wires {
                 let file = as_file(link);
                 let filled = self.brings(link) && file.as_ref().is_none_or(|text| !text.is_empty());
@@ -929,6 +931,8 @@ impl Plan<'_> {
                     "music" => brought_to(&link.to_port, &wires, &|link| self.sure_text(link)).text().map(Cow::Owned),
                     // A reference link from Text is known before a paid step writes the prompt.
                     _ if magixx && link.to_port.starts_with("ref") && file.is_some() => file.map(Cow::Owned),
+                    // The version's audio limit also applies to a recording held in Text.
+                    _ if fabric && link.to_port == "audio" && file.is_some() => file.map(Cow::Owned),
                     _ => self.held(link).map(Cow::Borrowed),
                 };
                 let port = (link.to_port.as_str(), filled, held);

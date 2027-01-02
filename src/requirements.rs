@@ -27,7 +27,7 @@ use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_jobs::{check_fabric, is_set, needs_video_list};
+use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list};
 use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
@@ -589,6 +589,9 @@ impl Check<'_> {
                 let [audio, video] = clips.map(|(_, clip)| clip.and_then(|clip| clip.split_once(',')).map_or("", |(_, data)| data));
                 check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
             }
+            // A pending Fabric version can still change the audio limit.
+            "lipsync" if (!self.known("modelOpts") || !self.known("modelOpts.version"))
+                && self.row("video").and_then(|row| fabric_versions("lipsync", row)).is_some() => Ok(()),
             "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => check_held_length(self.node, self.given.media, self.given.catalog),
             "transcribe" if self.known("model") => inline("audio").map_or(Ok(()), |sound| {
                 let model = self.model();

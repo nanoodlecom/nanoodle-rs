@@ -784,6 +784,57 @@ fn submitted(provider: &Provider) -> Vec<(String, String)> {
 }
 
 #[test]
+fn fabric_checks_audio_against_the_version_that_will_run() {
+    let model = "veed-fabric-1.0";
+    let catalog = json!({ "video": [{
+        "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+        "supported_parameters": { "parameters": {
+            "version": { "type": "select", "options": [{ "value": "1.0" }, { "value": "2.0" }] }
+        } },
+        "pricing": { "default_version": "1.0", "versions": {
+            "1.0": { "maximum_duration": 120 }, "2.0": { "maximum_duration": 300 }
+        } }
+    }] });
+    let portrait = |options: Value| step("lipsync", json!({ "model": model, "modelOpts": options }));
+    for (options, limit) in [(json!({}), 120), (json!({ "version": "2.0" }), 300)] {
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        run(&provider, catalog.clone(), portrait(options.clone()), &[("image", PIC), ("audio", &silence(limit, 100))]).unwrap();
+        assert_eq!(submitted(&provider).len(), 1);
+        let code = refused(catalog.clone(), portrait(options), &[("image", PIC), ("audio", &silence(limit + 1, 100))]);
+        assert_eq!(code, ErrorCode::UnsupportedModelInput);
+    }
+    // A writer can replace both a too-short limit and a too-long one.
+    for (port, answer, saved, accepted) in [
+        ("modelOpts.version", "2.0", "1.0", true), ("modelOpts.version", "1.0", "2.0", false),
+        ("modelOpts", r#"{"version":"2.0"}"#, "1.0", true), ("modelOpts", r#"{"version":"1.0"}"#, "2.0", false),
+    ] {
+        let provider = Provider::start(move |request| match request.path.as_str() {
+            "/api/v1/chat/completions" => chat(answer, 0.02),
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }),
+        });
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(catalog.clone());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("photo", "upload", json!({ "image": PIC })),
+            node("voice", "aupload", json!({ "audio": silence(121, 100) })),
+            portrait(json!({ "version": saved })),
+        ], &[&format!("writer.text > n.{port}"), "photo.image > n.image", "voice.audio > n.audio"]);
+        let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+        let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+        assert_eq!(posts.len(), 1 + usize::from(accepted), "{port} {answer}");
+        assert_eq!(posts[0].path, "/api/v1/chat/completions");
+        if accepted {
+            result.unwrap();
+            assert_eq!(posts[1].body["version"], "2.0");
+        } else {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+        }
+    }
+}
+
+#[test]
 fn an_avatar_recording_that_no_request_can_carry_is_refused_with_the_seconds_that_fit() {
     let clip = silence(60, 48_000);
     assert!(clip.len() > 4_613_734);

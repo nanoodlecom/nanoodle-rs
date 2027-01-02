@@ -10,7 +10,7 @@ use crate::nodes::model_of;
 use crate::unset::js_space;
 use crate::values::{has_prefix, number, truthy};
 use crate::video::{model_opts, parameters};
-use crate::video_jobs::{is_sound_job, longest_talk};
+use crate::video_jobs::{fabric_terms, is_sound_job, longest_talk};
 use crate::wording::is_word;
 use crate::{cat_item, stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -96,11 +96,15 @@ fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value
     if !matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
         return Ok(None);
     }
-    let row = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node)));
+    let Some(row) = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node))) else { return Ok(None) };
     // New lips for a clip end with the shorter of the two, so their sound can
     // be longer.
-    let is_dub = node.ty == "vedit" && row.is_some() && is_sound_job(&model_opts(node), row);
-    let Some(most) = row.filter(|_| !is_dub).and_then(longest_sound) else { return Ok(None) };
+    if node.ty == "vedit" && is_sound_job(&model_opts(node), Some(row)) {
+        return Ok(None);
+    }
+    let version = node.fields.get("modelOpts").and_then(|options| options.get("version"));
+    let fabric = fabric_terms(&node.ty, row, version)?.and_then(|terms| terms["maximum_duration"].as_f64()).filter(|limit| *limit > 0.0);
+    let Some(most) = fabric.or_else(|| longest_sound(row)) else { return Ok(None) };
     let ports = sound_ports(node, wired, catalog)?;
     let goes_out = |port: &str| node.ty == "lipsync" && port == "audio" || ports.contains(&port);
     let sounds = ["audio", "audio2"].iter().filter(|port| goes_out(port)).filter_map(|port| wired.iter().find(|(own, _)| own == port));
