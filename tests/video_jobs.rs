@@ -470,17 +470,62 @@ fn magixx_waits_when_a_writer_can_change_the_model_itself() {
             _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
         });
         let mut ctx = provider.ctx();
-        ctx.catalog = Some(if sent == MAGIXX { magixx() } else { video(json!({ "id": "other" })) });
+        // A supplied nonempty list is final, even if the writer picks a plain model absent from it.
+        ctx.catalog = Some(if sent == MAGIXX { magixx() } else { video(json!({ "id": "unrelated" })) });
         let workflow = provider.workflow(graph(&[
             node("writer", "llm", json!({ "model": "c1", "prompt": "Choose a model" })),
             node("n", "tvideo", json!({ "model": saved, "prompt": "Scene" })),
         ], &["writer.text > n.model"])).with_ctx(ctx);
         workflow.run(RunOptions::new()).unwrap();
         let requests = provider.requests();
+        assert_eq!(requests.len(), 3);
         assert_eq!(requests[0].route(), "POST /api/v1/chat/completions");
         assert_eq!(requests[1].route(), "POST /api/generate-video");
         assert_eq!(requests[1].body["model"], sent);
     }
+}
+
+#[test]
+fn unresolved_video_models_share_one_list_before_the_writer_runs() {
+    let provider = Provider::start(|request| match request.path.as_str() {
+        "/api/v1/video-models" => json!({ "data": magixx()["video"] }),
+        "/api/v1/chat/completions" => json!({ "choices": [{ "message": { "content": OLD_MAGIXX } }] }),
+        "/api/generate-video" => json!({ "runId": request.body["prompt"] }),
+        _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+    });
+    let movie = |ty| node(ty, ty, json!({ "model": "plain", "prompt": ty }));
+    let workflow = provider.workflow(graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Choose a model" })),
+        node("pic", "text", json!({ "text": PIC })), node("clip", "text", json!({ "text": MOVIE })),
+        movie("tvideo"), movie("ivideo"), movie("vedit"),
+    ], &[
+        "writer.text > tvideo.model", "writer.text > ivideo.model", "writer.text > vedit.model",
+        "pic.text > ivideo.image", "clip.text > vedit.video",
+    ]));
+    let result = workflow.run(RunOptions::new());
+    let requests = provider.requests();
+    assert_eq!(requests[0].route(), "GET /api/v1/video-models");
+    assert!(!requests[0].headers.iter().any(|(_, value)| value.contains("test-key")));
+    assert_eq!(requests[1].route(), "POST /api/v1/chat/completions");
+    result.unwrap();
+    assert_eq!(requests.iter().filter(|r| r.path == "/api/v1/video-models").count(), 1);
+    let submits: Vec<_> = requests.iter().filter(|r| r.path == "/api/generate-video").collect();
+    assert_eq!(submits.len(), 3);
+    assert!(submits.iter().all(|r| r.body["model"] == MAGIXX));
+    let edit = submits.iter().find(|r| r.body["prompt"] == "vedit").unwrap();
+    assert_eq!(edit.body["mode"], "video-edit");
+}
+
+#[test]
+fn a_known_plain_video_model_needs_no_list_even_on_a_wire() {
+    let host = provider();
+    let plain = node("model", "text", json!({ "text": "plain" }));
+    let workflow = host.workflow(graph(&[plain, magixx_step("tvideo", json!({}))], &["model.text > n.model"]));
+    workflow.run(RunOptions::new()).unwrap();
+    let requests = host.requests();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].route(), "POST /api/generate-video");
+    assert_eq!(requests[0].body["model"], "plain");
 }
 
 #[test]

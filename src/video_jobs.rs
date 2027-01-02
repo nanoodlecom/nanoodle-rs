@@ -154,9 +154,14 @@ pub(crate) fn needs_video_list(ty: &str, model: Option<&str>, options: &Options)
         "bytedance/seedance-2.6", "bytedance/seedance-2.6-flash", "alibaba/happy-wan", "alibaba/happy-wan/prime", "pruna-ai/p-video-2-pro",
         "pruna-ai/p-video-2-pro/text-to-video",
     ];
-    matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync")
-        && (model.map(video_id) == Some(MAGIXX) || is_sound_job(options, None) || is_layout_job(options)
-            || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
+    if !matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync") {
+        return false;
+    }
+    // Any unresolved model wire can choose MAGIXX. Ask for the list
+    // before paying the writer if the caller did not supply one.
+    let Some(model) = model else { return true };
+    video_id(model) == MAGIXX || is_sound_job(options, None) || is_layout_job(options)
+        || ty == "lipsync" && TALKERS.contains(&model)
 }
 
 // ---- the row for one job ----
@@ -380,9 +385,14 @@ mod tests {
     #[test]
     fn only_jobs_that_need_the_entry_of_their_model_wait_for_the_list() {
         let options = |options: Value| options.as_object().unwrap().clone();
-        for model in [Some("bytedance/seedance-2.6"), Some("alibaba/happy-wan/prime"), Some("pruna-ai/p-video-2-pro"), None] {
-            assert!(needs_video_list("lipsync", model, &options(json!({}))), "{model:?}");
-            assert!(!needs_video_list("tvideo", model, &options(json!({}))), "{model:?}");
+        for ty in ["tvideo", "ivideo", "vedit", "lipsync"] {
+            assert!(needs_video_list(ty, None, &Map::new()), "{ty}");
+            assert!(!needs_video_list(ty, Some("plain"), &Map::new()), "{ty}");
+        }
+        assert!(!needs_video_list("image", None, &Map::new()));
+        for model in ["bytedance/seedance-2.6", "alibaba/happy-wan/prime", "pruna-ai/p-video-2-pro"] {
+            assert!(needs_video_list("lipsync", Some(model), &Map::new()), "{model}");
+            assert!(!needs_video_list("tvideo", Some(model), &Map::new()), "{model}");
         }
         for (ty, chosen, waits) in [
             ("lipsync", json!({ "generation_mode": "single" }), false), ("lipsync", json!({ "mode": "talking-avatar" }), true),
