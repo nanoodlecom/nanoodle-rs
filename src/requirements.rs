@@ -27,7 +27,7 @@ use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_jobs::{is_set, needs_video_list};
+use crate::video_jobs::{check_fabric, is_set, needs_video_list};
 use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
@@ -658,7 +658,10 @@ impl Check<'_> {
                 return Err(no_entry("video", self.given.catalog.map(|catalog| &catalog["video"]), &id));
             }
             model.check_ports(options, &ports)?;
-            self.row("video").map(|row| check_needs(&self.node.ty, row)).transpose()?;
+            if let Some(row) = self.row("video") {
+                check_needs(&self.node.ty, row)?;
+                check_fabric(self.node, row, options, self.known("resolution"))?;
+            }
             model.check_quote(options)?;
             model.check(self.node, options.clone(), &wired, self.has_port_or_field("prompt"))?;
             model.check_links(options, &ports, self.given.link)

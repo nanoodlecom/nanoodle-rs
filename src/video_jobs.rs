@@ -3,8 +3,10 @@
 //! catalog row says how to ask for such a job and which settings it has.
 //! Asked for wrongly, the model makes another clip, at full price.
 
+use crate::model_settings::video_settings;
 use crate::values::{js_string, number, truthy, value_text};
 use crate::video::parameters;
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 
@@ -176,10 +178,50 @@ fn job_prices<'c>(row: &'c Value, options: &Options, is_dub: bool) -> Option<&'c
     truthy(pricing["modes"].get(value_text(mode)))
 }
 
+/// Fabric lists the union of the resolutions, but the default and the
+/// usable subset are specific to the version. Only an absent version
+/// takes the default: even a null in modelOpts goes out in the request.
+fn fabric_terms<'c>(ty: &str, row: &'c Value, options: &Options) -> Result<Option<&'c Value>> {
+    if ty != "lipsync" || row["id"] != "veed-fabric-1.0" {
+        return Ok(None);
+    }
+    let pricing = &row["pricing"];
+    let Some(versions) = pricing["versions"].as_object().filter(|versions| !versions.is_empty()) else { return Ok(None) };
+    let version = options.get("version").or_else(|| pricing.get("default_version")).or_else(|| default_of(row, "version"));
+    let terms = version.map_or(Some("1.0"), Value::as_str).and_then(|key| versions.get(key)).filter(|terms| terms.is_object());
+    terms.map(Some).ok_or_else(|| NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a listed Fabric version."))
+}
+
+/// Check the resolution that would actually go out. A fitted node setting
+/// wins over a saved copy, and a pending wire can still change it.
+pub(crate) fn check_fabric(node: &Node, row: &Value, options: &Options, known_resolution: bool) -> Result<()> {
+    let Some(terms) = fabric_terms(&node.ty, row, options)?.filter(|_| known_resolution) else { return Ok(()) };
+    let Some(rates) = terms["per_second_by_resolution"].as_object().filter(|rates| !rates.is_empty()) else { return Ok(()) };
+    let job = job_row(&node.ty, row, options);
+    let settings = video_settings(node, Some(&job), options);
+    if let Some(resolution) = settings.sent("resolution").or_else(|| options.get("resolution")) {
+        if !resolution.as_str().is_some_and(|key| rates.contains_key(key)) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a resolution supported by this Fabric version."));
+        }
+    }
+    Ok(())
+}
+
 /// The catalog row as this step uses it: with the settings of its job, and
 /// with the prices of that job where it has its own. The row itself for all
 /// other jobs. `options` name the job that the wires ask for.
 pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c, Value> {
+    // This row also serves the setting wires before the version is final.
+    // Keep the full list so an explicit, incompatible pair can be refused.
+    if let Ok(Some(terms)) = fabric_terms(ty, row, options) {
+        let resolution = &row["supported_parameters"]["parameters"]["resolution"];
+        let default = &terms["default_resolution"];
+        if resolution.is_object() && default.is_string() && resolution["default"] != *default {
+            let mut job = row.clone();
+            job["supported_parameters"]["parameters"]["resolution"]["default"] = default.clone();
+            return Cow::Owned(job);
+        }
+    }
     let talks = talk_key(row).filter(|_| ty == "lipsync");
     if talks.is_none() && ty != "vedit" {
         return Cow::Borrowed(row);

@@ -162,6 +162,79 @@ fn a_picture_the_catalog_rules_out_is_refused_before_paying() {
     }
 }
 
+const FABRIC: &str = "veed-fabric-1.0";
+
+fn fabric() -> Value {
+    video(json!({
+        "id": FABRIC, "architecture": { "input_modalities": ["image", "audio"] },
+        "capabilities": { "audio_input": true, "image_to_video": true },
+        "supported_parameters": { "parameters": {
+            "version": { "type": "select", "default": "1.0", "options": [{ "value": "1.0" }, { "value": "2.0" }] },
+            "resolution": { "type": "select", "default": "480p", "options": [
+                { "value": "480p" }, { "value": "720p" }, { "value": "1080p" }, { "value": "2k" }
+            ] }
+        } },
+        "pricing": { "default_version": "1.0", "versions": {
+            "1.0": { "default_resolution": "480p", "per_second_by_resolution": { "480p": 0.1, "720p": 0.2 } },
+            "2.0": { "default_resolution": "720p", "per_second_by_resolution": { "720p": 0.12, "1080p": 0.18, "2k": 0.3 } }
+        } }
+    }))
+}
+
+#[test]
+fn fabric_uses_the_selected_versions_default_and_keeps_explicit_settings() {
+    let wires = [("image", PIC), ("audio", SOUND)];
+    for (fields, expected, warnings) in [
+        (json!({}), "480p", 0),
+        (json!({ "modelOpts": { "version": "2.0" } }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": null }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": "" }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": "8k" }), "720p", 1),
+        (json!({ "modelOpts": { "version": "2.0", "resolution": "1080p" } }), "1080p", 0),
+        (json!({ "modelOpts": { "version": "2.0", "resolution": "480p" }, "resolution": "2k" }), "2k", 1),
+    ] {
+        let mut step = node("n", "lipsync", fields);
+        step["fields"]["model"] = FABRIC.into();
+        let (body, count) = sent(fabric(), &step, &wires);
+        assert_eq!((&body["resolution"], count), (&json!(expected), warnings), "{step}");
+        assert_eq!(body.get("version"), step["fields"]["modelOpts"].get("version"));
+    }
+    let step = node("n", "lipsync", json!({ "model": FABRIC, "modelOpts": { "version": "2.0" } }));
+    let mut older = fabric();
+    older["video"][0]["pricing"] = json!({});
+    assert_eq!(sent(older, &step, &wires).0["resolution"], "480p");
+}
+
+#[test]
+fn unsupported_fabric_settings_stop_before_the_first_paid_step() {
+    let version = "Choose a listed Fabric version.";
+    let resolution = "Choose a resolution supported by this Fabric version.";
+    for (options, size, reason) in [
+        (json!({ "version": "3.0" }), "", version),
+        (json!({ "version": 2 }), "", version),
+        (json!({ "version": null }), "", version),
+        (json!({ "version": "" }), "", version),
+        (json!({ "version": "2.0" }), "480p", resolution),
+        (json!({ "version": "1.0" }), "1080p", resolution),
+        (json!({}), "2k", resolution),
+        (json!({ "version": "2.0", "resolution": "8k" }), "", resolution),
+    ] {
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(fabric());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Describe" })),
+            node("photo", "text", json!({ "text": PIC })),
+            node("speech", "text", json!({ "text": SOUND })),
+            node("n", "lipsync", json!({ "model": FABRIC, "modelOpts": options, "resolution": size })),
+        ], &["writer.text > n.prompt", "photo.text > n.image", "speech.text > n.audio"]);
+        let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidSetting), "{options} {size}: {error}");
+        assert!(error.message.contains(reason), "{error}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
 const MAGIXX: &str = "wavespeed-ai/magixx";
 const VOICE: &str = "https://files.example.test/narration.wav";
 const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";
