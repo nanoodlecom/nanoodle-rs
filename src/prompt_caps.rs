@@ -8,6 +8,7 @@
 use crate::nodes::model_of;
 use crate::unset::js_trim;
 use crate::values::number;
+use crate::video_jobs::MAGIXX;
 use crate::{Ctx, Node};
 use serde_json::Value;
 
@@ -76,15 +77,33 @@ fn kind(node: &Node) -> Option<&'static str> {
     }
 }
 
-/// The limit of a step's model. One the provider told this client wins over
-/// the table, which is a snapshot.
-fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<usize> {
+/// MAGIXX states both the unit and how spaces count toward the limit.
+fn magixx_cap(row: &Value) -> Option<(usize, bool)> {
+    let settings = &row["supported_parameters"];
+    let length = &settings["prompt_length"];
+    if length["status"] != "known" || length["unit"] != "utf16_code_units" {
+        return None;
+    }
+    let cap = settings["max_prompt_characters"].as_f64().filter(|n| *n > 0.0 && n.fract() == 0.0)?;
+    Some((cap as usize, length["trim_whitespace"] == true))
+}
+
+/// The limit and whether to trim surrounding space before counting. One the
+/// provider told this client wins over a catalog row or the snapshot.
+fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<(usize, bool)> {
     let (kind, model) = (kind(node)?, model_of(node));
-    ctx.learned_prompt_cap(kind, &model).or_else(|| match kind {
+    let learned = ctx.learned_prompt_cap(kind, &model);
+    if kind == "video" && model == MAGIXX {
+        if let Some((cap, trim)) = ctx.cat_item(kind, &model).and_then(magixx_cap) {
+            return Some((learned.unwrap_or(cap), trim));
+        }
+    }
+    let cap = learned.or_else(|| match kind {
         "image" => crate::model_rules::lookup(IMAGE_PROMPT_CAPS, &model),
         "video" => crate::model_rules::lookup(VIDEO_PROMPT_CAPS, &model),
         _ => listed_cap(ctx.cat_item(kind, &model)),
-    })
+    })?;
+    Some((cap, false))
 }
 
 /// The limit that the catalog row of a sound model states.
@@ -123,11 +142,13 @@ pub(crate) fn fitted(node: &Node, ctx: &Ctx) -> Option<(Node, Trim)> {
     if speaks_in_parts(node) {
         return None;
     }
-    let cap = prompt_cap(node, ctx)?;
-    let prompt = node.fields.get("prompt")?.as_str()?;
-    // A text has at most as many UTF-16 units as bytes.
-    let from = if prompt.len() <= cap { return None } else { prompt.encode_utf16().count() };
-    if from <= cap {
+    let (cap, trim) = prompt_cap(node, ctx)?;
+    let original = node.fields.get("prompt")?.as_str()?;
+    let prompt = if trim { js_trim(original) } else { original };
+    // A text has at most as many UTF-16 units as bytes. The report names
+    // the original length even when the model ignores surrounding space.
+    let from = if prompt.len() <= cap { return None } else { original.encode_utf16().count() };
+    if from <= cap || prompt.len() != original.len() && prompt.encode_utf16().count() <= cap {
         return None;
     }
     let prompt = fit_text(prompt, cap);

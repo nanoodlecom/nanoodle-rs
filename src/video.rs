@@ -125,6 +125,7 @@ fn video_job<'i>(node: &Node, inputs: &'i Inputs, step: &Step) -> Result<(VideoJ
     let (id, wired) = (model_of(node), inputs.filled());
     let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
     let model = VideoModel::new(&node.ty, step.catalog.as_ref(), &id);
+    model.check_reference_files(wired.iter().copied())?;
     let options = model.options_for(model_opts(node), &ports);
     let row = step.cat_item("video", &id);
     let own_row = row.map(|row| job_row(&node.ty, row, &options));

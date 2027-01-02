@@ -36,15 +36,24 @@ Use the same rules for both:
 
 ## Talking to the loop page
 
-Everything goes through `Runtime.evaluate`, with `awaitPromise: true`, `returnByValue: true` and `allowUnsafeEvalBlockedByCSP: false`. In Playwright, `context.new_cdp_session(page)` sends it. An answer with `exceptionDetails` is an error. The page never calls out. `window.__makers` has five functions:
+Everything goes through `Runtime.evaluate`, with `awaitPromise: true`, `returnByValue: true` and `allowUnsafeEvalBlockedByCSP: false`. In Playwright, `context.new_cdp_session(page)` sends it. An answer with `exceptionDetails` is an error. The page never calls out. The driver can call these methods on `window.__makers`.
 
 | Call | Answer |
 | --- | --- |
+| `checkGameNetworks(start, ports)` | Returns `{}` on success or `{error: {code, message}}` on failure. This synchronous check runs before the first paid request. |
 | `start(job)` | Nothing. The step begins. |
 | `next(wait = true)` | The new messages, as the text of a JSON list. Waits for the first one. With `false` it answers at once, perhaps with `[]`. Without it, `[]` is a fault of the page. |
 | `take(number, from)` | A piece of a long text, from this character on. At most 4 MB. |
 | `answer(id, part, last)` | Nothing. `part` is a piece of the JSON text of the answer to question `id`. `last` is `true` with the last piece. |
 | `hear(id, text, reasoning)` | Nothing. How far a streamed chat answer has come. |
+
+Use `checkGameNetworks` only for a Game step that will run, with a known local page and at least one
+trained input certain to arrive. A blank game wire leaves the saved page in place. A pending game wire
+may replace it, so wait for its result. Skip the check unless the decoded page contains both
+`<script id="nanoodle-files-networks">` and `;const trained=`. Pass the HTML or its `data:` URL as
+`start` and the list of occupied trained port names as `ports`. A new wire replaces the saved network
+of the same name. The combined limit is four. Send large values in pieces as described below.
+The check reads the page as data. It never opens a URL, runs the saved code or starts a maker job.
 
 1. Load the page and wait until `window.__makers` is there.
 2. Call `start`.

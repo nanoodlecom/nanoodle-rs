@@ -98,6 +98,80 @@ fn game_accepts_only_the_matching_network_output() {
 }
 
 #[test]
+fn trained_inputs_are_checked_before_any_paid_step() {
+    let provider = Provider::echo();
+    let paid = |id: &str, ty: &str| node(id, ty, json!({"model":"m","prompt":"make something"}));
+    for (ty, wire) in [("game", "t.text > g.trained12"), ("trainnet", "t.text > g.network")] {
+        for text in ["not a network", "{}", "   "] {
+            let data = graph(&[
+                paid("writer", "llm"), node("t", "text", json!({"text":text,"optional":true})), paid("g", ty),
+            ], &[wire]);
+            let error = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{ty} {text:?}: {error}");
+            assert_eq!(error.node_id.as_deref(), Some("g"));
+            assert!(error.message.contains("not a network from Train Network"), "{error}");
+            assert!(error.result.is_none());
+        }
+    }
+    // No network needs to be trained to know that five occupied ports are too many.
+    let data = graph(&[paid("writer", "llm"), paid("n", "trainnet"), paid("g", "game")], &[
+        "n.network > g.trained", "n.network > g.trained2", "n.network > g.trained3",
+        "n.network > g.trained4", "n.network > g.trained77",
+    ]);
+    let error = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{error}");
+    assert_eq!(error.node_id.as_deref(), Some("g"));
+    assert!(error.message.contains("at most 4 trained networks"), "{error}");
+    assert!(error.result.is_none());
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn a_damaged_local_export_is_refused_before_training_or_writing() {
+    if common::chromium().is_none() { return; }
+    let provider = Provider::echo();
+    let page = concat!(
+        r#"<!doctype html><meta http-equiv="Content-Security-Policy" content=""><script id="nanoodle-files">window.art={};</script>"#,
+        r#"<script id="nanoodle-files-networks">window.kitNetwork=(()=>{const settings={};const trained=broken;})();</script>"#,
+    );
+    let data = graph(&[
+        node("writer", "llm", json!({"model":"m","prompt":"make a title"})),
+        node("n", "trainnet", json!({"model":"m","prompt":"make waves"})),
+        node("g", "game", json!({"model":"m","prompt":"add waves","game":page})),
+    ], &["n.network > g.trained5"]);
+    let error = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{error}");
+    assert_eq!(error.node_id.as_deref(), Some("g"));
+    assert!(error.message.contains("original Game page"), "{error}");
+    assert!(error.result.is_none());
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn blank_and_conditional_network_inputs_wait_for_the_run() {
+    let provider = Provider::echo();
+    for (ty, wire) in [("game", "t.text > g.trained"), ("trainnet", "t.text > g.network")] {
+        // An optional empty Text leaves the data slot free.
+        let data = graph(&[
+            node("t", "text", json!({"text":"","optional":true})), node("g", ty, json!({"prompt":"make something"})),
+        ], &[wire]);
+        let error = provider.workflow(data).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::NoModel), "{error}");
+
+        let gated = |branch: &str| graph(&[
+            node("t", "text", json!({"text":"bad network"})), node("c", "compare", json!({"op":"at least","value":"7"})),
+            node("n", "text", json!({"text":"3"})), node("g", ty, json!({"model":"m","prompt":"make something"})),
+        ], &[wire, "n.text > c.text", branch]);
+        provider.workflow(gated("c.yes > g.runIf")).run(RunOptions::new()).unwrap();
+        let error = provider.workflow(gated("c.no > g.runIf")).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidInput), "{error}");
+        assert!(error.message.contains("not a network from Train Network"), "{error}");
+        assert_eq!(error.result.unwrap().errors[0].node_id, "g");
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
 fn a_saved_object_or_array_is_never_a_voice_control() {
     let provider = Provider::echo();
     let first = node("paid", "llm", json!({"model": "m", "prompt": "write one line"}));

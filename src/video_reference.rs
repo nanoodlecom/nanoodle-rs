@@ -8,6 +8,11 @@
 //!
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
+mod magixx;
+mod pixverse;
+
+pub(crate) use pixverse::PIXVERSE_V7;
+
 use crate::link_only::{check_background, takes_links_only, Address};
 use crate::local_media::least_sound;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
@@ -18,7 +23,10 @@ use crate::spec::{node_spec, port_number};
 use crate::unset::{js_parse_float, js_trim};
 use crate::values::{compact_json, is_hosted, js_string, number, object, truthy, value_text};
 use crate::video::{input_mods, parameters};
-use crate::video_jobs::{default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, name_sound_switch, option_values, talk_key, value_now, JOB_KEYS};
+use crate::video_jobs::{
+    default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, magixx_extends, name_sound_switch,
+    option_values, talk_key, value_now, JOB_KEYS, MAGIXX,
+};
 use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, shared_limit, starts_word};
 use crate::{cat_item, ErrorCode, Kind, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -55,6 +63,14 @@ const END_FRAME_MODELS: [&str; 7] = [
     "minimax-h3", "minimax/h3-max", "minimax/h3-max-turbo", "alibaba/wan-3.0-prime", "alibaba/wan-3.0/image-to-video",
     "google/gemini-omni-flash/v1.1", "google/gemini-omni-flash/v1.2",
 ];
+
+/// Some rows mention reference pictures only in their prices.
+pub(crate) fn prices_references(row: &Value) -> bool {
+    let pricing = &row["pricing"];
+    !pricing["included_reference_images"].is_null() || !pricing["extra_reference_image"].is_null()
+        || !pricing["per_second_by_mode"]["reference_to_video"].is_null()
+        || !pricing["per_second_by_mode_and_resolution"]["reference_to_video"].is_null()
+}
 
 /// The word of a port for one of several references. None for any other port.
 fn reference_word(port: &str) -> Option<&'static str> {
@@ -347,7 +363,7 @@ impl<'c> VideoModel<'c> {
         // A mode called "reference" hints at pictures too, but a row that
         // names its media would list them.
         let is_hinted = || self.has_reference_mode() && !self.parameters().any(|(key, _)| is_media_link(key));
-        if names.is_empty() && !self.prices_references() && !is_hinted() {
+        if names.is_empty() && !prices_references(self.row()) && !is_hinted() {
             return false;
         }
         let mentions_start = |key: &str| {
@@ -358,6 +374,7 @@ impl<'c> VideoModel<'c> {
         };
         match self.ty {
             "tvideo" | "vedit" => true,
+            "ivideo" if self.id == MAGIXX => true,
             "ivideo" => {
                 let from_text = self.can("text_to_video") && !(self.mods.contains(&"video") && !self.mods.contains(&"image"));
                 !from_text && !names.is_empty() || ["imageUrl", "image_url", "start_image"].into_iter().chain(names).any(mentions_start)
@@ -368,14 +385,6 @@ impl<'c> VideoModel<'c> {
 
     fn has_reference_mode(&self) -> bool {
         self.values("mode").iter().any(|mode| mode.to_ascii_lowercase().strip_prefix("reference").is_some_and(|rest| !rest.starts_with(is_word)))
-    }
-
-    /// Does the price list charge for reference pictures? Some models name
-    /// them nowhere else. A model that ignores them would still charge for
-    /// them, so without any sign nothing is sent.
-    fn prices_references(&self) -> bool {
-        ["included_reference_images", "extra_reference_image", "per_second_by_mode/reference_to_video",
-            "per_second_by_mode_and_resolution/reference_to_video"].iter().any(|price| !self.stated(&format!("/pricing/{price}")).is_null())
     }
 
     /// How many files the row allows for a list: a number of its own, or one
@@ -451,7 +460,10 @@ impl<'c> VideoModel<'c> {
 
         let references = if self.takes_references() { &REFERENCES[..] } else { &[] };
         for (word, names) in references.iter().copied() {
-            let unlisted = || (word == "ref" && (self.prices_references() || self.has_reference_mode())).then_some(names[0]);
+            if self.id == MAGIXX && edits && (word == "refvideo" || word == "refaudio" && !magixx_extends(options)) {
+                continue;
+            }
+            let unlisted = || (word == "ref" && (prices_references(self.row()) || self.has_reference_mode())).then_some(names[0]);
             let Some(key) = self.listed(names).or_else(unlisted).filter(|key| is_shown(key) && fits_job(key)) else { continue };
             // Video edit sends its clip as videoUrl. Where that is another
             // name for the list, a second clip would replace the first.
@@ -462,6 +474,7 @@ impl<'c> VideoModel<'c> {
             let text = self.text(key);
             // The start picture can be one of them, and so can the end frame.
             let used = match (self.ty, word) {
+                ("ivideo", "ref") if self.id == MAGIXX => 1, // first frame becomes @image_1
                 ("ivideo", "ref") if self.same_as(key).any(|(name, _)| joint_limit(&self.text(name))) => {
                     1 + usize::from(taken.iter().any(|input| input.port == "endframe"))
                 }
@@ -570,6 +583,9 @@ impl<'c> VideoModel<'c> {
     /// Fails when a file comes where the provider opens a link itself. `link`
     /// tells what a port brings.
     pub fn check_links(&self, options: &Map<String, Value>, wired: &[&str], link: &dyn Fn(&str) -> Option<Address>) -> Result<()> {
+        if self.id == MAGIXX {
+            return magixx::check_links(wired, link);
+        }
         if self.ty == "vedit" && wired.contains(&"background") {
             check_background(options, link("background"))?;
         }
@@ -609,6 +625,14 @@ impl<'c> VideoModel<'c> {
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
         if let Some(row) = self.row {
             name_sound_switch(row, &mut saved);
+        }
+        if self.pixverse_fal(&saved) {
+            return self.fal_options(saved, wired);
+        }
+        if let Some(row) = self.row {
+            if self.id == MAGIXX {
+                return self.magixx_options(saved, wired);
+            }
             saved.retain(|key, value| match key.as_str() {
                 "task" => truthy(Some(value)).is_none_or(|task| self.can_do("task", &js_string(task))),
                 "mode" | "generation_mode" => !is_other_talk(row, key, value),
@@ -681,8 +705,13 @@ impl<'c> VideoModel<'c> {
     /// that is known.
     pub fn check(&self, node: &Node, saved: Map<String, Value>, wired: &[(&str, Option<&str>)], has_prompt: bool) -> Result<()> {
         let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
-        if let Some((code, message)) = self.row.and_then(|_| self.problem(node, &saved, &ports, has_prompt)) {
+        if let Some((code, message)) = self.row.filter(|_| self.id != MAGIXX).and_then(|_| self.problem(node, &saved, &ports, has_prompt)) {
             return Err(NanoodleError::with_code(code, message));
+        }
+        let options = self.options_for(saved, &ports);
+        if self.id == MAGIXX {
+            self.check_magixx(&options, &ports, has_prompt)?;
+            self.check_reference_files(wired.iter().filter_map(|(port, value)| Some((*port, (*value)?))))?;
         }
         // A file that is not known yet takes its place in a list, as a link.
         // A text that is not known yet is read later.
@@ -690,7 +719,6 @@ impl<'c> VideoModel<'c> {
             None if port_kind(port) == Kind::Text => None,
             value => Some((*port, value.unwrap_or("https:"))),
         }).collect();
-        let options = self.options_for(saved, &ports);
         // References can ask for a job that lacks another input.
         self.check_ports(&options, &ports)?;
         let sent = self.wires(node, &options, &values, &|_| {})?;

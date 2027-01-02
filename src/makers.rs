@@ -24,6 +24,7 @@ use crate::step::Step;
 use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, number, value_text};
 use crate::{local_media, Event, Live, Node, Result};
+pub(crate) use loop_page::check_game_networks;
 use loop_page::{Host, Play, Tell};
 use plays::Plays;
 use serde_json::{json, Value};
@@ -127,6 +128,9 @@ fn kept_game<'a>(node: &'a Node, inputs: &Inputs) -> Option<&'a str> {
 }
 
 pub(crate) fn run(maker: Maker, node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    if matches!(maker, Maker::Game | Maker::TrainNetwork) {
+        crate::game_networks::trained::check(&node.ty, inputs.filled().into_iter().map(|(port, text)| (port, Some(text))))?;
+    }
     let (job, host) = prepare(maker, node, inputs, step);
     loop_page::run(&job, &host, loop_page::PAGE, loop_page::COMPUTE_LIMIT).map(NodeOutcome::Done)
 }

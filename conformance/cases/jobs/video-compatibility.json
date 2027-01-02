@@ -1,0 +1,238 @@
+[
+  {
+    "name": "avatar-cannot-send-a-clip",
+    "note": "A model that needs both a video and a sound cannot run on Avatar. An unrelated writer must not start.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "kling-lipsync-a2v"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "kling-lipsync-a2v", "architecture": {"modality": "video+audio->video"}, "capabilities": {"image_to_video": false, "video_to_video": true, "audio_input": true}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model needs a video. Use it on the Video edit step."}}}
+  },
+  {
+    "name": "wire-selects-clip-and-sound",
+    "note": "The wired VEED model needs a clip even when the saved model could speak from sound alone.",
+    "graph": {
+      "nodes": [
+        {"id": "name", "type": "text", "fields": {"text": "veed/lipsync-v2"}},
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "stock-avatar"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "name", "port": "text"}, "to": {"node": "movie", "port": "model"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "stock-avatar", "architecture": {"input_modalities": ["audio"]}, "capabilities": {"image_to_video": false, "audio_input": true}},
+      {"id": "veed/lipsync-v2", "architecture": {"input_modalities": ["video", "audio"]}, "capabilities": {"image_to_video": false, "video_to_video": true, "audio_input": true}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": "unsupported-model-input"}
+  },
+  {
+    "name": "required-clip-before-options",
+    "note": "An explicit required video rules out Avatar before a writer supplies the model options.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Write some model options as JSON"}},
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "3d-to-video"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "3d-to-video", "architecture": {"input_modalities": ["image", "video"]}, "capabilities": {"image_to_video": true, "video_to_video": true}, "supported_parameters": {"parameters": {"videoUrl": {"type": "string", "required": true}}}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": "unsupported-model-input"}
+  },
+  {
+    "name": "portrait-options-cannot-enable-a-new-job",
+    "note": "No MAGIXX mode accepts Avatar's portrait and speech job. Refuse before the options writer starts.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Return options as JSON"}},
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Smile"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "wavespeed-ai/magixx", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "capabilities": {"text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true}, "supported_parameters": {"parameters": {"mode": {"type": "string", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]}, "prompt": {"type": "string", "required": true}}}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a mode and task that match this step."}}}
+  },
+  {
+    "name": "motion-instructions-before-option-writer",
+    "note": "The options writer cannot supply the required image-to-video prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Return options as JSON"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "wavespeed-ai/magixx", "capabilities": {"image_to_video": true}, "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "This mode needs a prompt. Describe the result you want."}}}
+  },
+  {
+    "name": "source-instructions-before-option-writer",
+    "note": "A blank prompt wire overrides saved edit instructions. The options writer cannot replace them.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Return options as JSON"}},
+        {"id": "source", "type": "text", "fields": {"text": "https://cdn.example/source.mp4"}},
+        {"id": "empty", "type": "text", "fields": {"text": "   "}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Rain"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l2", "from": {"node": "source", "port": "text"}, "to": {"node": "movie", "port": "video"}},
+        {"id": "l3", "from": {"node": "empty", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "wavespeed-ai/magixx", "capabilities": {"video_to_video": true}, "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "This mode needs a prompt. Describe the result you want."}}}
+  },
+  {
+    "name": "text-only-cannot-take-a-first-frame",
+    "note": "A model whose sole input is text cannot use the first frame. Refuse before another step is paid.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "pruna-ai/p-video/text-to-video", "prompt": "Nod"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}]
+    },
+    "catalog": {"video": [
+      {"id": "pruna-ai/p-video/text-to-video", "architecture": {"modality": "text->video"}, "capabilities": {"text_to_video": true, "image_to_video": false}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model takes text only. Use it on the Text→Video step."}}}
+  },
+  {
+    "name": "wire-selects-text-only",
+    "note": "A text wire selects a text-only model in place of the saved image model.",
+    "graph": {
+      "nodes": [
+        {"id": "name", "type": "text", "fields": {"text": "kling-video"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "pruna-ai/p-video/image-to-video", "prompt": "Nod"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "name", "port": "text"}, "to": {"node": "movie", "port": "model"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "pruna-ai/p-video/image-to-video", "architecture": {"input_modalities": ["image"]}, "capabilities": {"image_to_video": true}},
+      {"id": "kling-video", "architecture": {"input_modalities": ["text"]}, "capabilities": {"text_to_video": true, "image_to_video": false}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": "unsupported-model-input"}
+  },
+  {
+    "name": "text-only-cannot-take-a-voice",
+    "note": "Saving generated sound gives no way to supply a voice. Avatar cannot use this text-only model.",
+    "graph": {
+      "nodes": [
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "pruna-ai/p-video-2/text-to-video", "prompt": "Speak"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}]
+    },
+    "catalog": {"video": [
+      {"id": "pruna-ai/p-video-2/text-to-video", "architecture": {"input_modalities": ["text"]}, "capabilities": {"text_to_video": true, "image_to_video": false, "audio_input": false}, "supported_parameters": {"parameters": {"save_audio": {"type": "boolean"}}}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model takes text only. Use it on the Text→Video step."}}}
+  },
+  {
+    "name": "text-only-cannot-take-a-clip",
+    "note": "Video edit cannot use a model with only a text input and an explicit declaration that it takes no clip.",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/source.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "kling-video", "prompt": "Change to blue"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "movie", "port": "video"}}]
+    },
+    "catalog": {"video": [
+      {"id": "kling-video", "architecture": {"modality": "text->video"}, "capabilities": {"text_to_video": true, "image_to_video": false, "video_to_video": false}}
+    ]},
+    "expect": {"exit": 1, "refused": "movie", "runError": "unsupported-model-input"}
+  },
+  {
+    "name": "compatible-jobs-and-wired-replacements",
+    "note": "Video edit can send a clip and a sound. Wires replace stale model names with a talking portrait and a first-frame model. Text-to-video still works with text alone.",
+    "graph": {
+      "nodes": [
+        {"id": "voice", "type": "text", "fields": {"text": "https://cdn.example/speech.wav"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/source.mp4"}},
+        {"id": "speaker", "type": "text", "fields": {"text": "alibaba/happy-wan"}},
+        {"id": "animate", "type": "text", "fields": {"text": "pruna-ai/p-video/image-to-video"}},
+        {"id": "edit", "type": "vedit", "fields": {"model": "kling-lipsync-a2v", "prompt": "Speak"}},
+        {"id": "talk", "type": "lipsync", "fields": {"model": "kling-lipsync-a2v", "prompt": "Smile"}},
+        {"id": "move", "type": "ivideo", "fields": {"model": "kling-video", "prompt": "Nod"}},
+        {"id": "scene", "type": "tvideo", "fields": {"model": "kling-video", "prompt": "A tree"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "edit", "port": "video"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "edit", "port": "audio"}},
+        {"id": "l3", "from": {"node": "speaker", "port": "text"}, "to": {"node": "talk", "port": "model"}},
+        {"id": "l4", "from": {"node": "voice", "port": "text"}, "to": {"node": "talk", "port": "audio"}},
+        {"id": "l5", "from": {"node": "face", "port": "text"}, "to": {"node": "talk", "port": "image"}},
+        {"id": "l6", "from": {"node": "animate", "port": "text"}, "to": {"node": "move", "port": "model"}},
+        {"id": "l7", "from": {"node": "face", "port": "text"}, "to": {"node": "move", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [
+      {"id": "kling-lipsync-a2v", "architecture": {"input_modalities": ["video", "audio"]}, "capabilities": {"video_to_video": true, "audio_input": true}},
+      {"id": "alibaba/happy-wan", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "capabilities": {"text_to_video": true, "image_to_video": true, "audio_input": true, "video_to_video": true}, "supported_parameters": {"parameters": {"mode": {"type": "string", "default": "auto", "options": [{"value": "auto"}, {"value": "image-to-video"}, {"value": "edit"}, {"value": "talking-avatar"}]}, "videoUrl": {"type": "string"}}}},
+      {"id": "kling-video", "architecture": {"input_modalities": ["text"]}, "capabilities": {"text_to_video": true, "image_to_video": false}},
+      {"id": "pruna-ai/p-video/image-to-video", "architecture": {"input_modalities": ["image"]}, "capabilities": {"text_to_video": false, "image_to_video": true}}
+    ]},
+    "assets": {"out": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "out", "record": false}
+    ],
+    "expect": {
+      "statuses": {"edit": "done", "talk": "done", "move": "done", "scene": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "kling-lipsync-a2v", "prompt": "Speak", "videoUrl": "https://cdn.example/source.mp4", "audioUrl": "https://cdn.example/speech.wav"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "alibaba/happy-wan", "prompt": "Smile", "mode": "talking-avatar", "imageDataUrl": "https://cdn.example/face.png", "audioUrl": "https://cdn.example/speech.wav"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "pruna-ai/p-video/image-to-video", "prompt": "Nod", "imageDataUrl": "https://cdn.example/face.png"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "kling-video", "prompt": "A tree"}}
+      ],
+      "warnings": 0
+    }
+  }
+]

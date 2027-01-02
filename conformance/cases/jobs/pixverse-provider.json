@@ -1,0 +1,320 @@
+[
+  {
+    "name": "fal-empty-reference-mode",
+    "note": "The reference selector alone rules out fal, even without a reference wire.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal", "mode": "reference-to-video"}}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "pixverse-v7",
+          "supported_parameters": {
+            "parameters": {
+              "provider": {"type": "string", "enum": ["auto", "fal"], "description": "Use auto for all modes. Selecting fal uses its own rates for text or one starting image, with a 2048 UTF-8 byte prompt limit."},
+              "mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}]},
+              "reference_images": {"type": "array", "aliases": ["images", "referenceImages", "image_urls"]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-wire-overrides-saved-route",
+    "note": "A wire selects fal in place of auto, so the reference picture must stop the graph.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "fal"}},
+        {"id": "t2", "type": "text", "fields": {"text": "https://cdn.example/first.png"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "auto"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.provider"}},
+        {"id": "l2", "from": {"node": "t2", "port": "text"}, "to": {"node": "movie", "port": "ref1"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "reference_images": {"type": "array", "aliases": ["images", "referenceImages", "image_urls"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-choice-before-json-writer",
+    "note": "A wire into the provider option wins over JSON options that have yet to be written.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "fal"}},
+        {"id": "t2", "type": "text", "fields": {"text": "https://cdn.example/first.png"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "auto"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.provider"}},
+        {"id": "l2", "from": {"node": "t2", "port": "text"}, "to": {"node": "movie", "port": "ref1"}},
+        {"id": "l3", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "reference_images": {"type": "array", "aliases": ["images", "referenceImages", "image_urls"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-cannot-read-reference-clip",
+    "note": "A clip on a numbered reference port cannot be sent on fal.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "https://cdn.example/water.mp4"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "refvideo2"}}]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "reference_videos": {"type": "array", "aliases": ["videos", "referenceVideos", "video_urls", "videoUrl"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-cannot-read-reference-sound",
+    "note": "An HTTPS reference sound still requires the default provider.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "refaudio1"}}]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "reference_audios": {"type": "array", "aliases": ["audios", "referenceAudios", "audio_urls", "audioUrl"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-source-is-not-a-start-frame",
+    "note": "A primary video and the generate task do not make an image job.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "https://cdn.example/water.mp4"}},
+        {"id": "movie", "type": "vedit", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal", "task": "generate"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "video"}}]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "task": {"type": "string", "enum": ["generate"]}, "reference_videos": {"type": "array", "aliases": ["videos", "referenceVideos", "video_urls", "videoUrl"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-saved-clip-alias",
+    "note": "A videoUrl saved in model options is an alias of the reference video list.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": " FAL ", "videoUrl": "https://cdn.example/water.mp4"}}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "reference_videos": {"type": "array", "aliases": ["videos", "referenceVideos", "video_urls", "videoUrl"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-generation-only",
+    "note": "A saved edit task must not silently turn into a generation request.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal", "task": "edit"}}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "task": {"type": "string", "enum": ["generate"]}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-frame-mode-without-frame",
+    "note": "An explicit image job needs the starting picture.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal", "mode": "image-to-video"}}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "pixverse-v7",
+          "supported_parameters": {
+            "parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}]}, "imageUrl": {"type": "string", "aliases": ["image", "image_url", "imageDataUrl"], "description": "Optional starting image for image-to-video or first reference image in reference-to-video."}}
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes text or one starting image. Choose auto for references."}}}
+  },
+  {
+    "name": "fal-image-job-needs-words",
+    "note": "A starting image does not replace the required prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "https://cdn.example/first.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "pixverse-v7", "prompt": "  ", "modelOpts": {"provider": "fal"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "image"}}]
+    },
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "imageUrl": {"type": "string", "aliases": ["image", "image_url", "imageDataUrl"], "description": "Optional starting image for image-to-video or first reference image in reference-to-video."}, "prompt": {"type": "string", "required": true}}}}
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "This mode needs a prompt. Describe the result you want."}}}
+  },
+  {
+    "name": "fal-wired-prompt-one-byte-over",
+    "note": "512 four-byte characters and one more byte override a short saved prompt. The unrelated writer must stay idle.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a tree"}},
+        {"id": "t1", "type": "text", "fields": {"text": "{{text:scene}}!"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "fal"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
+    },
+    "assets": {"scene": {"text": "🍂", "repeat": 512}},
+    "catalog": {"video": [{"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}}}}]},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "PixVerse V7 on fal takes prompts up to 2048 UTF-8 bytes. Shorten the prompt or choose auto."}}}
+  },
+  {
+    "name": "fal-at-byte-boundary",
+    "note": "After normal whitespace trimming, all 2048 bytes must reach the provider unchanged.",
+    "graph": {
+      "nodes": [
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "  {{text:scene}}  ", "modelOpts": {"provider": " FAL ", "mode": "text-to-video", "task": "generate"}}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "scene": {"text": "🍂", "repeat": 512}},
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}]}, "task": {"type": "string", "enum": ["generate"]}, "prompt": {"type": "string", "required": true}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"movie": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "pixverse-v7", "prompt": "{{text:scene}}", "provider": "fal", "mode": "text-to-video", "task": "generate"}}
+      ],
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "fal-single-wired-start",
+    "note": "A real starting image takes precedence over a saved alias. Neither the model nor the prompt can be overridden by options.",
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "fal"}},
+        {"id": "t2", "type": "text", "fields": {"text": "https://cdn.example/first.png"}},
+        {"id": "movie", "type": "ivideo", "fields": {"model": "pixverse-v7", "prompt": "Rain", "modelOpts": {"provider": "auto", "model": "stale", "prompt": "stale", "imageUrl": "https://cdn.example/stale.png", "mode": "image-to-video"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.provider"}},
+        {"id": "l2", "from": {"node": "t2", "port": "text"}, "to": {"node": "movie", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "pixverse-v7",
+          "supported_parameters": {
+            "parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}]}, "imageUrl": {"type": "string", "aliases": ["image", "image_url", "imageDataUrl"], "description": "Optional starting image for image-to-video or first reference image in reference-to-video."}}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"movie": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "pixverse-v7", "prompt": "Rain", "provider": "fal", "imageDataUrl": "https://cdn.example/first.png", "mode": "image-to-video"}}
+      ],
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "automatic-route-keeps-references",
+    "note": "The provider wire wins over the JSON options wire. The normal reference and longer prompt remain valid.",
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "auto"}},
+        {"id": "t2", "type": "text", "fields": {"text": "https://cdn.example/first.png"}},
+        {"id": "t3", "type": "text", "fields": {"text": "{\"provider\":\"fal\",\"mode\":\"reference-to-video\"}"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "pixverse-v7", "prompt": "{{text:scene}}!", "modelOpts": {"provider": "fal"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "t1", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.provider"}},
+        {"id": "l2", "from": {"node": "t2", "port": "text"}, "to": {"node": "movie", "port": "ref1"}},
+        {"id": "l3", "from": {"node": "t3", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "scene": {"text": "🍂", "repeat": 512}},
+    "catalog": {
+      "video": [
+        {"id": "pixverse-v7", "supported_parameters": {"parameters": {"provider": {"type": "string", "enum": ["auto", "fal"]}, "mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}]}, "reference_images": {"type": "array", "aliases": ["images", "referenceImages", "image_urls"]}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"movie": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "pixverse-v7", "prompt": "{{text:scene}}!", "provider": "auto", "mode": "reference-to-video", "reference_images": ["https://cdn.example/first.png"]}}
+      ],
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  }
+]

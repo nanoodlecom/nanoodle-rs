@@ -27,8 +27,8 @@ use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_jobs::{is_set, needs_video_list};
-use crate::video_reference::VideoModel;
+use crate::video_jobs::{check_fabric, fabric_versions, is_set, needs_video_list, speaker_option};
+use crate::video_reference::{VideoModel, PIXVERSE_V7};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
 use crate::fitted_sound::check_track;
@@ -590,7 +590,9 @@ impl Check<'_> {
                 let [audio, video] = clips.map(|(_, clip)| clip.and_then(|clip| clip.split_once(',')).map_or("", |(_, data)| data));
                 check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
             }
-            "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => check_held_length(self.node, self.given.media, self.given.catalog),
+            "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => {
+                check_held_length(self.node, self.given.media, self.given.catalog, self.known("modelOpts.version"))
+            }
             "transcribe" if self.known("model") => inline("audio").map_or(Ok(()), |sound| {
                 let model = self.model();
                 check_held_recording(sound, &model, self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &model)), None)
@@ -640,8 +642,26 @@ impl Check<'_> {
         let id = self.model();
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
+        // A pending provider may still select auto. Other controls cannot
+        // change the input limits on fal, even with many possible settings.
+        if id == PIXVERSE_V7 && self.known("modelOpts.provider") {
+            let prompt = self.known("prompt").then(|| crate::nodes::prompt_of(self.node));
+            model.check_pixverse(&model_opts(self.node), &ports, prompt.as_deref())?;
+        }
         if !self.known("modelOpts") {
-            return check_each_job(self.row("video").unwrap_or(&Value::Null), |options| model.check_ports(options, &ports));
+            model.check_pending_magixx(self.has_port_or_field("prompt"))?;
+            let row = self.row("video").unwrap_or(&Value::Null);
+            if self.known("modelOpts.version") && fabric_versions(&self.node.ty, row).is_some() {
+                check_fabric(self.node, row, &model_opts(self.node), self.known("resolution"))?;
+            }
+            // The writer may supply a saved pair of voices, but cannot make
+            // a wired second voice fit a single-speaker job.
+            if ports.contains(&"audio2") && speaker_option(&self.node.ty, &id).is_some_and(|(_, port)| self.known(port)) {
+                model.check_ports(&model_opts(self.node), &["audio2"])?;
+            }
+            check_each_job(row, |options| model.check_ports(options, &ports))?;
+            // A wire can change the job, but cannot add a missing port to this step.
+            return check_needs(&self.node.ty, row);
         }
         let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
         check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
@@ -649,7 +669,10 @@ impl Check<'_> {
                 return Err(no_entry("video", self.given.catalog.map(|catalog| &catalog["video"]), &id));
             }
             model.check_ports(options, &ports)?;
-            self.row("video").map(|row| check_needs(&self.node.ty, row)).transpose()?;
+            if let Some(row) = self.row("video") {
+                check_needs(&self.node.ty, row)?;
+                check_fabric(self.node, row, options, self.known("resolution"))?;
+            }
             model.check_quote(options)?;
             model.check(self.node, options.clone(), &wired, self.has_port_or_field("prompt"))?;
             model.check_links(options, &ports, self.given.link)

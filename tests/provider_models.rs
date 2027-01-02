@@ -784,6 +784,162 @@ fn submitted(provider: &Provider) -> Vec<(String, String)> {
 }
 
 #[test]
+fn fabric_checks_audio_against_the_version_that_will_run() {
+    let model = "veed-fabric-1.0";
+    let catalog = json!({ "video": [{
+        "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+        "supported_parameters": { "parameters": {
+            "version": { "type": "select", "options": [{ "value": "1.0" }, { "value": "2.0" }] }
+        } },
+        "pricing": { "default_version": "1.0", "versions": {
+            "1.0": { "maximum_duration": 120 }, "2.0": { "maximum_duration": 300 }
+        } }
+    }] });
+    let portrait = |options: Value| step("lipsync", json!({ "model": model, "modelOpts": options }));
+    for (options, limit) in [(json!({}), 120), (json!({ "version": "2.0" }), 300)] {
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        run(&provider, catalog.clone(), portrait(options.clone()), &[("image", PIC), ("audio", &silence(limit, 100))]).unwrap();
+        assert_eq!(submitted(&provider).len(), 1);
+        let code = refused(catalog.clone(), portrait(options), &[("image", PIC), ("audio", &silence(limit + 1, 100))]);
+        assert_eq!(code, ErrorCode::UnsupportedModelInput);
+    }
+    // An individual version wire wins even when a writer will supply the
+    // options object. The writer itself should never have to run.
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(catalog.clone());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+        node("version", "text", json!({ "text": "1.0" })),
+        node("photo", "upload", json!({ "image": PIC })),
+        node("voice", "choice", json!({ "options": silence(121, 100) })),
+        portrait(json!({ "version": "2.0" })),
+    ], &["writer.text > n.modelOpts", "version.text > n.modelOpts.version", "photo.image > n.image", "voice.text > n.audio"]);
+    let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+    assert!(provider.requests().is_empty());
+    // A writer can replace both a too-short limit and a too-long one.
+    for (port, answer, saved, accepted) in [
+        ("modelOpts.version", "2.0", "1.0", true), ("modelOpts.version", "1.0", "2.0", false),
+        ("modelOpts", r#"{"version":"2.0"}"#, "1.0", true), ("modelOpts", r#"{"version":"1.0"}"#, "2.0", false),
+    ] {
+        let provider = Provider::start(move |request| match request.path.as_str() {
+            "/api/v1/chat/completions" => chat(answer, 0.02),
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }),
+        });
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(catalog.clone());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("photo", "upload", json!({ "image": PIC })),
+            node("voice", "aupload", json!({ "audio": silence(121, 100) })),
+            portrait(json!({ "version": saved })),
+        ], &[&format!("writer.text > n.{port}"), "photo.image > n.image", "voice.audio > n.audio"]);
+        let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+        let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+        assert_eq!(posts.len(), 1 + usize::from(accepted), "{port} {answer}");
+        assert_eq!(posts[0].path, "/api/v1/chat/completions");
+        if accepted {
+            result.unwrap();
+            assert_eq!(posts[1].body["version"], "2.0");
+        } else {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+        }
+    }
+}
+
+#[test]
+fn a_pending_fabric_version_can_only_rule_out_audio_beyond_every_known_limit() {
+    let model = "veed-fabric-1.0";
+    for (port, answer) in [("modelOpts.version", "2.0"), ("modelOpts", r#"{"version":"2.0"}"#)] {
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("photo", "upload", json!({ "image": PIC })),
+            node("voice", "aupload", json!({ "audio": silence(301, 100) })),
+            step("lipsync", json!({ "model": model, "modelOpts": { "version": "1.0" } })),
+        ], &[&format!("writer.text > n.{port}"), "photo.image > n.image", "voice.audio > n.audio"]);
+        for cap in [json!(120), json!(null), json!(0), json!(-1), json!("120"), json!(true)] {
+            let provider = Provider::start(move |_| chat(answer, 0.02));
+            let mut ctx = provider.ctx();
+            let first = if cap.is_null() { json!({}) } else { json!({ "maximum_duration": cap }) };
+            ctx.catalog = Some(json!({ "video": [{
+                "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+                "supported_parameters": { "parameters": {
+                    "version": { "type": "select", "options": [{ "value": "1.0" }, { "value": "2.0" }] }
+                } },
+                "pricing": { "versions": { "1.0": first, "2.0": { "maximum_duration": 300 } } }
+            }] }));
+            let failure = provider.workflow(workflow.clone()).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{port} {cap}: {failure}");
+            assert!(failure.message.contains("takes up to 300 s"));
+            let requests = provider.requests();
+            assert_eq!(requests.len(), usize::from(cap != 120), "{port} {cap}");
+            assert!(requests.iter().all(|request| request.path == "/api/v1/chat/completions"));
+        }
+    }
+}
+
+#[test]
+fn longcat_receives_the_whole_recording_to_trim_itself() {
+    let model = "longcat-avatar-1.6";
+    let catalog = json!({ "video": [{
+        "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+        "description": "Clips are limited to 64 seconds; longer audio is trimmed.",
+        "pricing": { "maximum_billable_duration": 64, "billing": "Longer audio is trimmed." },
+        "supported_parameters": { "parameters": {
+            "generation_mode": { "type": "select", "default": "single", "options": [{ "value": "single" }, { "value": "multi" }] },
+            "left_audio": { "type": "string" }, "right_audio": { "type": "string" }
+        } }
+    }] });
+    let (left, right) = (silence(65, 100), silence(70, 100));
+    let wires = [("image", PIC), ("audio", left.as_str()), ("audio2", right.as_str())];
+    for (mode, count) in [("single", 2), ("multi", 3)] {
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        let portrait = step("lipsync", json!({ "model": model, "modelOpts": { "generation_mode": mode } }));
+        run(&provider, catalog.clone(), portrait, &wires[..count]).unwrap();
+        let posts: Vec<_> = provider.requests().into_iter().filter(|request| request.method == "POST").collect();
+        assert_eq!(posts.len(), 1);
+        let body = &posts[0].body;
+        if mode == "single" {
+            assert_eq!(body["audioDataUrl"], left);
+        } else {
+            assert_eq!(body["left_audio"], left);
+            assert_eq!(body["right_audio"], right);
+        }
+    }
+}
+
+#[test]
+fn a_portraits_audio_limit_also_covers_recordings_held_in_text_and_choice() {
+    for (model, limit, parameters) in [
+        ("heygen/avatar-6", 8, json!({})),
+        ("heygen/avatar-6/turbo", 8, json!({})),
+        ("pixverse/music-video/vibemv", 360, json!({ "audio_url": { "description": "MP3 or WAV, 10 seconds to 6 minutes." } })),
+        ("pruna-ai/p-video-2-pro/text-to-video", 180, json!({ "audio": { "description": "Talking Avatar follows the audio for 1–180 seconds." } })),
+    ] {
+        let pricing = if model.starts_with("heygen/") { json!({ "maximum_input_audio_seconds": 8 }) } else { json!({}) };
+        let catalog = json!({ "video": [{
+            "id": model, "capabilities": { "audio_input": true }, "pricing": pricing, "supported_parameters": { "parameters": parameters }
+        }] });
+        for (source, field) in [("text", "text"), ("choice", "options")] {
+            let provider = provider();
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(catalog.clone());
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Describe" })),
+                node("voice", source, json!({ field: silence(limit + 1, 100) })),
+                step("lipsync", json!({ "model": model })),
+            ], &["voice.text > n.audio"]);
+            let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput), "{model} {source}: {error}");
+            assert!(error.message.contains(&format!("takes up to {limit} s")), "{error}");
+            assert!(provider.requests().is_empty(), "{model} {source}");
+        }
+    }
+}
+
+#[test]
 fn an_avatar_recording_that_no_request_can_carry_is_refused_with_the_seconds_that_fit() {
     let clip = silence(60, 48_000);
     assert!(clip.len() > 4_613_734);

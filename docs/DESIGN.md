@@ -181,7 +181,7 @@ Source, by task:
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `asset_design` | Check design settings, compatible plans and the Art Director brief before a paid step runs |
-| `game_networks` | Validate local collision, effects and steering settings and write recipes that Game reads separately from media |
+| `game_networks`, `game_networks/` | Validate behavior recipes, check Train Network records and count the saved and wired network slots in a Game before a writer starts |
 | `motion_director`, `motion-director.txt`, `motion_diff` | [Motion director](SPEC-motion-diff.md) sends one chat request, then applies the reply to one file in memory |
 | `motion_plan`, `motion` | Validate animation and transition plans, sprite pairs, particle settings and the end word before a run |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
@@ -189,6 +189,7 @@ Source, by task:
 | `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
 | `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `model3d_request`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs, and what a 3D model is given; custom endpoints |
 | `reply`, `transcript`, `model3d_result`, `result_files`, `missing_outputs`, `picture_sets` | What comes back: which value in an answer is a link and what a chat model said, lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
+| `video_reference/` | Select the MAGIXX job or PixVerse provider. Check its media, options and prompt before a request |
 | `video_reference`, `video_jobs`, `shot_list`, `wording` | What a video model takes besides its picture or clip, and which job it does: how a portrait that talks, new lips and a film from a layout are asked for, and a list of shots in place of the prompt; what the English texts of the catalog say about that |
 | `paid_parts`, `parts_folder` | [Paid parts](SPEC-engine.md#paid-parts): sends them one after another, and keeps them in memory or in a folder until the step has its result |
 | `speech_parts`, `long_recording`, `fitted_sound`, `linked_sound`, `sound_limit` | Where a long text and a long recording are cut and how the answers become one, smaller copies of sounds that share a request, the steps Split song and Sound for video, and the longest sound that a video model takes |

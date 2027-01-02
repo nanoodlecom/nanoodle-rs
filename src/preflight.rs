@@ -36,8 +36,8 @@ use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
-use crate::video_jobs::needs_video_list;
-use crate::video_reference::JSON_PORTS;
+use crate::video_jobs::{fabric_versions, needs_video_list, speaker_option, FABRIC, MAGIXX};
+use crate::video_reference::{JSON_PORTS, PIXVERSE_V7};
 use crate::wires::{always_emits, conditional_nodes, foreign_writers, Known};
 use crate::{cat_item, lettering, local_media, run_only_if, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -262,6 +262,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, clients: &ModelClients, supplied: Suppl
     let (tools, films, sounds) = plan.check_requirements(clients)?;
     plan.check_avatar_sounds(&supplied_nodes)?;
     check_tools(tools)?;
+    plan.check_saved_games()?;
     for Film { node, fields, wired } in films {
         local_media::film::check_lettering(fields, wired).map_err(|e| e.at_node(node))?;
     }
@@ -761,6 +762,8 @@ impl Plan<'_> {
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {
             looks_ahead || may_misread(node, &link.to_port) || is_blank_text(&link.to_port)
+                // PixVerse V7 on fal counts the prompt in UTF-8 bytes.
+                || link.to_port == "prompt" && matches!(node.ty.as_str(), "tvideo" | "ivideo") && self.model(index).as_deref() == Some(PIXVERSE_V7)
         }).collect();
         let mut brought = brought_fields(node, &early, &text_of, self.defaults)?;
         if brought.contains_key("frames") {
@@ -775,8 +778,8 @@ impl Plan<'_> {
     fn settle(&self, index: usize, catalog: Option<&Value>, is_last: bool) -> Result<Settled<'_>> {
         let node = &*self.nodes[index];
         let (fields, text_of) = (self.wires_into(index, true), |link: &Link| self.sure_text(link));
-        let brought = self.brings_early(index, &fields)?;
-        let stored = with_changes(node, brought.clone());
+        let mut brought = self.brings_early(index, &fields)?;
+        let mut stored = with_changes(node, brought.clone());
         let is_unlisted = self.list_for(index, &stored, &fields, catalog).is_some();
         // A long recording can ask for the list even though Qwen's only language is known.
         let model = self.model(index);
@@ -785,6 +788,23 @@ impl Plan<'_> {
         }
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
+        // A writer of the whole object can replace every saved option,
+        // but an independent wire can still fix a provider, version or voice count.
+        let fabric = node.ty == "lipsync" && catalog.and_then(|catalog| cat_item(catalog, "video", model.as_deref()?))
+            .and_then(|row| fabric_versions(&node.ty, row)).is_some();
+        let portrait = if fabric {
+            Some(("version", "modelOpts.version"))
+        } else {
+            model.as_deref().and_then(|id| speaker_option(&node.ty, id))
+        };
+        let individual = if model.as_deref() == Some(PIXVERSE_V7) && matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
+            Some(("provider", "modelOpts.provider"))
+        } else {
+            portrait
+        };
+        if individual.is_some() && brought_to("modelOpts", &fields, &text_of) == Brought::Later {
+            stored.to_mut().fields.shift_remove("modelOpts");
+        }
         let (planned, known) = match model.filter(|_| !is_waiting) {
             Some(model) => planned_settings(&stored, &model, &fields, &|link| self.setting_text(link), catalog)?,
             None => (Cow::Borrowed(stored.as_ref()), Vec::new()),
@@ -792,8 +812,20 @@ impl Plan<'_> {
         let is_open = |field: &&str| {
             !brought.contains_key(*field) && !known.contains(field) && brought_to(field, &fields, &text_of) != Brought::Nothing
         };
-        let later = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
+        let mut later: Vec<_> = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
+        if let Some((_, port)) = portrait.filter(|(_, port)| later.contains(&"modelOpts") && !known.contains(port) && !later.contains(port)) {
+            later.push(port);
+        }
         // A wire into the whole modelOpts object wins over saved settings.
+        // As at execution, the individual wire applies last.
+        if let Some(((key, _), options)) = individual.filter(|(_, port)| known.contains(port)).zip(brought.get_mut("modelOpts")) {
+            let mut all = model_opts(&stored);
+            all.shift_remove(key);
+            if let Some(value) = planned.fields.get("modelOpts").and_then(|opts| opts.get(key)) {
+                all.insert(key.into(), value.clone());
+            }
+            *options = Some(all.into());
+        }
         let node = match planned {
             Cow::Borrowed(_) => stored,
             Cow::Owned(planned) if brought.is_empty() => Cow::Owned(planned),
@@ -862,6 +894,50 @@ impl Plan<'_> {
         links.chain(sound).try_for_each(|link| users.check_written(&link))
     }
 
+    /// A successful Train Network step fills a slot even before its output
+    /// exists. On these data ports Text keeps spaces, even when optional.
+    fn trained_input<'a>(&'a self, index: usize, link: &'a Link) -> Option<(&'a str, Option<&'a str>)> {
+        if !crate::game_networks::trained::accepts(&self.nodes[index].ty, &link.to_port) || !self.is_sure(link) {
+            return None;
+        }
+        let source = self.wiring.source(link);
+        let text = match self.nodes[source].ty.as_str() {
+            "trainnet" => None,
+            "text" if !self.is_pending(source, "text") => Some(self.nodes[source].fields.get("text")?.as_str()?),
+            _ => return None,
+        };
+        Some((&link.to_port, text))
+    }
+
+    /// Only a known, nonempty game wire replaces the saved page. When it
+    /// could come from another step or branch, wait for the maker itself.
+    fn known_game(&self, index: usize) -> Option<Cow<'_, str>> {
+        let mut wires = self.wires(index).filter(|link| link.to_port == "game");
+        let wired = match (wires.next(), wires.next()) {
+            (None, _) => None,
+            (Some(link), None) if self.is_sure(link) => match self.sure_text(link) {
+                Brought::Text(text) => Some(Cow::Owned(text)),
+                Brought::Nothing => None,
+                Brought::Later => Some(Cow::Borrowed(self.held(link)?)),
+            },
+            _ => return None,
+        };
+        wired.filter(|text| !js_trim(text).is_empty()).or_else(|| Some(Cow::Borrowed(self.nodes[index].fields.get("game")?.as_str()?)))
+    }
+
+    /// Run once after tool checks, even if we still have to get a model list.
+    fn check_saved_games(&self) -> Result<()> {
+        for (index, node) in self.nodes.iter().enumerate().filter(|(i, n)| self.certain[*i] && n.ty == "game") {
+            let ports: Vec<_> = self.wires(index).filter_map(|link| self.trained_input(index, link))
+                .filter_map(|(port, text)| (text != Some("")).then_some(port)).collect();
+            if ports.is_empty() { continue; }
+            if let Some(start) = self.known_game(index) {
+                crate::makers::check_game_networks(js_trim(&start), &ports).map_err(|e| e.at_node(&node.id))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Check what each certain step needs. Returns the programs it takes, the
     /// films that only the page can check, and the steps with sounds that have
     /// to be measured.
@@ -897,19 +973,35 @@ impl Plan<'_> {
             // Data ports count as filled: only the run can tell what they
             // carry. One port with several suppliers counts once.
             let wires = self.wires_into(index, false);
+            if matches!(node.ty.as_str(), "game" | "trainnet") {
+                let known = wires.iter().filter_map(|link| self.trained_input(index, link));
+                crate::game_networks::trained::check(&node.ty, known).map_err(at_node)?;
+            }
             let mut ports: Vec<(&str, bool, Option<Cow<str>>)> = Vec::new();
             // A text where a file belongs.
             let as_file = |link: &Link| self.sure_text(link).text().filter(|_| is_media_port(&link.to_port)).map(|text| js_trim(&text).to_owned());
+            let magixx = matches!(own.ty.as_str(), "tvideo" | "ivideo" | "vedit") && model_of(own) == MAGIXX;
+            let checks_recording = own.ty == "lipsync" && matches!(model_of(own).as_str(),
+                FABRIC | "heygen/avatar-6" | "heygen/avatar-6/turbo" | "pixverse/music-video/vibemv" | "pruna-ai/p-video-2-pro/text-to-video"
+                | "davinci-magihuman" | "lightricks/ltx-2.5/fast" | "lightricks/ltx-2.5/pro"
+            );
             for link in &wires {
+                let file = as_file(link);
+                let filled = self.brings(link) && file.as_ref().is_none_or(|text| !text.is_empty());
                 let held = match node.ty.as_str() {
                     "split" | "compare" => match self.sure_text(link) {
                         Brought::Later => None,
                         text => Some(text.text().unwrap_or_default().into()),
                     },
                     "music" => brought_to(&link.to_port, &wires, &|link| self.sure_text(link)).text().map(Cow::Owned),
+                    // A reference link from Text is known before a paid step writes the prompt.
+                    _ if magixx && link.to_port.starts_with("ref") && file.is_some() => file.map(Cow::Owned),
+                    // Check an inline recording from Text or Choice like an upload.
+                    // The catalog supplies the audio limit, if any. Never open links here.
+                    _ if checks_recording && link.to_port == "audio" && file.as_deref().is_some_and(|text| has_prefix(text, "data:")) => file.map(Cow::Owned),
                     _ => self.held(link).map(Cow::Borrowed),
                 };
-                let port = (link.to_port.as_str(), self.brings(link) && as_file(link).is_none_or(|text| !text.is_empty()), held);
+                let port = (link.to_port.as_str(), filled, held);
                 match ports.iter_mut().find(|(name, ..)| *name == link.to_port) {
                     Some(known) => *known = port,
                     None => ports.push(port),
@@ -1100,4 +1192,24 @@ fn check_tools(tools: Vec<NeededTool>) -> Result<()> {
 /// The author chose to go on without this step when it fails.
 pub(crate) fn skips_failure(node: &Node) -> bool {
     node.fields.get("onError").and_then(Value::as_str) == Some("skip")
+}
+
+#[test]
+fn saved_game_waits_for_an_uncertain_replacement() {
+    let page = |source: &str, text: &str, certain: bool| {
+        let graph = crate::graph::from_value(serde_json::json!({
+            "nodes": [
+                {"id":"p", "type":source, "fields":{"text":text}},
+                {"id":"g", "type":"game", "fields":{"game":"<saved>"}},
+            ],
+            "links":[{"from":{"node":"p","port":"text"},"to":{"node":"g","port":"game"}}],
+        })).unwrap();
+        let mut plan = Plan::unchecked(&graph);
+        plan.certain[0] = certain;
+        plan.known_game(1).map(Cow::into_owned)
+    };
+    assert_eq!(page("text", "data:text/html,new", true).as_deref(), Some("data:text/html,new"));
+    assert_eq!(page("text", "   ", true).as_deref(), Some("<saved>"));
+    assert_eq!(page("llm", "", true), None);
+    assert_eq!(page("text", "data:text/html,new", false), None);
 }

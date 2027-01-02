@@ -161,3 +161,635 @@ fn a_picture_the_catalog_rules_out_is_refused_before_paying() {
         assert_eq!((&body["imageDataUrl"], warnings), (&Value::Null, 1));
     }
 }
+
+const FABRIC: &str = "veed-fabric-1.0";
+
+fn fabric() -> Value {
+    video(json!({
+        "id": FABRIC, "architecture": { "input_modalities": ["image", "audio"] },
+        "capabilities": { "audio_input": true, "image_to_video": true },
+        "supported_parameters": { "parameters": {
+            "version": { "type": "select", "default": "1.0", "options": [{ "value": "1.0" }, { "value": "2.0" }] },
+            "resolution": { "type": "select", "default": "480p", "options": [
+                { "value": "480p" }, { "value": "720p" }, { "value": "1080p" }, { "value": "2k" }
+            ] }
+        } },
+        "pricing": { "default_version": "1.0", "versions": {
+            "1.0": { "default_resolution": "480p", "per_second_by_resolution": { "480p": 0.1, "720p": 0.2 } },
+            "2.0": { "default_resolution": "720p", "per_second_by_resolution": { "720p": 0.12, "1080p": 0.18, "2k": 0.3 } }
+        } }
+    }))
+}
+
+#[test]
+fn fabric_uses_the_selected_versions_default_and_keeps_explicit_settings() {
+    let wires = [("image", PIC), ("audio", SOUND)];
+    for (fields, expected, warnings) in [
+        (json!({}), "480p", 0),
+        (json!({ "modelOpts": { "version": "2.0" } }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": null }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": "" }), "720p", 0),
+        (json!({ "modelOpts": { "version": "2.0" }, "resolution": "8k" }), "720p", 1),
+        (json!({ "modelOpts": { "version": "2.0", "resolution": "1080p" } }), "1080p", 0),
+        (json!({ "modelOpts": { "version": "2.0", "resolution": "480p" }, "resolution": "2k" }), "2k", 1),
+    ] {
+        let mut step = node("n", "lipsync", fields);
+        step["fields"]["model"] = FABRIC.into();
+        let (body, count) = sent(fabric(), &step, &wires);
+        assert_eq!((&body["resolution"], count), (&json!(expected), warnings), "{step}");
+        assert_eq!(body.get("version"), step["fields"]["modelOpts"].get("version"));
+    }
+    let step = node("n", "lipsync", json!({ "model": FABRIC, "modelOpts": { "version": "2.0" } }));
+    let mut older = fabric();
+    older["video"][0]["pricing"] = json!({});
+    assert_eq!(sent(older, &step, &wires).0["resolution"], "480p");
+}
+
+#[test]
+fn unsupported_fabric_settings_stop_before_the_first_paid_step() {
+    let version = "Choose a listed Fabric version.";
+    let resolution = "Choose a resolution supported by this Fabric version.";
+    for (options, size, reason) in [
+        (json!({ "version": "3.0" }), "", version),
+        (json!({ "version": 2 }), "", version),
+        (json!({ "version": null }), "", version),
+        (json!({ "version": "" }), "", version),
+        (json!({ "version": "2.0" }), "480p", resolution),
+        (json!({ "version": "1.0" }), "1080p", resolution),
+        (json!({}), "2k", resolution),
+        (json!({ "version": "2.0", "resolution": "8k" }), "", resolution),
+    ] {
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(fabric());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Describe" })),
+            node("photo", "text", json!({ "text": PIC })),
+            node("speech", "text", json!({ "text": SOUND })),
+            node("n", "lipsync", json!({ "model": FABRIC, "modelOpts": options, "resolution": size })),
+        ], &["writer.text > n.prompt", "photo.text > n.image", "speech.text > n.audio"]);
+        let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::InvalidSetting), "{options} {size}: {error}");
+        assert!(error.message.contains(reason), "{error}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
+#[test]
+fn fabric_version_wire_wins_over_both_known_and_pending_options() {
+    for source in ["fixed", "writer"] {
+        for (version, options, accepted) in [("1.0", "2.0", true), ("2.0", "1.0", false)] {
+            let text = json!({ "version": options }).to_string();
+            let provider = video_writer(&text);
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(fabric());
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+                node("fixed", "text", json!({ "text": text })),
+                node("version", "text", json!({ "text": version })),
+                node("photo", "text", json!({ "text": PIC })),
+                node("voice", "text", json!({ "text": SOUND })),
+                node("n", "lipsync", json!({ "model": FABRIC, "resolution": "480p" })),
+            ], &[&format!("{source}.text > n.modelOpts"), "version.text > n.modelOpts.version", "photo.text > n.image", "voice.text > n.audio"]);
+            let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+            if accepted {
+                result.unwrap();
+                let submit = provider.requests().into_iter().find(|r| r.path == "/api/generate-video").unwrap();
+                assert_eq!(submit.body["version"], version);
+            } else {
+                assert_eq!(result.unwrap_err().code, Some(ErrorCode::InvalidSetting));
+                assert!(provider.requests().is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_speaker_wire_wins_over_saved_known_and_pending_options() {
+    for (id, key, pair) in [("longcat-avatar-1.6", "generation_mode", "multi"), ("infinitetalk", "people", "two")] {
+        let catalog = video(json!({
+            "id": id, "capabilities": { "image_to_video": true, "audio_input": true },
+            "supported_parameters": { "parameters": {
+                key: { "type": "select", "default": "single", "options": [{ "value": "single" }, { "value": pair }] },
+                "left_audio": { "type": "string" }, "right_audio": { "type": "string" }
+            } }
+        }));
+        for source in ["saved", "fixed", "writer"] {
+            for (selected, second, saved_pair) in [("single", false, false), ("single", true, false), (pair, true, false), (pair, false, false), (pair, false, true)] {
+                let mut other = json!({ key: if selected == pair { "single" } else { pair } });
+                if saved_pair {
+                    other["left_audio"] = "https://files.example.test/left.wav".into();
+                    other["right_audio"] = "https://files.example.test/right.wav".into();
+                }
+                let provider = video_writer(&other.to_string());
+                let mut ctx = provider.ctx();
+                ctx.catalog = Some(catalog.clone());
+                let speaker = format!("speaker.text > n.modelOpts.{key}");
+                let options = format!("{source}.text > n.modelOpts");
+                let mut links = vec!["photo.text > n.image", "left.text > n.audio", &speaker];
+                if second {
+                    links.push("right.text > n.audio2");
+                }
+                if source != "saved" {
+                    links.push(&options);
+                }
+                let workflow = graph(&[
+                    node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+                    node("fixed", "text", json!({ "text": other.to_string() })),
+                    node("speaker", "text", json!({ "text": selected })),
+                    node("photo", "text", json!({ "text": PIC })),
+                    node("left", "text", json!({ "text": VOICE })),
+                    node("right", "text", json!({ "text": "https://files.example.test/second.wav" })),
+                    node("n", "lipsync", json!({ "model": id, "modelOpts": if source == "saved" { other.clone() } else { json!({}) } })),
+                ], &links);
+                let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+                let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+                if (selected == pair) != (second || saved_pair) {
+                    let code = if second { ErrorCode::UnsupportedModelInput } else { ErrorCode::MissingInput };
+                    assert_eq!(result.unwrap_err().code, Some(code));
+                    // Only a pending object can still supply both saved voices.
+                    assert_eq!(posts.len(), usize::from(!second && source == "writer"), "{id} {selected} {source}");
+                    assert!(posts.iter().all(|r| r.path == "/api/v1/chat/completions"));
+                } else {
+                    result.unwrap();
+                    let body = &posts.iter().find(|r| r.path == "/api/generate-video").unwrap().body;
+                    assert_eq!(body[key], selected);
+                    if second {
+                        assert_eq!(body["left_audio"], VOICE);
+                        assert_eq!(body["right_audio"], "https://files.example.test/second.wav");
+                    } else {
+                        assert_eq!(body["audioUrl"], VOICE);
+                    }
+                    if saved_pair {
+                        assert_eq!(body["left_audio"], other["left_audio"]);
+                        assert_eq!(body["right_audio"], other["right_audio"]);
+                    }
+                }
+            }
+        }
+    }
+}
+
+const MAGIXX: &str = "wavespeed-ai/magixx";
+const VOICE: &str = "https://files.example.test/narration.wav";
+const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";
+
+/// The settings and aliases of the MAGIXX catalog row. Its mode restrictions
+/// are written in the descriptions, not in showWhen.
+fn magixx() -> Value {
+    let choices = |values: &[&str]| values.iter().map(|value| json!({ "value": value })).collect::<Vec<_>>();
+    video(json!({
+        "id": MAGIXX, "architecture": { "modality": "text+image+video+audio->video" },
+        "capabilities": { "text_to_video": true, "image_to_video": true, "video_to_video": true },
+        "supported_parameters": { "max_prompt_characters": 15000,
+            "prompt_length": { "status": "known", "unit": "utf16_code_units", "trim_whitespace": true },
+            "parameters": {
+            "mode": { "type": "string", "default": "auto", "options": choices(&[
+                "auto", "text-to-video", "image-to-video", "reference-to-video", "video-edit", "video-extend"
+            ]) },
+            "task": { "type": "string", "options": choices(&["generate", "edit", "extend"]) },
+            "aspect_ratio": { "type": "string", "default": "", "options": choices(&["", "16:9", "1:1", "4:3"]) },
+            "duration": { "type": "integer", "min": 4, "max": 30, "default": 5 },
+            "resolution": { "type": "string", "default": "720p", "options": choices(&["360p", "720p", "4k"]) },
+            "generate_audio": { "type": "boolean", "aliases": ["generateAudio"], "default": true },
+            "seed": { "type": "integer", "min": -1, "max": 2147483647, "default": -1 },
+            "prompt": { "type": "string", "required": true },
+            "imageUrl": { "type": "string", "aliases": ["image", "image_url", "imageDataUrl"] },
+            "lastImageUrl": { "type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"] },
+            "videoUrl": { "type": "string", "aliases": ["video", "video_url", "videoDataUrl"] },
+            "reference_images": { "type": "array", "max_items": 10, "aliases": ["referenceImages", "images"] },
+            "reference_videos": { "type": "array", "max_items": 3, "aliases": ["referenceVideos", "videos"],
+                "description": "HTTPS video URLs or uploaded videos" },
+            "reference_audios": { "type": "array", "max_items": 3, "aliases": ["referenceAudios", "audios"],
+                "description": "HTTPS audio URLs" }
+        } }
+    }))
+}
+
+fn magixx_step(ty: &str, options: Value) -> Value {
+    node("n", ty, json!({ "model": MAGIXX, "prompt": "Scene", "modelOpts": options }))
+}
+
+#[test]
+fn magixx_uses_the_source_shape_and_only_an_extension_gets_a_length() {
+    let mut edit = magixx_step("vedit", json!({
+        "mode": "auto", "video_url": CLIP, "duration": 15, "seconds": 12, "aspect_ratio": "4:3", "aspect": "4:3", "generateAudio": "Off", "seed": "0"
+    }));
+    edit["fields"]["aspect"] = "1:1".into();
+    edit["fields"]["duration"] = 30.into();
+    edit["fields"]["resolution"] = "4k".into();
+    let (body, _) = sent(magixx(), &edit, &[("video", MOVIE), ("ref", PIC)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "video-edit", "resolution": "4k",
+        "videoDataUrl": MOVIE, "reference_images": [PIC], "generate_audio": false, "seed": 0
+    }));
+    edit["fields"]["modelOpts"] = json!({ "task": "extend", "audios": [VOICE], "aspect_ratio": "4:3" });
+    let (body, _) = sent(magixx(), &edit, &[("video", CLIP)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "video-extend", "task": "extend", "resolution": "4k",
+        "duration": 30, "videoUrl": CLIP, "reference_audios": [VOICE]
+    }));
+}
+
+#[test]
+fn magixx_counts_the_first_frame_and_wires_replace_saved_media_under_any_alias() {
+    let mut still = magixx_step("ivideo", json!({
+        "model": "old", "prompt": "old", "image_url": "old", "referenceImages": vec![PIC; 9], "referenceVideos": ["old"],
+        "audios": ["old"], "generate_audio": false, "generateAudio": true, "seed": "2147483647"
+    }));
+    let (body, _) = sent(magixx(), &still, &[("image", PIC), ("refvideo2", MOVIE), ("refvideo", CLIP), ("refaudio", VOICE)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "reference-to-video", "resolution": "720p", "duration": "5",
+        "imageDataUrl": PIC, "reference_images": vec![PIC; 9], "reference_videos": [CLIP, MOVIE], "reference_audios": [VOICE],
+        "generate_audio": false, "seed": 2147483647
+    }));
+    still["fields"]["modelOpts"] = json!({ "mode": "reference-to-video" });
+    let (body, _) = sent(magixx(), &still, &[("image", PIC)]);
+    assert_eq!(body["imageDataUrl"], PIC);
+    assert!(body.get("reference_images").is_none());
+    still["fields"]["modelOpts"] = json!({ "end_image": PIC });
+    let (body, _) = sent(magixx(), &still, &[("image", PIC)]);
+    assert_eq!(body["lastImageUrl"], PIC);
+}
+
+#[test]
+fn magixx_refuses_invalid_saved_options_before_a_submit() {
+    use ErrorCode::{InvalidInput, InvalidSetting, MissingInput, UnsupportedModelInput};
+    for (ty, options, code) in [
+        ("lipsync", json!({}), InvalidSetting),
+        ("vedit", json!({ "mode": "video-edit", "task": "extend" }), InvalidSetting),
+        ("vedit", json!({ "mode": "reference-to-video" }), InvalidSetting),
+        ("vedit", json!({ "referenceAudios": [VOICE] }), UnsupportedModelInput),
+        ("vedit", json!({ "task": "extend", "videos": [CLIP] }), UnsupportedModelInput),
+        ("tvideo", json!({ "task": "edit" }), InvalidSetting),
+        ("tvideo", json!({ "mode": "reference-to-video" }), MissingInput),
+        ("tvideo", json!({ "mode": "text-to-video", "images": [PIC] }), UnsupportedModelInput),
+        ("tvideo", json!({ "videoDataUrl": MOVIE }), UnsupportedModelInput),
+        ("ivideo", json!({ "audios": [VOICE], "end_image": PIC }), UnsupportedModelInput),
+        ("ivideo", json!({ "images": vec![PIC; 10] }), InvalidSetting),
+        ("tvideo", json!({ "referenceVideos": vec![CLIP; 4] }), InvalidSetting),
+        ("tvideo", json!({ "reference_images": PIC }), InvalidSetting),
+        ("tvideo", json!({ "reference_images": [PIC, "  "] }), InvalidSetting),
+        ("tvideo", json!({ "reference_videos": [null] }), InvalidSetting),
+        ("tvideo", json!({ "reference_audios": [VOICE, SOUND] }), InvalidInput),
+        ("tvideo", json!({ "reference_audios": ["https://localhost/test.wav"] }), InvalidInput),
+        ("tvideo", json!({ "images": ["https://name:pass@files.example.test/pic.png"] }), InvalidInput),
+        ("tvideo", json!({ "reference_videos": ["data:video/mp4;base64,"] }), InvalidInput),
+        ("tvideo", json!({ "reference_videos": ["http://cdn.example.test/clip.mp4"] }), InvalidInput),
+        ("tvideo", json!({ "seed": -2 }), InvalidSetting),
+        ("tvideo", json!({ "seed": "1.5" }), InvalidSetting),
+        ("tvideo", json!({ "seed": true }), InvalidSetting),
+        ("tvideo", json!({ "generateAudio": "sometimes" }), InvalidSetting),
+    ] {
+        let provider = provider();
+        let wires = match ty {
+            "lipsync" => &[("image", PIC), ("audio", SOUND)][..],
+            "vedit" => &[("video", CLIP)],
+            "ivideo" => &[("image", PIC)],
+            _ => &[],
+        };
+        let failure = run(&provider, magixx(), &magixx_step(ty, options.clone()), wires).unwrap_err();
+        assert_eq!(failure.code, Some(code), "{ty} {options}: {failure}");
+        assert!(provider.requests().is_empty(), "{ty} {options}");
+    }
+}
+
+#[test]
+fn magixx_checks_reference_links_before_a_prompt_is_written() {
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(magixx());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Describe the scene" })),
+        node("clip", "text", json!({ "text": CLIP })),
+        node("a", "text", json!({ "text": VOICE })),
+        node("b", "text", json!({ "text": "http://cdn.example.test/sound.wav" })),
+        magixx_step("vedit", json!({ "task": "extend" })),
+    ], &["writer.text > n.prompt", "clip.text > n.video", "a.text > n.refaudio", "b.text > n.refaudio2"]);
+    let failure = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::InvalidInput), "{failure}");
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn magixx_requires_its_row_but_legacy_magi_does_not() {
+    let provider = provider();
+    let failure = run(&provider, json!({}), &magixx_step("tvideo", json!({})), &[]).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{failure}");
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!((&*requests[0].method, &*requests[0].path), ("GET", "/api/v1/video-models"));
+    for legacy in ["sand-ai/magi-2", "sand-ai/magi-2.5"] {
+        let old = node("n", "tvideo", json!({ "model": legacy, "prompt": "Scene", "duration": "8" }));
+        let (body, _) = sent(json!({}), &old, &[]);
+        assert_eq!(body, json!({ "model": legacy, "prompt": "Scene", "duration": "8" }));
+    }
+}
+
+#[test]
+fn magixx_counts_trimmed_utf16_units_without_splitting_a_character() {
+    let mut scene = magixx_step("tvideo", json!({}));
+    let start = "a".repeat(14998);
+    let fits = format!("{start}🌄");
+    for (prompt, expected, trim) in [
+        (format!("   {fits}   "), fits.clone(), None),
+        (format!("   {fits}!"), fits.clone(), Some((15004, 15000, 15000))),
+        (format!("{start}x🌄"), format!("{start}x"), Some((15001, 14999, 15000))),
+    ] {
+        scene["fields"]["prompt"] = prompt.into();
+        let provider = provider();
+        let result = run(&provider, magixx(), &scene, &[]).unwrap();
+        assert_eq!(result.prompt_trims.first().map(|t| (t.from, t.to, t.cap)), trim);
+        assert_eq!(provider.requests()[0].body["prompt"], expected);
+    }
+    let mut catalog = magixx();
+    catalog["video"][0]["supported_parameters"]["prompt_length"]["unit"] = "tokens".into();
+    let (body, _) = sent(catalog, &scene, &[]);
+    assert_eq!(body["prompt"], scene["fields"]["prompt"]);
+}
+
+#[test]
+fn magixx_rechecks_a_link_that_is_only_known_at_run_time() {
+    let provider = Provider::start(|_| json!({
+        "choices": [{ "message": { "content": "https://user@files.example.test/song.wav" } }]
+    }));
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(magixx());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Give me the sound link" })),
+        magixx_step("tvideo", json!({})),
+    ], &["writer.text > n.refaudio"]);
+    let failure = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::InvalidInput), "{failure}");
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "/api/v1/chat/completions");
+}
+
+#[test]
+fn incompatible_video_inputs_stop_the_run_even_before_a_model_writes_the_options() {
+    let sync = video(json!({
+        "architecture": { "modality": "video+audio->video" },
+        "capabilities": { "video_to_video": true, "image_to_video": false, "audio_input": true }
+    }));
+    let text = video(json!({
+        "architecture": { "modality": "text->video" },
+        "capabilities": { "text_to_video": true, "image_to_video": false, "audio_input": false, "video_to_video": false }
+    }));
+    for (ty, catalog, why) in [
+        ("lipsync", sync.clone(), "This model needs a video. Use it on the Video edit step."),
+        ("lipsync", video(json!({
+            "architecture": { "modality": "text+image+video->video" }, "capabilities": { "video_to_video": true },
+            "supported_parameters": { "parameters": { "videoUrl": { "required": true } } }
+        })), "This model needs a video. Use it on the Video edit step."),
+        ("ivideo", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+        ("lipsync", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+        ("vedit", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+    ] {
+        for pending in [false, true] {
+            let provider = provider();
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(catalog.clone());
+            let mut wires = match ty {
+                "vedit" => vec!["clip.text > n.video"],
+                "lipsync" => vec!["photo.text > n.image", "voice.text > n.audio"],
+                _ => vec!["photo.text > n.image"],
+            };
+            if pending {
+                wires.push("writer.text > n.modelOpts");
+            }
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose video settings" })),
+                node("photo", "text", json!({ "text": PIC })), node("voice", "text", json!({ "text": SOUND })),
+                node("clip", "text", json!({ "text": CLIP })), step(ty),
+            ], &wires);
+            let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput), "{ty} {pending}: {error}");
+            assert!(error.message.contains(why), "{error}");
+            assert!(provider.requests().is_empty());
+        }
+    }
+    let (body, _) = sent(sync, &step("vedit"), &[("video", CLIP), ("audio", SOUND)]);
+    assert_eq!(body["videoUrl"], CLIP);
+    assert_eq!(body["audioDataUrl"], SOUND);
+    let (body, _) = sent(text, &step("tvideo"), &[]);
+    assert_eq!(body["prompt"], "p");
+}
+
+#[test]
+fn magixx_checks_what_a_wire_to_the_options_cannot_change() {
+    for (ty, prompt, error) in [
+        ("lipsync", "Speak", Some(ErrorCode::InvalidSetting)),
+        ("ivideo", "", Some(ErrorCode::MissingInput)),
+        ("vedit", "", Some(ErrorCode::MissingInput)),
+        ("ivideo", "", None), // both the prompt and the options arrive later
+    ] {
+        let provider = Provider::start(|request| match request.path.as_str() {
+            "/api/v1/chat/completions" => {
+                let content = if request.body["model"] == "settings" { "{}" } else { "Sunrise" };
+                json!({ "choices": [{ "message": { "content": content } }] })
+            }
+            "/api/generate-video" => json!({ "runId": "job-1" }),
+            _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+        });
+        let mut ctx = provider.ctx();
+        let mut catalog = magixx();
+        // Even a catalog with too many potential jobs to enumerate must fail early.
+        let choices: Vec<_> = (1..=501).map(|value| json!({ "value": value })).collect();
+        catalog["video"][0]["supported_parameters"]["parameters"]["people"]["options"] = choices.into();
+        ctx.catalog = Some(catalog);
+        let mut wires = vec!["writer.text > n.modelOpts"];
+        wires.push(if ty == "vedit" { "source.text > n.video" } else { "photo.text > n.image" });
+        if ty == "lipsync" {
+            wires.push("voice.text > n.audio");
+        }
+        let mut nodes = vec![
+            node("n", ty, json!({ "model": MAGIXX, "prompt": prompt })),
+            node("writer", "llm", json!({ "model": "settings", "prompt": "Choose options" })),
+            node("photo", "text", json!({ "text": PIC })), node("source", "text", json!({ "text": CLIP })),
+            node("voice", "text", json!({ "text": SOUND })),
+        ];
+        if error.is_none() {
+            nodes.push(node("scene", "llm", json!({ "model": "scene", "prompt": "Describe the scene" })));
+            wires.push("scene.text > n.prompt");
+        }
+        let result = provider.workflow(graph(&nodes, &wires)).with_ctx(ctx).run(RunOptions::new());
+        if let Some(code) = error {
+            assert_eq!(result.unwrap_err().code, Some(code), "{ty}");
+            assert!(provider.requests().is_empty(), "{ty}");
+        } else {
+            assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+            let submits: Vec<_> = provider.requests().into_iter().filter(|r| r.path == "/api/generate-video").collect();
+            assert_eq!(submits.len(), 1);
+            assert_eq!(submits[0].body["prompt"], "Sunrise");
+        }
+    }
+}
+
+const PIXVERSE: &str = "pixverse-v7";
+
+fn pixverse() -> Value {
+    video(json!({
+        "id": PIXVERSE, "supported_parameters": { "parameters": {
+            "provider": { "type": "string", "enum": ["auto", "fal"] },
+            "mode": { "type": "select", "default": "auto", "options": [
+                { "value": "auto" }, { "value": "text-to-video" }, { "value": "image-to-video" }, { "value": "reference-to-video" }
+            ] },
+            "reference_images": { "type": "array", "aliases": ["images", "image_urls", "referenceImages"] },
+            "imageUrl": { "type": "string", "aliases": ["image", "image_url", "imageDataUrl"] }
+        } }
+    }))
+}
+
+fn fal(ty: &str, mut options: Value) -> Value {
+    options["provider"] = " FAL ".into();
+    node("n", ty, json!({ "model": PIXVERSE, "prompt": "Rain", "modelOpts": options }))
+}
+
+#[test]
+fn pixverse_fal_rejects_other_inputs_even_without_the_catalog() {
+    let empty = json!({ "video": [] });
+    for key in [
+        "reference_images", "images", "referenceImages", "image_urls",
+        "reference_videos", "videos", "referenceVideos", "video_urls", "videoUrl",
+        "reference_audios", "audios", "referenceAudios", "audio_urls", "audioUrl",
+        "videoDataUrl", "audioDataUrl", "last_image",
+    ] {
+        refused(empty.clone(), &fal("tvideo", json!({ (key): [CLIP] })), &[]);
+    }
+    for options in [
+        json!({ "mode": "reference-to-video" }), json!({ "task": "edit" }), json!({ "mode": "image-to-video" }),
+        json!({ "image": [PIC] }), json!({ "image": PIC, "imageUrl": PIC }), json!({ "image": PIC, "mode": "text-to-video" }),
+    ] {
+        refused(empty.clone(), &fal("tvideo", options), &[]);
+    }
+    for (port, input) in [("ref1", PIC), ("refvideo2", CLIP), ("refaudio", VOICE), ("presenter_audio", VOICE)] {
+        refused(empty.clone(), &fal("tvideo", json!({})), &[(port, input)]);
+    }
+    for port in ["endframe", "middle1"] {
+        refused(empty.clone(), &fal("ivideo", json!({})), &[("image", PIC), (port, PIC)]);
+    }
+    refused(empty.clone(), &fal("vedit", json!({})), &[("video", CLIP)]);
+    refused(empty, &fal("lipsync", json!({})), &[("audio", SOUND), ("image", PIC)]);
+}
+
+#[test]
+fn pixverse_fal_sends_one_start_frame_and_only_the_checked_prompt() {
+    let start = fal("tvideo", json!({ "image_url": PIC, "mode": " IMAGE-TO-VIDEO ", "task": " Generate " }));
+    let (body, _) = sent(pixverse(), &start, &[]);
+    assert_eq!(body, json!({
+        "model": PIXVERSE, "prompt": "Rain", "provider": "fal", "image_url": PIC, "mode": "image-to-video", "task": "generate"
+    }));
+    let boundary = "🌟".repeat(512);
+    let mut start = fal("ivideo", json!({ "image": CLIP, "imageUrl": CLIP, "model": "old", "prompt": "stale" }));
+    start["fields"]["prompt"] = format!("{boundary}!").into();
+    let (body, _) = sent(pixverse(), &start, &[("image", PIC), ("prompt", &format!("  {boundary}  "))]);
+    assert_eq!(body, json!({ "model": PIXVERSE, "prompt": boundary, "provider": "fal", "imageDataUrl": PIC }));
+    refused(pixverse(), &start, &[("image", PIC)]);
+
+    start["fields"]["model"] = "another-model".into();
+    start["fields"]["modelOpts"] = json!({ "provider": "fal" });
+    let (body, _) = sent(json!({ "video": [] }), &start, &[("image", PIC)]);
+    assert_eq!(body["prompt"], format!("{boundary}!"));
+}
+
+#[test]
+fn pixverse_checks_static_wires_before_an_unrelated_writer() {
+    for (port, text, code) in [
+        ("prompt", format!("{}!", "🌟".repeat(512)), ErrorCode::UnsupportedModelInput),
+        ("prompt", "  ".to_owned(), ErrorCode::MissingInput),
+        ("modelOpts", json!({ "provider": "fal", "videos": [CLIP] }).to_string(), ErrorCode::UnsupportedModelInput),
+    ] {
+        let provider = provider();
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(pixverse());
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Describe a scene" })),
+            node("frame", "text", json!({ "text": PIC })), node("control", "text", json!({ "text": text })),
+            fal("ivideo", json!({})),
+        ], &["frame.text > n.image", &format!("control.text > n.{port}")]);
+        let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+        assert_eq!(error.code, Some(code), "{port}: {error}");
+        assert!(provider.requests().is_empty());
+    }
+}
+
+fn video_writer(text: &str) -> Provider {
+    let content = text.to_owned();
+    Provider::start(move |request| match request.path.as_str() {
+        "/api/v1/chat/completions" => json!({ "choices": [{ "message": { "content": content } }] }),
+        "/api/generate-video" => json!({ "runId": "job-1" }),
+        _ => json!({ "data": { "status": "COMPLETED", "output": { "video": { "url": CLIP } } } }),
+    })
+}
+
+#[test]
+fn pixverse_checks_the_final_provider_and_prompt_after_a_writer() {
+    let long = format!("{}!", "🌟".repeat(512));
+    for (port, written, saved, accepted) in [
+        ("modelOpts.provider", "auto", "fal", true), ("modelOpts.provider", "fal", "auto", false),
+        ("modelOpts", r#"{"provider":"fal"}"#, "auto", false), ("modelOpts", r#"{"provider":"auto"}"#, "fal", true),
+        ("prompt", "Rain", "fal", true), ("prompt", &long, "fal", false),
+    ] {
+        let provider = video_writer(written);
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(pixverse());
+        let link = format!("writer.text > n.{port}");
+        let mut wires = vec![link.as_str()];
+        if port != "prompt" {
+            wires.push("frame.text > n.ref1");
+        }
+        let prompt = if port == "prompt" && accepted { long.as_str() } else { "Rain" };
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("frame", "text", json!({ "text": PIC })),
+            node("n", "tvideo", json!({ "model": PIXVERSE, "prompt": prompt, "modelOpts": { "provider": saved } })),
+        ], &wires);
+        let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+        let posts: Vec<_> = provider.requests().into_iter().filter(|r| r.method == "POST").collect();
+        assert_eq!(posts.len(), 1 + usize::from(accepted), "{port} {saved}");
+        assert_eq!(posts[0].path, "/api/v1/chat/completions");
+        if accepted {
+            assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+            assert_eq!(posts[1].body["prompt"], "Rain");
+            if port != "prompt" {
+                assert_eq!(posts[1].body["provider"], "auto");
+                assert_eq!(posts[1].body["reference_images"], json!([PIC]));
+            }
+        } else {
+            assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+        }
+    }
+}
+
+#[test]
+fn pixverse_provider_wire_wins_over_both_known_and_pending_options() {
+    for pending in [false, true] {
+        for (forced, reference) in [("fal", true), ("auto", true), ("fal", false)] {
+            let provider = video_writer(r#"{"provider":"fal"}"#);
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(pixverse());
+            let options = if forced == "fal" { "auto" } else { "fal" };
+            let mut wires = vec!["provider.text > n.modelOpts.provider", if pending { "writer.text > n.modelOpts" } else { "fixed.text > n.modelOpts" }];
+            if reference {
+                wires.push("frame.text > n.ref1");
+            }
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose settings" })),
+                node("fixed", "text", json!({ "text": json!({ "provider": options }).to_string() })),
+                node("provider", "text", json!({ "text": forced })), node("frame", "text", json!({ "text": PIC })),
+                fal("tvideo", json!({ "task": "edit" })),
+            ], &wires);
+            let result = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new());
+            if forced == "fal" && reference {
+                assert_eq!(result.unwrap_err().code, Some(ErrorCode::UnsupportedModelInput));
+                assert!(provider.requests().is_empty(), "pending {pending}");
+            } else {
+                assert_eq!(result.unwrap().nodes["n"].run_id.as_deref(), Some("job-1"));
+                let submit = provider.requests().into_iter().find(|r| r.path == "/api/generate-video").unwrap();
+                assert_eq!(submit.body["provider"], forced);
+                assert!(submit.body.get("task").is_none());
+            }
+        }
+    }
+}

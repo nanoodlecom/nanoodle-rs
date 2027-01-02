@@ -1,0 +1,442 @@
+[
+  {
+    "name": "request-only",
+    "note": "Game accepts four saved networks, including one without the example source. Its first request describes each interface without the weights or source. The mock stops the run before playback.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "assets": {
+      "z4": {"text": "\u0000", "repeat": 4},
+      "z8": {"text": "\u0000", "repeat": 8},
+      "z16": {"text": "\u0000", "repeat": 16},
+      "z32": {"text": "\u0000", "repeat": 32},
+      "z36": {"text": "\u0000", "repeat": 36},
+      "z144": {"text": "\u0000", "repeat": 144},
+      "z256": {"text": "\u0000", "repeat": 256},
+      "tide": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Tide",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "lift", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}",
+          "source": "private-lift-recipe"
+        }
+      },
+      "dune": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Dune",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "slope", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}",
+          "source": "private-slope-recipe"
+        }
+      },
+      "reef": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Reef",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "coral", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}",
+          "source": "private-coral-recipe"
+        }
+      },
+      "gale": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "water", "type": "text", "fields": {"text": "{{text:tide}}"}},
+        {"id": "sand", "type": "text", "fields": {"text": "{{text:dune}}"}},
+        {"id": "rocks", "type": "text", "fields": {"text": "{{text:reef}}"}},
+        {"id": "air", "type": "text", "fields": {"text": "{{text:gale}}"}},
+        {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "Cross the shore", "rounds": "0"}}
+      ],
+      "links": [
+        {"id": "first", "from": {"node": "water", "port": "text"}, "to": {"node": "g", "port": "trained"}},
+        {"id": "second", "from": {"node": "sand", "port": "text"}, "to": {"node": "g", "port": "trained2"}},
+        {"id": "l3", "from": {"node": "rocks", "port": "text"}, "to": {"node": "g", "port": "trained3"}},
+        {"id": "l4", "from": {"node": "air", "port": "text"}, "to": {"node": "g", "port": "trained4"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "times": 1,
+        "status": 400,
+        "json": {"error": {"message": "Stop before playing the game."}}
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"water": "done", "sand": "done", "rocks": "done", "air": "done", "g": "error"},
+      "errors": [{"nodeId": "g", "code": "http"}],
+      "runError": {"code": "http"},
+      "requestCount": 1,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "stream": true,
+            "stream_options": {"include_usage": true},
+            "messages": [
+              {"role": "system", "content": {"$type": "string"}},
+              {
+                "role": "user",
+                "content": {
+                  "$re": "^BRIEF\\nCross the shore[\\s\\S]*kitNetwork\\.trained: \"Tide\"[\\s\\S]*lift[\\s\\S]*kitNetwork\\.trained2: \"Dune\"[\\s\\S]*slope[\\s\\S]*kitNetwork\\.trained3: \"Reef\"[\\s\\S]*coral[\\s\\S]*kitNetwork\\.trained4: \"Gale\"[\\s\\S]*wind[\\s\\S]*net\\.make\\("
+                }
+              }
+            ]
+          },
+          "bodyText": {"$not": {"$re": "A{6}|private-[a-z]+-recipe|trained-network|nanoodle-files-networks|function unpackGenerator"}}
+        }
+      ],
+      "costUsd": 0,
+      "costExact": false,
+      "outputs": {"Game": null}
+    }
+  },
+  {
+    "name": "too-many",
+    "note": "Five distinct trained ports exceed the limit even when they all use the same saved network. Refuse before the writer.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "assets": {
+      "z4": {"text": "\u0000", "repeat": 4},
+      "z8": {"text": "\u0000", "repeat": 8},
+      "z16": {"text": "\u0000", "repeat": 16},
+      "z32": {"text": "\u0000", "repeat": 32},
+      "z36": {"text": "\u0000", "repeat": 36},
+      "z144": {"text": "\u0000", "repeat": 144},
+      "z256": {"text": "\u0000", "repeat": 256},
+      "tide": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Tide",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "lift", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}",
+          "source": "private-lift-recipe"
+        }
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "saved", "type": "text", "fields": {"text": "{{text:tide}}"}},
+        {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "Cross the shore", "rounds": "0"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained"}},
+        {"id": "l2", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained2"}},
+        {"id": "l3", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained3"}},
+        {"id": "l4", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained4"}},
+        {"id": "l5", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained5"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "g",
+      "runError": {"code": "invalid-input", "message": {"$contains": "A game takes at most 4 trained networks."}},
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "invalid-text",
+    "note": "Plain text on a numbered trained port cannot supply a network. Refuse before the writer.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "saved", "type": "text", "fields": {"text": "hello"}},
+        {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "Cross the shore", "rounds": "0"}}
+      ],
+      "links": [{"id": "l2", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained2"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "g",
+      "runError": {"code": "invalid-input", "message": {"$contains": "not a network from Train Network"}},
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "source-needed-for-edit",
+    "note": "The source-free Gale record used by Game cannot be edited. Train Network must refuse it before the writer.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "saved", "type": "text", "fields": {"text": "{{text:gale}}"}},
+        {"id": "t", "type": "trainnet", "name": "Floor", "fields": {"model": "m", "prompt": "Steeper slopes"}}
+      ],
+      "links": [{"id": "l2", "from": {"node": "saved", "port": "text"}, "to": {"node": "t", "port": "network"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "t",
+      "runError": {"code": "invalid-input", "message": {"$contains": "not a network from Train Network"}},
+      "requestCount": 0
+    },
+    "assets": {
+      "z4": {"text": "\u0000", "repeat": 4},
+      "z8": {"text": "\u0000", "repeat": 8},
+      "z16": {"text": "\u0000", "repeat": 16},
+      "z32": {"text": "\u0000", "repeat": 32},
+      "z36": {"text": "\u0000", "repeat": 36},
+      "z144": {"text": "\u0000", "repeat": 144},
+      "z256": {"text": "\u0000", "repeat": 256},
+      "gale": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      }
+    }
+  },
+  {
+    "name": "saved-plus-one",
+    "note": "The saved page holds just the four network records and file markers. Wiring a fifth network must stop the unrelated writer. There is no game code to play.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "assets": {
+      "z4": {"text": "\u0000", "repeat": 4},
+      "z8": {"text": "\u0000", "repeat": 8},
+      "z16": {"text": "\u0000", "repeat": 16},
+      "z32": {"text": "\u0000", "repeat": 32},
+      "z36": {"text": "\u0000", "repeat": 36},
+      "z144": {"text": "\u0000", "repeat": 144},
+      "z256": {"text": "\u0000", "repeat": 256},
+      "gale": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      },
+      "stored": {
+        "json": {
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      },
+      "page": {
+        "text": "<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\"><script id=\"nanoodle-files\">window.art={};</script><script id=\"nanoodle-files-networks\">window.kitNetwork=(()=>{const settings={};const trained={\"trained\":{{text:stored}},\"trained2\":{{text:stored}},\"trained3\":{{text:stored}},\"trained4\":{{text:stored}}};})();</script>"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "saved", "type": "text", "fields": {"text": "{{text:gale}}"}},
+        {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "Cross the shore", "rounds": "0", "game": "{{text:page}}"}}
+      ],
+      "links": [{"id": "l5", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained5"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "g",
+      "runError": {"code": "invalid-input", "message": {"$contains": "A game takes at most 4 trained networks."}},
+      "requestCount": 0
+    }
+  }
+]

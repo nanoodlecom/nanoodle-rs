@@ -461,7 +461,7 @@ The longer side is the largest whole number within all limits, where a limit in 
 
 **The limit in the catalog.** Many entries of video models say how long a sound may be. A longer one, by more than 0.2 seconds, is refused with `unsupported-model-input`, and nothing is sent. That holds for `audio` and `audio2` of `tvideo`, `ivideo`, `vedit` and `lipsync` when the model gets them, not for references and not for [new lips](#new-lips-for-a-clip), which end with the clip. A file that the graph holds is refused before the run when [its bytes tell its length](#how-long-a-file-plays), and every other sound when the step has it. A link is downloaded for this. A sound that cannot be measured goes out.
 
-Only an entry with the capability `audio_input` has a limit. It is the first of these:
+For the [Avatar jobs with their own pricing rules](#pricing-a-voice-or-a-selected-length), preflight also checks a recording supplied as a data URL from a known Text or Choice input. [Fabric](#fabric-versions) uses its selected version's limit when available. For the ordinary limit, the entry needs the capability `audio_input`. Use the first applicable rule below.
 
 1. A number above 0 in `pricing`, or else in `supported_parameters`, whose key begins with `max_` or `maximum_`, has `audio` in it and ends in `seconds` or `duration`. `maximum_billable_duration` has no `audio` in it and is no limit: a longer sound works and costs no more. It is different when the entry has rates of its own for [a portrait that talks](#a-portrait-that-talks). Then `pricing.talking_avatar.max_duration`, else `maximum_billable_duration`, comes before all of this, in every step.
 2. The first length that the description of the parameter `audio`, else `audio_url`, else `audioUrl`, names.
@@ -781,7 +781,7 @@ It ends when every check holds and the model has had one look at it, or after `r
 5. A repair: the code, the report, the list, the parts and, for a model that sees, pictures of the result. The answer is a diff, or `DONE`. The kit checks again. A result with a lower score is undone, and the next request says what it broke. So is one in which a check that failed before can no longer be made: a fault that only went out of sight is no repair.
 6. As soon as no check fails, the comparison: the model goes through the list with the pictures of the request and of the result, the report, the parts, the netlist and the code. It also gets the number of parts of each kind, and what the last change took away. It says of each point `there`, `missing` or `cannot tell`, with a reason. Missing points are repaired like failed checks, and then the list is gone through again.
 
-`rounds` is the largest number of repairs: 4 when it is not set, at most 8. With 0 there is the list, the design and one comparison. A change to a wired circuit has at least one. It has a list and a comparison too, and no design. There are at most 4 comparisons, and no repair of a missing point that none is left for. `reasoningEffort` is `low` when it is not set, and `default` sends none.
+`rounds` limits the number of repairs. For Circuit, Case and Program, a blank or unreadable saved number means 4. Drop the fraction and keep the result between 0 and 8. With 0 a new circuit or case has the list, the design and one comparison. A blank `circuit` input means a new design on Circuit. Changing an existing circuit takes at least one round for the change itself. It has a list and a comparison too, and no design. There are at most 4 comparisons, and no repair of a missing point that none is left for. `reasoningEffort` is `low` when it is not set, and `default` sends none.
 
 - **How it can end.** The first line of `report` starts with one of these words. All but the first are also a warning of the run with the code `not-finished`:
 
@@ -799,7 +799,8 @@ It ends when every check holds and the model has had one look at it, or after `r
 - **Nothing is taken away to make a check hold.** The kit counts the parts of a board by kind. When a repair leaves fewer of a kind than before, the comparison has to find every point there, or the repair is undone with that reason. Parts that only serve others, such as resistors, capacitors, transistors and plugs, count only when the list names them, and only for the points that name them. When the comparison finds every point there after lights, buttons or chips went, the repair stands and the result is `NOT COMPARED`: the model that took them away is also the one that judges, so the first line names the numbers for a person to count. A repair that takes away as much as one that a comparison has already turned down is undone without asking. One of the 4 comparisons is kept for the end: when only that one is left, the repair is undone without asking. So is a repair after which more points are missing than before.
 - **What a `case` knows.** Its list comes from its own prompt and pictures. Every request also says where the lights, buttons, microphones, modules and plugs of the board sit, which lights are switched together, and what the circuit was made for. A `case` around a board that is `NOT AS ASKED` is not as asked either. When the text of a circuit does not say that it was compared, it was not. A circuit that came as a text, and not straight from a `circuit`, is believed: nothing of it is checked again, and the report of a `case` or `program` says so.
 - No request is sent twice. An empty or unreadable list or comparison is not asked for again.
-- **A check that failed**: the step is still `done` and shows what there is, but `files` is missing. A `case` and a `program` of a circuit with a failed check stop before their first request with `invalid-input`: that board changes with its repair, and they would be paid for twice.
+- **A check that failed.** The step is still `done` and shows the preview. Any `ok` of `false` withholds `files` even if the kit supplied an archive. Each check must have an `ok` of `true`, `false` or `null`. The executor rejects a kit response with a missing or malformed check state.
+- **A saved board.** A `status` of `failed` or a check named in `failed` means failure. A board passes only with `status` set to `passed` and no names in either `failed` or `notChecked`. All remaining cases are `not fully checked`. A `case` or `program` on a failed board stops with `invalid-input`. When the graph already holds that board, the whole run stops before any paid request. A `circuit` can still repair it.
 - **A check that could not be made is not a pass.** Its state is `null`, for example when the kit does not know the voltage range of a part. `files` is there, and the report names the check, for a person to make it.
 - The score is the number of checks that hold minus twice the number that failed. Between equal scores the newer one stays.
 - All checks are computed. None of them has measured a real board or a printed part. `finished` says that they hold, not that the thing works.
@@ -1204,9 +1205,15 @@ Some models cannot run without an input that the step has no port for. A run wit
 
 A reference model has `reference-to-video` in its id, or lists `reference_images`, `reference_audios`, `reference_audio` or `reference_audio_urls`.
 
-`tvideo` has no port for a sound, a clip and a picture, looked for in this order. `ivideo` has none for a sound and a clip, `vedit` none for a sound unless the model needs a clip too. `lipsync` has all of them. No step has one for a reference picture of this kind.
+`tvideo` lacks the main inputs for a sound, a clip and a picture, checked in that order. `ivideo` lacks the first two and `lipsync` lacks the clip. A model that needs a sound on `vedit` must also need the clip. No step has a port for a reference picture of the kind in the last row. A reference clip cannot stand in for a required source clip.
 
 The message is `This model needs {a picture, a brushed area, a sound or a video}. Use it on the {title} step.` The step is Inpaint for a brushed area and Edit for a picture model that needs a picture. For a video model it is the first of these that offers the model and has the port: `tvideo` (`text_to_video`, and not a clip without a picture among the inputs), `ivideo` (`image_to_video`), `vedit` (`video_to_video`), and `lipsync` by the list below. These names are flags in `capabilities`. Without one it ends in `, which this step can’t take. Pick another model.` For a reference picture it is `This model needs a reference picture, which nanoodle can’t send yet. Pick another model.`
+
+**Models that take only text.** A row with `text` as its sole input, `text_to_video` true and `image_to_video` false rules out `ivideo`. It also rules out `vedit` when `video_to_video` is explicitly false, and `lipsync` when `audio_input` is explicitly false. The message is `This model takes text only. Use it on the Text→Video step.`
+
+Apply that rule only when the row is unambiguous. A further listed input, `i2v` true, a picture or reference in the model name, tags, parameters, aliases or job choices, or pricing for references keeps the model eligible for the ordinary checks. For `vedit` also look for a video input or an edit, extension or motion control job, including `supported_tasks`. For `lipsync` look for a voice or sound input or an avatar or lip sync job.
+
+All four video steps refuse an incompatible pairing with `unsupported-model-input` even when a wire still has to supply `modelOpts`. The estimate leaves it unpriced. A wire into a compatible port can still supply a missing value later.
 
 `lipsync` offers a model when its inputs have no `video` and the first of these that applies says so:
 
@@ -1367,7 +1374,7 @@ More wires than that are [refused](#what-a-video-step-refuses). The wires count,
 
 **A switch with two names.** Models call the switch for their own sound `generate_audio` or `generateAudio`. When the entry lists one of the two, as a `switch` or a `boolean`, and `modelOpts` has the other, the value goes out under the listed name, and the estimate counts it the same way. A value that is saved under the listed name wins. When the entry lists both, they are two settings.
 
-**A saved task.** `task` set to `edit` or `extend` belongs to `vedit`. The other steps leave it out and make a new clip.
+**A saved task.** `task` set to `edit` or `extend` belongs to `vedit`. The other steps leave it out and make a new clip, except for [MAGIXX](#magixx), which checks that the task agrees with the job.
 
 **A mode of another step.** `generation_mode` or `mode` in `modelOpts` can be `talking-avatar`, `lipsync`, `edit`, `extend`, `video-edit`, `video-extend`, `motion-control`, `hdr` or `layout-to-render`. When the options of the key have that value and it is not possible on this step, the run is refused with `invalid-setting`: `This step can’t do “{label}”. Use the {title} step, or pick another mode or model.` `{label}` is the label of the option. `{title}` is Avatar / lipsync for `talking-avatar`, and Video edit for a model with `video` among its inputs when `vedit` can do it. Without such a step the message is `This step can’t do “{label}”. Pick another mode or model.` The model would make a plain clip instead. The table below says what is possible. Any other mode gives way, as follows.
 
@@ -1394,12 +1401,64 @@ The job is the first of these that applies:
 
 Wired references then ask for the first possible job that starts with `reference`, unless the job starts with `auto` or `reference` already, or the step is `vedit`. A reference that the model does not take for that job either is not sent and asks for nothing. The job goes out under its key only when it differs from the one in `modelOpts`, or from the default when there is none there. It is decided first. The [settings](#settings-that-only-some-models-take) and the ports then go by it, in a run and in an estimate.
 
+#### MAGIXX
+
+`wavespeed-ai/magixx` needs its catalog entry and a prompt. The step supplies `model` and `prompt` even when `modelOpts` holds copies. A known MAGIXX job on `lipsync` gives `invalid-setting`. A missing prompt gives `missing-input`. Both checks run before paying a writer to fill `modelOpts`. A prompt wire can still supply the text. These rules take precedence over the general job selection above.
+
+| Step | Job with `mode` omitted or `auto` | Other choices |
+| --- | --- | --- |
+| `tvideo` | A new clip from text. With references, send `reference-to-video` | `text-to-video` or `reference-to-video` |
+| `ivideo` | A new clip from a first frame. With references, send `reference-to-video` | `image-to-video` or `reference-to-video` |
+| `vedit` | Send `video-edit`, or `video-extend` with `task` set to `extend` | `video-edit` or `video-extend` |
+
+An explicit `task` must agree with the mode. Use `generate` for a new clip, `edit` for an edit and `extend` for an extension. An incompatible choice gives `invalid-setting`. Both source jobs require the clip on `video` and omit aspect. An edit uses the source length and drops `duration` and `seconds`, including saved options. An extension takes the number of seconds to add. New and added lengths are whole seconds from 4 to 30, default 5.
+
+**References.** A generation with references needs `reference-to-video`. An explicit reference job needs at least one picture, clip or sound. On `ivideo` the first frame counts as `@image_1` and travels only as the first frame. An end frame can accompany plain `image-to-video`. Combining it with references gives `unsupported-model-input`.
+
+| Job | Pictures | Clips | Sounds |
+| --- | --- | --- | --- |
+| `reference-to-video` | 10 including the first frame | 3 | 3 |
+| `video-edit` | 10 | 0 | 0 |
+| `video-extend` | 10 | 0 | 3 |
+
+For each permitted kind, the catalog's `max_items` supplies the limit, with the table values as defaults. Every picture in a wired list counts. Too many wired files or a reference kind the job cannot use gives `unsupported-model-input`. Pictures and clips can be uploaded files or public HTTPS links. Reference sounds require public HTTPS links. A local address, credentials in the URL or an unsuitable file gives `invalid-input`.
+
+**Saved and wired values.** Read `imageUrl`, `lastImageUrl`, `videoUrl`, `reference_images`, `reference_videos` and `reference_audios` before their listed aliases. The first nonempty value wins. A wire replaces all spellings of its input. A wire of one reference kind replaces the entire saved list of that kind. A saved list can be an array or its JSON text. A malformed list, a blank entry or too many saved entries gives `invalid-setting`. A saved first frame, end frame or source clip left on a step that cannot send it gives `unsupported-model-input`.
+
+The `seed` is an integer within the listed bounds, normally −1 through 2,147,483,647. Signed decimal integer text is sent as a number. The sound switch `generate_audio` also accepts `generateAudio`. It reads `true`, `yes`, `on` and `1` as true, and `false`, `no`, `off` and `0` as false, ignoring letter case. A bad seed or switch gives `invalid-setting`.
+
+See [long prompts](#long-prompts) and [what these jobs cost](#magixx-prices).
+
+#### PixVerse V7 provider
+
+For `pixverse-v7`, read the [combined settings](#text-wires-into-settings) before checking the provider. An explicit `fal` accepts only `tvideo` and `ivideo`. Trim and lowercase `provider`, `task` and `mode`. The task may be absent or `generate`. The mode may be absent, `auto` or the one matching the input.
+
+| Input on `fal` | Matching mode |
+| --- | --- |
+| Text alone | `text-to-video` |
+| Text and one starting picture | `image-to-video` |
+
+A starting picture on `ivideo` replaces every saved spelling of the first frame. On `tvideo` at most one of `imageUrl`, `image`, `image_url` and `imageDataUrl` can supply it. Ignore blank strings. A second picture, an end frame, any reference, another media input or an incompatible job gives `unsupported-model-input`.
+
+The step supplies its own model and prompt, dropping copies from `modelOpts`. A missing prompt gives `missing-input`. Count the final prompt after trimming both ends. Up to 2,048 UTF-8 bytes fit. A longer prompt gives `unsupported-model-input` without cutting the text. Check known values before spending anything and a writer's answer before sending the video request. The automatic route keeps its own limits and [rates](#combining-input-and-output-lengths).
+
 #### A portrait that talks
 
 Some models make plain clips and can also make a portrait talk to a sound. `lipsync` always asks them for that: the option `talking-avatar` goes out under the first of `generation_mode` and `mode` that has it, whatever is saved. Without it the model would make a plain clip at full price. A saved mode that no such step does, such as `video-edit`, is not replaced but [refuses the run](#what-a-video-step-refuses). `talking-avatar` that is saved for another model, under a key that does not have it, is left out.
 
 - The settings are those that `showWhen` allows with this mode. Of them `duration`, `seconds`, `aspect_ratio`, `orientation`, `resolution_ratio` and `size` are not used, and neither is a parameter of the type `switch` or `boolean` that has `audio` in its name or is `sound`, `generate_sound`, `with_sound` or `enable_sound`, in any letter case and also without the `_`: the portrait talks as long as the sound, in its own shape. Values that are saved for them, or that a wire brings, are left out.
 - When the entry has rates for the job, `per_second_by_resolution` in `talking_avatar` or `talking_avatar_per_second_by_resolution`, only the sizes with a rate are offered. Another saved size gives way, [as always](#settings-that-only-some-models-take).
+
+#### Fabric versions
+
+For `veed-fabric-1.0` on `lipsync` with a nonempty `pricing.versions` table, use the exact string in `modelOpts.version`. Only an absent key uses `pricing.default_version`, the version parameter's default, then `1.0` in that order. An explicit blank, number or `null` is invalid. A version missing from the table or a resolution outside the selected version's rate table gives `invalid-setting`. Use the step's resolution first, then the one in `modelOpts`, then the version default. Without a versions table the ordinary settings apply.
+
+| Version | Default | Allowed resolutions | Longest voice |
+| --- | --- | --- | --- |
+| `1.0` | 480p | 480p, 720p | 120 seconds |
+| `2.0` | 720p | 720p, 1080p, 2K | 300 seconds |
+
+A positive numeric `maximum_duration` in the chosen version sets the [audio limit](#a-sound-that-is-too-long-for-an-avatar). Check a recording the graph holds, including a data URL from a text input, as soon as that version is known. If a writer can still change the version, check the result before the video request. Going over the limit by more than 0.2 seconds gives `unsupported-model-input`. The [estimate](#pricing-a-voice-or-a-selected-length) uses the listed limit exactly.
 
 #### New lips for a clip
 
@@ -1454,9 +1513,15 @@ In these messages `endframe` is called end frame, `ref1` ref 1, `refvideo1` ref 
 
 #### Models without an entry
 
-A few steps cannot do without the entry: a `lipsync` with one of the models in the list below, or whose model a wire still has to name; any of the four with `talking-avatar` or `lipsync` saved as `generation_mode` or `mode`, or with the `mode` `layout-to-render`. They [ask for the list](#when-a-run-asks-for-a-list). When it does not come, the run is refused with `unsupported-model-input`: `The video model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The video model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` A step with a wired list of shots asks for the list too, but then runs as below.
+The following steps [ask for the list](#when-a-run-asks-for-a-list) and require an entry for their model.
 
-The models are `bytedance/seedance-2.6`, `bytedance/seedance-2.6-flash`, `alibaba/happy-wan`, `alibaba/happy-wan/prime`, `pruna-ai/p-video-2-pro` and `pruna-ai/p-video-2-pro/text-to-video`.
+- Any video step using [MAGIXX](#magixx).
+- `lipsync` with one of the models in the list below, or whose model a wire still has to name.
+- Any of the four with `talking-avatar` or `lipsync` saved as `generation_mode` or `mode`, or with the `mode` `layout-to-render`.
+
+When the list does not come, the run is refused with `unsupported-model-input` and the message `The video model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The video model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` A step with a wired list of shots asks for the list too, but then runs as below.
+
+The models in the `lipsync` list are `bytedance/seedance-2.6`, `bytedance/seedance-2.6-flash`, `alibaba/happy-wan`, `alibaba/happy-wan/prime`, `pruna-ai/p-video-2-pro` and `pruna-ai/p-video-2-pro/text-to-video`.
 
 Any other model that is not in the catalog gets every wire. The names are `last_image`, `reference_images`, `reference_videos`, `reference_audios`, `audioUrl` or `audioDataUrl`, `left_audio` and `right_audio`, `keyframes` for keyframes with their times and for pictures in the middle, and those of the ports themselves. A look has no usual name and is left out with the warning `input-dropped`. The limits are the ones above, 8 for pictures in the middle and none for keyframes. Files over them are left out with the warning `input-dropped`, one for each kind, because the real limit is not known. No job is added.
 
@@ -1464,7 +1529,57 @@ Any other model that is not in the catalog gets every wire. The names are `last_
 
 This is for executors with a cost estimate. The cases are in `conformance/estimates/video.json`. *Rate* means the price of one second, taken for the resolution of the run. A `size` such as `720p_9:16` names that resolution when the row has no `resolution` of its own. The estimate prices the job and the references that the rules above send, so references over the limit of the model cost nothing. An optional input that is still empty counts as filled: the estimate is made before a run, and the run can fill it. A wire from [`images`](#media-on-a-wire) into an input that takes the whole list brings as many pictures as [its step will make](#picture-sets). When that is not known, the price is the dearer one of a single picture and of as many as the model takes. It is a guess when these two differ. That holds for `edit` and `model3d` too.
 
-When a job gives a formula for source seconds, use the measured length of the video on the wire or a positive numeric duration from its step. With no clip or no positive length the step is unpriced. An uncertain length gives a guess. Ignore spaces in the formulas below. Use the rate for the requested resolution in the job's own `per_second_by_resolution` table.
+For a job priced by the clip on a wire, use the measured length when the graph holds the file. Otherwise use a positive numeric duration from its step. The estimate fetches nothing. An uncertain length gives a guess unless the job requires a known length. A missing required length or a [model the step cannot use](#what-a-model-needs) leaves it unpriced. A saved output duration cannot supply a missing source length.
+
+#### Pricing a voice or a selected length
+
+When an Avatar request sends a length beside the voice and either could set the price, compare the two charges. Vary only the output length. Keep any source and reference clip measurements unchanged. A portrait alone contributes no clip seconds. If the requested length costs more, use that charge as a guess. On PixVerse V7 `auto` at 720p, a five-second request with a six-second voice costs $0.48. With a three-second voice the estimate is $0.40 and marked as a guess.
+
+The following jobs have their own rules. Check the unrounded length of the recording against the applicable limits. A recording held as a data URL in a known Text or Choice input can supply the duration too. A required length outside the pricing window leaves the job unpriced, even within the encoder allowance for sending a recording. The [checks before sending](#a-sound-that-is-too-long-for-an-avatar) use the actual catalog's upper limit. The lower bounds for VibeMV and Pruna apply to the estimate.
+
+| Job | What determines the charge |
+| --- | --- |
+| [Fabric](#fabric-versions) | Bill each started second, at least 3, at the selected version's rate for the resolution sent. Require `USD/input_audio_second` and agreement between the default version and any repeated top-level rates. An uncertain voice length gives a guess |
+| PixVerse VibeMV | Require a known 10–360 second track. Charge each started second at $0.06 for 720p or $0.09 for 1080p. These rates require the reviewed USD minimum of $0.60, required audio, the listed tier and matching rates wherever the row supplies them |
+| LTX 2.5 Fast and Pro driven by audio | Use the 1080p rate and each started second of voice, regardless of the settings for generation from text or a picture. A fractional or uncertain length gives a guess |
+| HeyGen Avatar 6 and Turbo | For a positive voice length up to 8 seconds, round up and apply the selected model's resolution rate. Always mark the estimate as a guess because the provider bills generated video seconds |
+| `pruna-ai/p-video-2-pro/text-to-video`, `talking-avatar` | Use the selected speed or quality rate for the resolution and a voice from 1 through 180 seconds. Round up and mark a fractional length as a guess. The separate `lipsync` job needs a source clip on Video edit |
+| MagiHuman | When the row bills selected output duration, multiply the fitted duration by the resolution rate. A voice supplied for lip sync leaves that duration alone |
+
+A saved mode that requires a different step leaves Avatar unpriced. Where the job requires a voice length and none can be determined, a saved output length alone gives no price.
+
+#### MAGIXX prices
+
+The [job and its active references](#magixx) decide the bill. Use the resolution sent, or the catalog default (720p). Each billed reference picture adds `reference_image_usd` ($0.015) and each reference sound adds `reference_audio_usd` (currently zero). The sound switch is free.
+
+| Job | Billable seconds |
+| --- | --- |
+| Text or first frame | Requested output at `per_second_by_resolution`. The first and last frames are free |
+| Reference | Output plus the combined time of the reference clips at the same rate. Count at least 2 seconds per clip, add them, round the sum up once and cap it at 30. Count the first frame of `ivideo` as one reference picture |
+| Edit | Round the known source length up, keep it between 4 and 30 seconds and use `video_edit_per_second_by_resolution` |
+| Extension | Added seconds plus `video_extend_read_surcharge_seconds` (3) at the ordinary rate. The source clip must be wired and its length is immaterial |
+
+The reference calculation needs a known length for each clip unless the two-second minimum for each unknown clip already brings the rounded sum to 30. For example, a 27.1-second clip and one of unknown length count for 30 seconds. With a 27-second clip the same job is unpriced. An incompatible mode, a rejected reference combination or a missing applicable rate also leaves it unpriced.
+
+#### LTX 2.5 video sizes
+
+For `lightricks/ltx-2.5/upscale` use the selected mode's table. For `lightricks/ltx-2.5/shot-edit` use the shot edit table. Both bill the source length. Keep fractional seconds unless the job lists `minimum_billable_seconds`, in which case round up and apply that minimum. A clip beyond `maximum_seconds`, a missing job or a missing required tier gives no price.
+
+| Job | Rate selection | Seconds in the listed terms |
+| --- | --- | --- |
+| Upscale | Output resolution sent | Keep fractions |
+| Reframe | Output resolution sent | Keep fractions, up to 60 seconds |
+| Compositing | Source short side through 720, 1080, 1440 or 2176 pixels. Pixel area limits the frame count only | Started seconds, up to 20 |
+| HDR | Source width times height through 2,073,600, 3,686,400 or 8,294,400 pixels | Keep fractions |
+| Alpha generation | Source short side through 1080, 1440 or 2160 pixels | Keep fractions |
+| Shot edit | Source short side through 720 or 1080 pixels, with a long side up to 1920 | Started seconds |
+| Layout to render | Rendered short side through 720, 1080 or 1920 pixels. The rendered size is unknown before the run | Started seconds |
+
+Take the first band that includes the measured size. A known size beyond the last band has no price. Use the source step's width and height when available. For a direct MP4 upload use the display size from its single video track, discarding saved dimensions when the file is ambiguous. If the relevant size is unknown, use the highest rate in the job's complete table as a guess. Keyframes on Shot edit and the look and keyframes on Layout to render add no fee.
+
+#### Measured sources on Video edit
+
+Ignore spaces in the formulas below. Use the rate for the requested resolution in the job's own `per_second_by_resolution` table.
 
 | Job on `vedit` | Catalog `billing` | Seconds to charge |
 | --- | --- | --- |
@@ -1486,6 +1601,46 @@ The following `vedit` prices also require a source length. Use the resolution an
 | `USD/driving_video_second` | Round up to at least the billable minimum. A source longer than the maximum is refused |
 | A named `video-edit` with `USD/rounded_source_second` | Round the source up, then clamp to the mode's minimum and maximum |
 | A named `video-extend` with `USD/added_second` | Require at least the mode's minimum source length. Charge only the new whole seconds within its output interval |
+| Aleph 2, `USD/source_video_second` | Require a single source of known length from 2 through 30 seconds. Keep fractions at `price_per_second`. Any listed five-second, minimum and maximum charges must agree |
+| Grok Imagine Video Edit | Round up and keep within 1–8 seconds. Multiply `base_price_per_second` by the resolution multiplier |
+| Pruna P-Video Edit | Round up to at least 1 second. Use the draft rate when `draft` is true and the full rate otherwise. Leave clips over 15 seconds unpriced |
+| Music Remover and SeedVR2 | Round up and keep within 3–600 seconds. Use the flat rate for Music Remover and the requested resolution for SeedVR2 |
+| Pruna P-Video Animate and PixVerse Mimic | Animate bills 1–20 seconds after rounding up. Mimic requires 1–30 seconds before rounding. Use the rate for the selected resolution |
+| OpenJutsu | Round up and keep within 3–15 seconds, then add `per_image` for every picture sent. A wired `image` replaces all saved pictures. Use at most one saved list or single-picture key. Conflicting keys or a count above the selected swap limit leave the step unpriced |
+| FLUX 3 Video Upscale | Round up to at least 1 second and leave clips over 20 seconds unpriced. `creativity` selects creative (1) or precise (0). Until the scaled size is known, use the highest of the 1080p, 2K and 4K rates for that mode as a guess |
+| PixVerse Swap, `USD/video_clip` | Use the clip price through 5 seconds or the next tier through 10 seconds, at the requested resolution. Keep fractions when choosing the tier and respect the model's maximum |
+| Pruna P-Video Upscale | Limit source seconds to `(frame limit − 2) / fps` before rounding up. Use the frame limit and rate at `target_resolution` when set, else the selected resolution. Only 60 fps takes the high frame rate multiplier |
+| Recast, `max_source_output` | The longer of input and output is billed. Use the rounded-up source within the allowed range as a guess until that reaches the maximum. The reservation alone gives no price |
+| Mirelo 1.6 and 2.0 | Multiply by the number of samples sent in `modelOpts`. Version 1.6 rounds the source up to a supported whole second. Version 2.0 uses the shorter of the requested sound and the source, preserving fractional source seconds |
+
+**Topaz processing credits.** For Bit Depth and Colorize, round the source up to seconds, multiply by 30 frames per second, divide by the applicable frames per credit, then round up once for the job. Each credit costs $0.10. Require matching catalog terms, including the minimum. Other Topaz video processing jobs without a supported conversion remain unpriced.
+
+| Job | Frames per credit | Maximum clip | Minimum |
+| --- | --- | --- | --- |
+| Bit Depth | 13.0208 at 720p or 1080p, 5.9589 at 2K or 4K | 300 s | $0.30 |
+| Colorize | 518 at 1080p, 129 at 2K or 4K | 15 s | $0.10 |
+
+**Language and framing jobs.** Apply the listed minimum charge. VEED Dubbing and Dubbing Pro bill started seconds. VEED Reframe rounds to the nearest second, then bills started minutes, at least one. AI Video Editor Translator and Captioner bill started minutes. Only Captioner trims to its time limit. The others leave an overlong clip unpriced.
+
+VEED Subtitles rounds up to the next whole second, observes the billable minimum and rejects a length over the maximum. Multiply the base minute rate for a source above 1080p and for a preset whose catalog label says `dynamic`. Then add the translation rate for a nonblank `translation_language` and prorate the result by the billed seconds. Use the shorter side of the source or its resolution. A direct MP4 upload needs a single video track with a readable display size. An unknown size or missing preset label uses the higher applicable rate as a guess.
+
+#### Combining input and output lengths
+
+Use only the clips sent, in numeric port order up to the model's limit. A wired reference list replaces its saved value. Each timed port needs one source. A saved URL whose length the rule needs leaves the job unpriced. The rules below apply when the catalog gives these terms for the job.
+
+| Job | Charge |
+| --- | --- |
+| Happy Wan | Bill source and reference seconds at the input rate. For an edit the output matches the source. For generation or extension use the requested output. Motion control takes only the driving clip at its own rate. Keep fractional input seconds and mark the price as a guess when their rounding is unspecified |
+| Kling 4 | Use 3–30 output seconds. For an edit with `duration` set to `auto`, estimate the rounded-up source as output. Add the output to the greater of that output and the combined inputs rounded up once and capped at 30 seconds. Apply the counted-second rate. An extension bills only new seconds at the output rate |
+| Kling O3 4K | Use the source-video rate for both jobs. `source_video_mode` selects the rounded-up source within 3–16 seconds for an edit or the requested output within 3–15 seconds for a reference |
+| Kling O1 | An edit bills the greater of the requested length and the source rounded up and held to 3–10 seconds. A reference bills the output. In auto use the higher charge, marking a guess if the prices differ or only the requested minimum is known |
+| Wan 3.0 Prime | Round the source, the sum of the references and the output up separately. Apply the reference rate to their sum only within both the reference and combined time limits |
+| PixVerse V7, `auto` | Add the rounded-up sum of input clips to the requested seconds. Inputs over 30 seconds leave the job unpriced. Reference images and sounds add no fee |
+| PixVerse V7, [`fal`](#pixverse-v7-provider) | Require the selected mode in `pricing.providers.fal.modes`. Multiply the 3–60 requested whole seconds by the exact resolution rate in `pricing.providers.fal.per_second`. At 720p, 5 seconds at $0.07104 cost $0.3552. A missing mode or tier leaves the job unpriced |
+
+#### Other video prices
+
+For `minimax/h3-max/extend-video` and its `h3-max-turbo` counterpart, an entry with only a minimum of $0.25 or $0.025 respectively can use an earlier quote as a guess. At 480p, 768p, 1080p and 2K the rates per new second are $0.05, $0.08, $0.16 and $0.32. Turbo charges half. The defaults are 5 seconds and 768p.
 
 For the other rules below a source clip and each reference clip count as long as the new video, because their real length is seldom known before the run. Reference clips together count up to the seconds that the entry states: `max_reference_video_seconds`, `maximum_reference_video_seconds`, `max_reference_seconds` in `with_video_reference`, or `N s combined`, `N s total` or `capped at N` in its texts. A price that rests on such a length is a guess, and so is any price that a source clip changes, unless the entry says that only the new seconds are billed: `generated output seconds`, `only new seconds` or `rate x output seconds`.
 
@@ -1500,7 +1655,7 @@ A `vedit` step that sends no length makes a video as long as its source clip, wh
 | New lips for a clip | `lipsync`, or the prices of the entry when it has none | the shorter of the clip, in whole seconds rounded up, and the sound, within the `minimum_billable_duration` and `maximum_billable_duration` of `lipsync`. A guess unless both are certain |
 | `vedit` with an entry that has `modes` | the ones under the mode of the run: the saved one, else the default | that of the clip. `output_video_second` counts like `input_video_second` here |
 
-A price in `input_video_second` can go by the size of the clip, which only a run can measure: `per_second_by_output_short_side`, `per_second_by_input_short_side` or `per_second_by_input_pixel_count`. Then the rate `up_to_1080`, or `up_to_2073600` for pixels, is counted, as a guess, whatever size is set. With `minimum_billable_seconds` every started second counts, and at least that many. A clip over `maximum_seconds` has no price.
+For other `input_video_second` jobs with `per_second_by_output_short_side`, `per_second_by_input_short_side` or `per_second_by_input_pixel_count`, estimate the `up_to_1080` tier or `up_to_2073600` for pixels as a guess. A listed `minimum_billable_seconds` means every started second counts, at least that many. A clip over `maximum_seconds` has no price.
 
 A [list of shots](#a-list-of-shots) that goes out in place of the prompt sets the length when its text is known. A list that is not known makes the price a guess.
 
@@ -1793,6 +1948,8 @@ A text on a wire can set what a control of the editor sets: a length, a shape, a
 
 `<key>` is one option of the model: ASCII letters, digits, `_` and `-`, without a `-` at the start. A wire into the whole `modelOpts` still brings JSON, and the options go on top of it.
 
+**Combining video options.** For [PixVerse V7](#pixverse-v7-provider) and [versioned Fabric](#fabric-versions), start with the saved options. A wire into `modelOpts` replaces the whole object with its JSON. Apply the individual option wires last. A known `modelOpts.provider` or `modelOpts.version` therefore settles that choice even when a writer still has to supply the rest of the object. Use the same order for checks, the estimate and the request. An empty optional text input leaves the value in place.
+
 **In which order.** A wired model comes first, and the saved settings are [fitted to it](#settings-when-a-wire-names-the-model). Then the texts are put in: `size`, `aspect` and `resolution`, then the other ports, then the options, and last those options that need another choice (`showWhen`, `applies_to`, `formats`). Ports of the same rank follow the order of the wires in the file. What would go out without the wire is the *saved value* in the rules below. At the end every option goes whose other choice is not made, and again until none is left.
 
 **What a setting takes.** The row of the model in the catalog says it. A setting that the model does not have is left out without a word, so that a wire survives a change of the model. The name in quotes is the one in messages.
@@ -1887,6 +2044,8 @@ Different from the saved model:
 `format: JSON` is left out for the saved model too when the catalog says that it has no `structured_output`: such an answer is billed and empty.
 
 ### Long prompts
+
+For [MAGIXX](#magixx), read `supported_parameters.max_prompt_characters` when positive and `prompt_length` gives `utf16_code_units` with status `known` or absent. The current limit is 15,000 UTF-16 units. Count after trimming the ends when `trim_whitespace` is true. Keep a prompt that fits as received. A cut keeps both halves of a surrogate pair together.
 
 Some picture, video and sound models limit the length of a prompt. The executors know the limits that were measured, read those of sound models from the catalog, and learn one from a rejection for later runs of the same loaded workflow. A longer prompt is cut at the end of a sentence or word, but for `tts`, which [speaks it in parts](#a-long-text-to-speak). `promptTrims` in the report lists each cut. A rejected request is not sent again.
 

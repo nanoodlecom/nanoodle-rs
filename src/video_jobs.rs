@@ -3,13 +3,38 @@
 //! catalog row says how to ask for such a job and which settings it has.
 //! Asked for wrongly, the model makes another clip, at full price.
 
+use crate::model_settings::video_settings;
 use crate::values::{js_string, number, truthy, value_text};
 use crate::video::parameters;
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 
 const TALK: &str = "talking-avatar";
 const LAYOUT: &str = "layout-to-render";
+pub(crate) const MAGIXX: &str = "wavespeed-ai/magixx";
+pub(crate) const FABRIC: &str = "veed-fabric-1.0";
+
+/// The option and its wire that switch these portraits between one and
+/// two voices. A two-voice-only model has no such switch.
+pub(crate) fn speaker_option(ty: &str, id: &str) -> Option<(&'static str, &'static str)> {
+    match (ty, id) {
+        ("lipsync", "longcat-avatar-1.6") => Some(("generation_mode", "modelOpts.generation_mode")),
+        ("lipsync", "infinitetalk") => Some(("people", "modelOpts.people")),
+        _ => None,
+    }
+}
+
+/// MAGIXX cannot auto-detect a source clip. Video edit uses the edit job
+/// unless an explicit mode or the task asks for an extension.
+pub(crate) fn magixx_extends(options: &Options) -> bool {
+    match options.get("mode").and_then(Value::as_str) {
+        Some("video-extend") => true,
+        None | Some("" | "auto") => options.get("task").is_some_and(|task| task == "extend"),
+        _ => false,
+    }
+}
+
 /// The settings that can name a job.
 pub(crate) const JOB_KEYS: [&str; 2] = ["generation_mode", "mode"];
 
@@ -123,7 +148,7 @@ pub(crate) fn needs_video_list(ty: &str, model: Option<&str>, options: &Options)
         "pruna-ai/p-video-2-pro/text-to-video",
     ];
     matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync")
-        && (is_sound_job(options, None) || is_layout_job(options) || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
+        && (model == Some(MAGIXX) || is_sound_job(options, None) || is_layout_job(options) || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
 }
 
 // ---- the row for one job ----
@@ -164,10 +189,53 @@ fn job_prices<'c>(row: &'c Value, options: &Options, is_dub: bool) -> Option<&'c
     truthy(pricing["modes"].get(value_text(mode)))
 }
 
+/// Older Fabric rows do not distinguish versions.
+pub(crate) fn fabric_versions<'c>(ty: &str, row: &'c Value) -> Option<&'c Map<String, Value>> {
+    if ty != "lipsync" || row["id"] != FABRIC {
+        return None;
+    }
+    row["pricing"]["versions"].as_object().filter(|versions| !versions.is_empty())
+}
+
+/// Fabric's resolution choices and audio limit both depend on its version.
+/// Only an absent version takes the default: even a null in modelOpts goes out.
+pub(crate) fn fabric_terms<'c>(ty: &str, row: &'c Value, selected: Option<&Value>) -> Result<Option<&'c Value>> {
+    let Some(versions) = fabric_versions(ty, row) else { return Ok(None) };
+    let version = selected.or_else(|| row["pricing"].get("default_version")).or_else(|| default_of(row, "version"));
+    let terms = version.map_or(Some("1.0"), Value::as_str).and_then(|key| versions.get(key)).filter(|terms| terms.is_object());
+    terms.map(Some).ok_or_else(|| NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a listed Fabric version."))
+}
+
+/// Check the resolution that would actually go out. A fitted node setting
+/// wins over a saved copy, and a pending wire can still change it.
+pub(crate) fn check_fabric(node: &Node, row: &Value, options: &Options, known_resolution: bool) -> Result<()> {
+    let Some(terms) = fabric_terms(&node.ty, row, options.get("version"))?.filter(|_| known_resolution) else { return Ok(()) };
+    let Some(rates) = terms["per_second_by_resolution"].as_object().filter(|rates| !rates.is_empty()) else { return Ok(()) };
+    let job = job_row(&node.ty, row, options);
+    let settings = video_settings(node, Some(&job), options);
+    if let Some(resolution) = settings.sent("resolution").or_else(|| options.get("resolution")) {
+        if !resolution.as_str().is_some_and(|key| rates.contains_key(key)) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose a resolution supported by this Fabric version."));
+        }
+    }
+    Ok(())
+}
+
 /// The catalog row as this step uses it: with the settings of its job, and
 /// with the prices of that job where it has its own. The row itself for all
 /// other jobs. `options` name the job that the wires ask for.
 pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c, Value> {
+    // This row also serves the setting wires before the version is final.
+    // Keep the full list so an explicit, incompatible pair can be refused.
+    if let Ok(Some(terms)) = fabric_terms(ty, row, options.get("version")) {
+        let resolution = &row["supported_parameters"]["parameters"]["resolution"];
+        let default = &terms["default_resolution"];
+        if resolution.is_object() && default.is_string() && resolution["default"] != *default {
+            let mut job = row.clone();
+            job["supported_parameters"]["parameters"]["resolution"]["default"] = default.clone();
+            return Cow::Owned(job);
+        }
+    }
     let talks = talk_key(row).filter(|_| ty == "lipsync");
     if talks.is_none() && ty != "vedit" {
         return Cow::Borrowed(row);
@@ -179,7 +247,8 @@ pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c
         (Some(_), None) => None,
         (None, _) => job_prices(row, options, is_dub),
     };
-    let has_settings = talks.is_some() || is_dub || is_layout_job(options);
+    let magixx_source = ty == "vedit" && row["id"] == MAGIXX;
+    let has_settings = talks.is_some() || is_dub || is_layout_job(options) || magixx_source;
     if prices.is_none() && !has_settings {
         return Cow::Borrowed(row);
     }
@@ -192,6 +261,12 @@ pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c
         now.extend(talks.map(|key| (key.to_owned(), TALK.into())));
         let mut own = parameters(row).as_object().cloned().unwrap_or_default();
         own.retain(|key, parameter| is_shown(row, &now, key) && (talks.is_none_or(|talks| talks == key) || is_for_talk(key, parameter)));
+        if magixx_source {
+            own.shift_remove("aspect_ratio");
+            if !magixx_extends(options) {
+                own.shift_remove("duration");
+            }
+        }
         if let Some((rates, listed)) = rates.zip(own.get_mut("resolution").and_then(|resolution| resolution["options"].as_array_mut())) {
             listed.retain(|option| option.get("value").is_some_and(|value| rates.contains_key(&value_text(value))));
         }

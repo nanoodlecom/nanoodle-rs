@@ -1,0 +1,721 @@
+[
+  {
+    "name": "speaker-inputs",
+    "note": "Two voice wires send separate URLs. A complete saved pair can accompany a primary sound. A single-speaker choice hides or replaces stale settings, and track order stays explicit.",
+    "graph": {
+      "nodes": [
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "right", "type": "text", "fields": {"text": "https://files.example/right.wav"}},
+        {"id": "pair", "type": "lipsync", "fields": {"model": "longcat-avatar-1.5/multi", "prompt": "pair"}},
+        {
+          "id": "stored",
+          "type": "lipsync",
+          "fields": {
+            "model": "longcat-avatar-1.5/multi",
+            "prompt": "stored",
+            "modelOpts": {"left_audio": "https://cdn.example/saved-left.wav", "right_audio": "https://cdn.example/saved-right.wav"}
+          }
+        },
+        {"id": "single-mode-choice", "type": "text", "fields": {"text": "single"}},
+        {
+          "id": "single-mode",
+          "type": "lipsync",
+          "fields": {
+            "model": "longcat-avatar-1.6",
+            "prompt": "single-mode",
+            "modelOpts": {"generation_mode": "multi", "left_audio": "https://cdn.example/saved-left.wav", "right_audio": "https://cdn.example/saved-right.wav"}
+          }
+        },
+        {"id": "single-person-options", "type": "text", "fields": {"text": "{\"people\":\"single\"}"}},
+        {
+          "id": "single-person",
+          "type": "lipsync",
+          "fields": {
+            "model": "infinitetalk",
+            "prompt": "single-person",
+            "modelOpts": {"people": "two", "left_audio": "https://cdn.example/saved-left.wav", "right_audio": "https://cdn.example/saved-right.wav"}
+          }
+        },
+        {"id": "ordered-mode-options", "type": "text", "fields": {"text": "{\"generation_mode\":\"multi\",\"order\":\"left_right\"}"}},
+        {
+          "id": "ordered-mode",
+          "type": "lipsync",
+          "fields": {"model": "longcat-avatar-1.6", "prompt": "ordered-mode", "modelOpts": {"generation_mode": "single"}}
+        },
+        {"id": "ordered-people-options", "type": "text", "fields": {"text": "{\"people\":\"two\",\"order\":\"right_left\"}"}},
+        {
+          "id": "ordered-people",
+          "type": "lipsync",
+          "fields": {"model": "infinitetalk", "prompt": "ordered-people", "modelOpts": {"people": "single"}}
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "pair", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "pair", "port": "audio"}},
+        {"id": "l3", "from": {"node": "right", "port": "text"}, "to": {"node": "pair", "port": "audio2"}},
+        {"id": "l4", "from": {"node": "face", "port": "text"}, "to": {"node": "stored", "port": "image"}},
+        {"id": "l5", "from": {"node": "left", "port": "text"}, "to": {"node": "stored", "port": "audio"}},
+        {"id": "l6", "from": {"node": "face", "port": "text"}, "to": {"node": "single-mode", "port": "image"}},
+        {"id": "l7", "from": {"node": "left", "port": "text"}, "to": {"node": "single-mode", "port": "audio"}},
+        {"id": "l8", "from": {"node": "single-mode-choice", "port": "text"}, "to": {"node": "single-mode", "port": "modelOpts.generation_mode"}},
+        {"id": "l9", "from": {"node": "face", "port": "text"}, "to": {"node": "single-person", "port": "image"}},
+        {"id": "l10", "from": {"node": "left", "port": "text"}, "to": {"node": "single-person", "port": "audio"}},
+        {"id": "l11", "from": {"node": "single-person-options", "port": "text"}, "to": {"node": "single-person", "port": "modelOpts"}},
+        {"id": "l12", "from": {"node": "face", "port": "text"}, "to": {"node": "ordered-mode", "port": "image"}},
+        {"id": "l13", "from": {"node": "left", "port": "text"}, "to": {"node": "ordered-mode", "port": "audio"}},
+        {"id": "l14", "from": {"node": "right", "port": "text"}, "to": {"node": "ordered-mode", "port": "audio2"}},
+        {"id": "l15", "from": {"node": "ordered-mode-options", "port": "text"}, "to": {"node": "ordered-mode", "port": "modelOpts"}},
+        {"id": "l16", "from": {"node": "face", "port": "text"}, "to": {"node": "ordered-people", "port": "image"}},
+        {"id": "l17", "from": {"node": "left", "port": "text"}, "to": {"node": "ordered-people", "port": "audio"}},
+        {"id": "l18", "from": {"node": "right", "port": "text"}, "to": {"node": "ordered-people", "port": "audio2"}},
+        {"id": "l19", "from": {"node": "ordered-people-options", "port": "text"}, "to": {"node": "ordered-people", "port": "modelOpts"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.5/multi",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {"type": "string", "description": "Public URL for the person on the left", "default": ""},
+              "right_audio": {"type": "string", "description": "Public URL for the person on the right", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        },
+        {
+          "id": "longcat-avatar-1.6",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the left.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "right_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the right.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "order": {
+                "type": "select",
+                "default": "meanwhile",
+                "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}],
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "audio": {
+                "type": "string",
+                "aliases": ["audioUrl", "audio_url", "audioDataUrl"],
+                "description": "Required in single mode. Audio is measured from pinned input bytes before billing."
+              }
+            }
+          }
+        },
+        {
+          "id": "infinitetalk",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "people": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "two"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "audio": {"type": "text", "default": ""},
+              "left_audio": {"type": "text", "default": ""},
+              "right_audio": {"type": "text", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": {"pair": "done", "stored": "done", "single-mode": "done", "single-person": "done", "ordered-mode": "done", "ordered-people": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.5/multi",
+            "prompt": "pair",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "left_audio": "https://files.example/left.wav",
+            "right_audio": "https://files.example/right.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.5/multi",
+            "prompt": "stored",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "audioUrl": "https://files.example/left.wav",
+            "left_audio": "https://cdn.example/saved-left.wav",
+            "right_audio": "https://cdn.example/saved-right.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.6",
+            "prompt": "single-mode",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "generation_mode": "single",
+            "audioUrl": "https://files.example/left.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "infinitetalk",
+            "prompt": "single-person",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "people": "single",
+            "audioUrl": "https://files.example/left.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.6",
+            "prompt": "ordered-mode",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "generation_mode": "multi",
+            "order": "left_right",
+            "left_audio": "https://files.example/left.wav",
+            "right_audio": "https://files.example/right.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "infinitetalk",
+            "prompt": "ordered-people",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "people": "two",
+            "order": "right_left",
+            "left_audio": "https://files.example/left.wav",
+            "right_audio": "https://files.example/right.wav"
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 6}
+      ],
+      "costUsd": 3,
+      "costExact": true
+    }
+  },
+  {
+    "name": "speaker-overrides",
+    "note": "The individual choice wins over a conflicting JSON wire in both directions. Validate the voices for the job that will actually be sent.",
+    "graph": {
+      "nodes": [
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "mode-one-options", "type": "text", "fields": {"text": "{\"generation_mode\":\"multi\"}"}},
+        {"id": "mode-one-choice", "type": "text", "fields": {"text": "single"}},
+        {
+          "id": "mode-one",
+          "type": "lipsync",
+          "fields": {"model": "longcat-avatar-1.6", "prompt": "mode-one", "modelOpts": {"generation_mode": "multi"}}
+        },
+        {"id": "right", "type": "text", "fields": {"text": "https://files.example/right.wav"}},
+        {"id": "mode-two-options", "type": "text", "fields": {"text": "{\"generation_mode\":\"single\"}"}},
+        {"id": "mode-two-choice", "type": "text", "fields": {"text": "multi"}},
+        {
+          "id": "mode-two",
+          "type": "lipsync",
+          "fields": {"model": "longcat-avatar-1.6", "prompt": "mode-two", "modelOpts": {"generation_mode": "single"}}
+        },
+        {"id": "people-one-options", "type": "text", "fields": {"text": "{\"people\":\"two\"}"}},
+        {"id": "people-one-choice", "type": "text", "fields": {"text": "single"}},
+        {"id": "people-one", "type": "lipsync", "fields": {"model": "infinitetalk", "prompt": "people-one", "modelOpts": {"people": "two"}}},
+        {"id": "people-two-options", "type": "text", "fields": {"text": "{\"people\":\"single\"}"}},
+        {"id": "people-two-choice", "type": "text", "fields": {"text": "two"}},
+        {"id": "people-two", "type": "lipsync", "fields": {"model": "infinitetalk", "prompt": "people-two", "modelOpts": {"people": "single"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "mode-one", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "mode-one", "port": "audio"}},
+        {"id": "l3", "from": {"node": "mode-one-options", "port": "text"}, "to": {"node": "mode-one", "port": "modelOpts"}},
+        {"id": "l4", "from": {"node": "mode-one-choice", "port": "text"}, "to": {"node": "mode-one", "port": "modelOpts.generation_mode"}},
+        {"id": "l5", "from": {"node": "face", "port": "text"}, "to": {"node": "mode-two", "port": "image"}},
+        {"id": "l6", "from": {"node": "left", "port": "text"}, "to": {"node": "mode-two", "port": "audio"}},
+        {"id": "l7", "from": {"node": "right", "port": "text"}, "to": {"node": "mode-two", "port": "audio2"}},
+        {"id": "l8", "from": {"node": "mode-two-options", "port": "text"}, "to": {"node": "mode-two", "port": "modelOpts"}},
+        {"id": "l9", "from": {"node": "mode-two-choice", "port": "text"}, "to": {"node": "mode-two", "port": "modelOpts.generation_mode"}},
+        {"id": "l10", "from": {"node": "face", "port": "text"}, "to": {"node": "people-one", "port": "image"}},
+        {"id": "l11", "from": {"node": "left", "port": "text"}, "to": {"node": "people-one", "port": "audio"}},
+        {"id": "l12", "from": {"node": "people-one-options", "port": "text"}, "to": {"node": "people-one", "port": "modelOpts"}},
+        {"id": "l13", "from": {"node": "people-one-choice", "port": "text"}, "to": {"node": "people-one", "port": "modelOpts.people"}},
+        {"id": "l14", "from": {"node": "face", "port": "text"}, "to": {"node": "people-two", "port": "image"}},
+        {"id": "l15", "from": {"node": "left", "port": "text"}, "to": {"node": "people-two", "port": "audio"}},
+        {"id": "l16", "from": {"node": "right", "port": "text"}, "to": {"node": "people-two", "port": "audio2"}},
+        {"id": "l17", "from": {"node": "people-two-options", "port": "text"}, "to": {"node": "people-two", "port": "modelOpts"}},
+        {"id": "l18", "from": {"node": "people-two-choice", "port": "text"}, "to": {"node": "people-two", "port": "modelOpts.people"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.6",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the left.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "right_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the right.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "order": {
+                "type": "select",
+                "default": "meanwhile",
+                "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}],
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "audio": {
+                "type": "string",
+                "aliases": ["audioUrl", "audio_url", "audioDataUrl"],
+                "description": "Required in single mode. Audio is measured from pinned input bytes before billing."
+              }
+            }
+          }
+        },
+        {
+          "id": "infinitetalk",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "people": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "two"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "audio": {"type": "text", "default": ""},
+              "left_audio": {"type": "text", "default": ""},
+              "right_audio": {"type": "text", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": {"mode-one": "done", "mode-two": "done", "people-one": "done", "people-two": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.6",
+            "prompt": "mode-one",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "generation_mode": "single",
+            "audioUrl": "https://files.example/left.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "longcat-avatar-1.6",
+            "prompt": "mode-two",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "generation_mode": "multi",
+            "left_audio": "https://files.example/left.wav",
+            "right_audio": "https://files.example/right.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "infinitetalk",
+            "prompt": "people-one",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "people": "single",
+            "audioUrl": "https://files.example/left.wav"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "infinitetalk",
+            "prompt": "people-two",
+            "imageDataUrl": "https://files.example/portrait.png",
+            "resolution": "480p",
+            "people": "two",
+            "left_audio": "https://files.example/left.wav",
+            "right_audio": "https://files.example/right.wav"
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 4}
+      ],
+      "costUsd": 2,
+      "costExact": true
+    }
+  },
+  {
+    "name": "pair-needs-right",
+    "note": "LongCat 1.5 multi needs both voices before the writer can start.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "longcat-avatar-1.5/multi", "prompt": "movie"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.5/multi",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {"type": "string", "description": "Public URL for the person on the left", "default": ""},
+              "right_audio": {"type": "string", "description": "Public URL for the person on the right", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  },
+  {
+    "name": "pair-needs-primary",
+    "note": "Wiring only the second speaker cannot supply the primary sound.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "right", "type": "text", "fields": {"text": "https://files.example/right.wav"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "longcat-avatar-1.5/multi", "prompt": "movie"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "right", "port": "text"}, "to": {"node": "movie", "port": "audio2"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.5/multi",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {"type": "string", "description": "Public URL for the person on the left", "default": ""},
+              "right_audio": {"type": "string", "description": "Public URL for the person on the right", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "no audio input"}}, "requestCount": 0}
+  },
+  {
+    "name": "pair-needs-both-settings",
+    "note": "A saved pair needs both the left and the right voice.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {
+          "id": "movie",
+          "type": "lipsync",
+          "fields": {"model": "longcat-avatar-1.5/multi", "prompt": "movie", "modelOpts": {"right_audio": "https://cdn.example/saved-right.wav"}}
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.5/multi",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {"type": "string", "description": "Public URL for the person on the left", "default": ""},
+              "right_audio": {"type": "string", "description": "Public URL for the person on the right", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  },
+  {
+    "name": "mode-needs-right",
+    "note": "The final generation mode selects two speakers despite single in the JSON wire. Stop before the writer.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "movie-options", "type": "text", "fields": {"text": "{\"generation_mode\":\"single\"}"}},
+        {"id": "movie-choice", "type": "text", "fields": {"text": "multi"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "longcat-avatar-1.6", "prompt": "movie", "modelOpts": {"generation_mode": "single"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "movie-options", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l4", "from": {"node": "movie-choice", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.generation_mode"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.6",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the left.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "right_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the right.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "order": {
+                "type": "select",
+                "default": "meanwhile",
+                "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}],
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "audio": {
+                "type": "string",
+                "aliases": ["audioUrl", "audio_url", "audioDataUrl"],
+                "description": "Required in single mode. Audio is measured from pinned input bytes before billing."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  },
+  {
+    "name": "people-needs-right",
+    "note": "The final people wire selects two speakers despite single in the JSON wire. Stop before the writer.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "movie-options", "type": "text", "fields": {"text": "{\"people\":\"single\"}"}},
+        {"id": "movie-choice", "type": "text", "fields": {"text": "two"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "infinitetalk", "prompt": "movie", "modelOpts": {"people": "single"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "movie-options", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l4", "from": {"node": "movie-choice", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.people"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "infinitetalk",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "people": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "two"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "audio": {"type": "text", "default": ""},
+              "left_audio": {"type": "text", "default": ""},
+              "right_audio": {"type": "text", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  },
+  {
+    "name": "mode-single",
+    "note": "A final single generation mode rules out the second voice even with multi in the JSON wire.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "right", "type": "text", "fields": {"text": "https://files.example/right.wav"}},
+        {"id": "movie-options", "type": "text", "fields": {"text": "{\"generation_mode\":\"multi\"}"}},
+        {"id": "movie-choice", "type": "text", "fields": {"text": "single"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "longcat-avatar-1.6", "prompt": "movie", "modelOpts": {"generation_mode": "multi"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "right", "port": "text"}, "to": {"node": "movie", "port": "audio2"}},
+        {"id": "l4", "from": {"node": "movie-options", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l5", "from": {"node": "movie-choice", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.generation_mode"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "longcat-avatar-1.6",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "left_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the left.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "right_audio": {
+                "type": "string",
+                "description": "Required in multi mode: audio for the person on the right.",
+                "default": "",
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "order": {
+                "type": "select",
+                "default": "meanwhile",
+                "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}],
+                "showWhen": {"generation_mode": "multi"}
+              },
+              "audio": {
+                "type": "string",
+                "aliases": ["audioUrl", "audio_url", "audioDataUrl"],
+                "description": "Required in single mode. Audio is measured from pinned input bytes before billing."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  },
+  {
+    "name": "people-single",
+    "note": "A final single person rules out the second voice even with two in the JSON wire.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "https://files.example/portrait.png"}},
+        {"id": "left", "type": "text", "fields": {"text": "https://files.example/left.wav"}},
+        {"id": "right", "type": "text", "fields": {"text": "https://files.example/right.wav"}},
+        {"id": "movie-options", "type": "text", "fields": {"text": "{\"people\":\"two\"}"}},
+        {"id": "movie-choice", "type": "text", "fields": {"text": "single"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "infinitetalk", "prompt": "movie", "modelOpts": {"people": "two"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "left", "port": "text"}, "to": {"node": "movie", "port": "audio"}},
+        {"id": "l3", "from": {"node": "right", "port": "text"}, "to": {"node": "movie", "port": "audio2"}},
+        {"id": "l4", "from": {"node": "movie-options", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
+        {"id": "l5", "from": {"node": "movie-choice", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.people"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "infinitetalk",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"image_to_video": true, "audio_input": true},
+          "supported_parameters": {
+            "parameters": {
+              "people": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "two"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}]},
+              "audio": {"type": "text", "default": ""},
+              "left_audio": {"type": "text", "default": ""},
+              "right_audio": {"type": "text", "default": ""},
+              "order": {"type": "select", "default": "meanwhile", "options": [{"value": "meanwhile"}, {"value": "left_right"}, {"value": "right_left"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "right voice"}}, "requestCount": 0}
+  }
+]
