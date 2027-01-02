@@ -850,6 +850,37 @@ fn fabric_checks_audio_against_the_version_that_will_run() {
 }
 
 #[test]
+fn a_pending_fabric_version_can_only_rule_out_audio_beyond_every_known_limit() {
+    let model = "veed-fabric-1.0";
+    for (port, answer) in [("modelOpts.version", "2.0"), ("modelOpts", r#"{"version":"2.0"}"#)] {
+        let workflow = graph(&[
+            node("writer", "llm", json!({ "model": "c1", "prompt": "Choose" })),
+            node("photo", "upload", json!({ "image": PIC })),
+            node("voice", "aupload", json!({ "audio": silence(301, 100) })),
+            step("lipsync", json!({ "model": model, "modelOpts": { "version": "1.0" } })),
+        ], &[&format!("writer.text > n.{port}"), "photo.image > n.image", "voice.audio > n.audio"]);
+        for cap in [json!(120), json!(null), json!(0), json!(-1), json!("120"), json!(true)] {
+            let provider = Provider::start(move |_| chat(answer, 0.02));
+            let mut ctx = provider.ctx();
+            let first = if cap.is_null() { json!({}) } else { json!({ "maximum_duration": cap }) };
+            ctx.catalog = Some(json!({ "video": [{
+                "id": model, "capabilities": { "audio_input": true, "image_to_video": true },
+                "supported_parameters": { "parameters": {
+                    "version": { "type": "select", "options": [{ "value": "1.0" }, { "value": "2.0" }] }
+                } },
+                "pricing": { "versions": { "1.0": first, "2.0": { "maximum_duration": 300 } } }
+            }] }));
+            let failure = provider.workflow(workflow.clone()).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{port} {cap}: {failure}");
+            assert!(failure.message.contains("takes up to 300 s"));
+            let requests = provider.requests();
+            assert_eq!(requests.len(), usize::from(cap != 120), "{port} {cap}");
+            assert!(requests.iter().all(|request| request.path == "/api/v1/chat/completions"));
+        }
+    }
+}
+
+#[test]
 fn a_portraits_audio_limit_also_covers_recordings_held_in_text_and_choice() {
     for (model, limit, parameters) in [
         ("heygen/avatar-6", 8, json!({})),

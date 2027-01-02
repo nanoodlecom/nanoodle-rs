@@ -589,10 +589,9 @@ impl Check<'_> {
                 let [audio, video] = clips.map(|(_, clip)| clip.and_then(|clip| clip.split_once(',')).map_or("", |(_, data)| data));
                 check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
             }
-            // A pending Fabric version can still change the audio limit.
-            "lipsync" if !self.known("modelOpts.version")
-                && self.row("video").and_then(|row| fabric_versions("lipsync", row)).is_some() => Ok(()),
-            "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => check_held_length(self.node, self.given.media, self.given.catalog),
+            "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => {
+                check_held_length(self.node, self.given.media, self.given.catalog, self.known("modelOpts.version"))
+            }
             "transcribe" if self.known("model") => inline("audio").map_or(Ok(()), |sound| {
                 let model = self.model();
                 check_held_recording(sound, &model, self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &model)), None)

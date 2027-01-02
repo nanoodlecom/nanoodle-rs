@@ -10,7 +10,7 @@ use crate::nodes::model_of;
 use crate::unset::js_space;
 use crate::values::{has_prefix, number, truthy};
 use crate::video::{model_opts, parameters};
-use crate::video_jobs::{fabric_terms, is_sound_job, longest_talk};
+use crate::video_jobs::{fabric_terms, fabric_versions, is_sound_job, longest_talk};
 use crate::wording::is_word;
 use crate::{cat_item, stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -92,7 +92,7 @@ fn longest_sound(row: &Value) -> Option<f64> {
 /// The limit for this step, and the sounds that it holds for: the voices of an
 /// avatar and the sound of a video, but no references. None when there is no
 /// limit.
-fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value>) -> Result<Option<(f64, Vec<&'a str>)>> {
+fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value>, version_known: bool) -> Result<Option<(f64, Vec<&'a str>)>> {
     if !matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
         return Ok(None);
     }
@@ -102,9 +102,16 @@ fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value
     if node.ty == "vedit" && is_sound_job(&model_opts(node), Some(row)) {
         return Ok(None);
     }
-    let version = node.fields.get("modelOpts").and_then(|options| options.get("version"));
-    let fabric = fabric_terms(&node.ty, row, version)?.and_then(|terms| terms["maximum_duration"].as_f64()).filter(|limit| *limit > 0.0);
-    let Some(most) = fabric.or_else(|| longest_sound(row)) else { return Ok(None) };
+    let cap = |terms: &Value| terms["maximum_duration"].as_f64().filter(|limit| limit.is_finite() && *limit > 0.0);
+    let longest = if let Some(versions) = fabric_versions(&node.ty, row).filter(|_| !version_known) {
+        // An earlier step still chooses the version. Refuse only if every
+        // version declares a limit and the recording exceeds all of them.
+        versions.values().try_fold(0.0_f64, |most, terms| Some(most.max(cap(terms)?)))
+    } else {
+        let version = node.fields.get("modelOpts").and_then(|options| options.get("version"));
+        fabric_terms(&node.ty, row, version)?.and_then(cap).or_else(|| longest_sound(row))
+    };
+    let Some(most) = longest else { return Ok(None) };
     let ports = sound_ports(node, wired, catalog)?;
     let goes_out = |port: &str| node.ty == "lipsync" && port == "audio" || ports.contains(&port);
     let sounds = ["audio", "audio2"].iter().filter(|port| goes_out(port)).filter_map(|port| wired.iter().find(|(own, _)| own == port));
@@ -121,16 +128,16 @@ fn check(seconds: Option<f64>, most: f64) -> Result<()> {
 }
 
 /// Before the run: the files that the graph holds, as long as their bytes say.
-pub(crate) fn check_held_length(node: &Node, media: &[(&str, &str)], catalog: Option<&Value>) -> Result<()> {
+pub(crate) fn check_held_length(node: &Node, media: &[(&str, &str)], catalog: Option<&Value>, version_known: bool) -> Result<()> {
     let held: Vec<(&str, &str)> = media.iter().copied().filter(|(_, url)| has_prefix(url, "data:")).collect();
-    let Some((most, sounds)) = limited(node, &held, catalog)? else { return Ok(()) };
+    let Some((most, sounds)) = limited(node, &held, catalog, version_known)? else { return Ok(()) };
     sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0, Tracks::All), most))
 }
 
 /// In the step: all of them. One that cannot be measured goes out, and the
 /// provider decides.
 pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&Value>) -> Result<()> {
-    let Some((most, sounds)) = limited(node, &inputs.filled(), catalog)? else { return Ok(()) };
+    let Some((most, sounds)) = limited(node, &inputs.filled(), catalog, true)? else { return Ok(()) };
     for url in sounds {
         let seconds = if has_prefix(url, "data:") {
             data_url_bytes(url).and_then(|(bytes, _)| sound_seconds(&bytes, url))
@@ -194,7 +201,7 @@ mod tests {
         let check = |ty: &str, model: &str, seconds: u32, options: Value| {
             let fields = Map::from_iter([("model".into(), model.into()), ("modelOpts".into(), options)]);
             let node = Node { id: "n".into(), ty: ty.into(), fields, name: None, unknown: false };
-            check_held_length(&node, &[("image", "https://m.example/a.png"), ("audio", &wav(seconds))], Some(&catalog))
+            check_held_length(&node, &[("image", "https://m.example/a.png"), ("audio", &wav(seconds))], Some(&catalog), true)
         };
         for (model, longest) in [("seedance", 120), ("wan", 45), ("p-video", 180)] {
             check("lipsync", model, longest, json!({})).unwrap();
