@@ -346,5 +346,97 @@
         }
       }
     }
+  },
+  {
+    "name": "saved-plus-one",
+    "note": "The saved page holds just the four network records and file markers. Wiring a fifth network must stop the unrelated writer. There is no game code to play.",
+    "requires": ["chrome"],
+    "serial": true,
+    "killAfterMs": 180000,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "assets": {
+      "z4": {"text": "\u0000", "repeat": 4},
+      "z8": {"text": "\u0000", "repeat": 8},
+      "z16": {"text": "\u0000", "repeat": 16},
+      "z32": {"text": "\u0000", "repeat": 32},
+      "z36": {"text": "\u0000", "repeat": 36},
+      "z144": {"text": "\u0000", "repeat": 144},
+      "z256": {"text": "\u0000", "repeat": 256},
+      "gale": {
+        "json": {
+          "nanoodle": "trained-network",
+          "version": 1,
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      },
+      "stored": {
+        "json": {
+          "title": "Gale",
+          "summary": "One floor tile",
+          "use": "Draw a path",
+          "values": ["height"],
+          "colors": ["#124", "#fda"],
+          "frames": 1,
+          "seconds": 1,
+          "loop": false,
+          "size": 32,
+          "wrap": [false, false],
+          "smooth": true,
+          "traits": [{"name": "wind", "about": "An amount"}],
+          "widths": [4, 4, 4, 4],
+          "code": 4,
+          "rows": 8,
+          "layers": [
+            {"data": "{{b64:z256}}", "scale": "{{b64:z256}}", "bias": "{{b64:z256}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z144}}", "scale": "{{b64:z16}}", "bias": "{{b64:z16}}"},
+            {"data": "{{b64:z36}}", "scale": "{{b64:z4}}", "bias": "{{b64:z4}}"}
+          ],
+          "particles": {"data": "{{b64:z32}}", "scale": "{{b64:z32}}"},
+          "known": "{{b64:z8}}"
+        }
+      },
+      "page": {
+        "text": "<meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:\"><script id=\"nanoodle-files\">window.art={};</script><script id=\"nanoodle-files-networks\">window.kitNetwork=(()=>{const settings={};const trained={\"trained\":{{text:stored}},\"trained2\":{{text:stored}},\"trained3\":{{text:stored}},\"trained4\":{{text:stored}}};})();</script>"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "saved", "type": "text", "fields": {"text": "{{text:gale}}"}},
+        {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "Cross the shore", "rounds": "0", "game": "{{text:page}}"}}
+      ],
+      "links": [{"id": "l5", "from": {"node": "saved", "port": "text"}, "to": {"node": "g", "port": "trained5"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "g",
+      "runError": {"code": "invalid-input", "message": {"$contains": "A game takes at most 4 trained networks."}},
+      "requestCount": 0
+    }
   }
 ]
