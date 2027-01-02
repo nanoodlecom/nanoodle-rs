@@ -13,6 +13,7 @@ use std::borrow::Cow;
 const TALK: &str = "talking-avatar";
 const LAYOUT: &str = "layout-to-render";
 pub(crate) const MAGIXX: &str = "wavespeed-ai/magixx";
+pub(crate) const FABRIC: &str = "veed-fabric-1.0";
 
 /// MAGIXX cannot auto-detect a source clip. Video edit uses the edit job
 /// unless an explicit mode or the task asks for an extension.
@@ -180,7 +181,7 @@ fn job_prices<'c>(row: &'c Value, options: &Options, is_dub: bool) -> Option<&'c
 
 /// Older Fabric rows do not distinguish versions.
 pub(crate) fn fabric_versions<'c>(ty: &str, row: &'c Value) -> Option<&'c Map<String, Value>> {
-    if ty != "lipsync" || row["id"] != "veed-fabric-1.0" {
+    if ty != "lipsync" || row["id"] != FABRIC {
         return None;
     }
     row["pricing"]["versions"].as_object().filter(|versions| !versions.is_empty())

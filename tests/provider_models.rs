@@ -850,6 +850,35 @@ fn fabric_checks_audio_against_the_version_that_will_run() {
 }
 
 #[test]
+fn a_portraits_audio_limit_also_covers_recordings_held_in_text_and_choice() {
+    for (model, limit, parameters) in [
+        ("heygen/avatar-6", 8, json!({})),
+        ("heygen/avatar-6/turbo", 8, json!({})),
+        ("pixverse/music-video/vibemv", 360, json!({ "audio_url": { "description": "MP3 or WAV, 10 seconds to 6 minutes." } })),
+        ("pruna-ai/p-video-2-pro/text-to-video", 180, json!({ "audio": { "description": "Talking Avatar follows the audio for 1–180 seconds." } })),
+    ] {
+        let pricing = if model.starts_with("heygen/") { json!({ "maximum_input_audio_seconds": 8 }) } else { json!({}) };
+        let catalog = json!({ "video": [{
+            "id": model, "capabilities": { "audio_input": true }, "pricing": pricing, "supported_parameters": { "parameters": parameters }
+        }] });
+        for (source, field) in [("text", "text"), ("choice", "options")] {
+            let provider = provider();
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(catalog.clone());
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Describe" })),
+                node("voice", source, json!({ field: silence(limit + 1, 100) })),
+                step("lipsync", json!({ "model": model })),
+            ], &["voice.text > n.audio"]);
+            let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput), "{model} {source}: {error}");
+            assert!(error.message.contains(&format!("takes up to {limit} s")), "{error}");
+            assert!(provider.requests().is_empty(), "{model} {source}");
+        }
+    }
+}
+
+#[test]
 fn an_avatar_recording_that_no_request_can_carry_is_refused_with_the_seconds_that_fit() {
     let clip = silence(60, 48_000);
     assert!(clip.len() > 4_613_734);
