@@ -1,15 +1,19 @@
 # Changelog
 
-## 0.24.1 (2027-01-02)
+## 0.24.2 (2027-01-02)
 
 ### Fixed
-- The shared maker page keeps the most recent reply until Chromium has delivered it. A garbage collection during training could otherwise stop the step with “Promise was collected”.
 - Game checks its four trained network inputs before making a paid request. A new wire replaces the saved network at the same input. Both Game and Train Network check locally available network data before an unrelated writer can start.
 - Two-speaker avatars use the active speaker setting, including overrides from JSON and individual wires. Missing or incompatible voices stop a job before a paid request. LongCat 1.6 accepts recordings beyond 64 seconds and trims them to its billing limit.
 - VEED Fabric 2.0 defaults to 720p. Version and resolution wires now take effect before the first paid step. An unsupported pair or a recording over the selected version’s limit stops the job.
 - MAGIXX jobs now send the requested text, first frame, references, edit or extension. Validate the saved and wired inputs together before a paid step, including the prompt length, reference limits, sound and seed.
 - Image→Video, Avatar and Video edit refuse a model declared to take text alone. Avatar also stops before a paid step when a required source clip cannot be sent.
 - PixVerse v7 checks the selected provider after applying input wires. The fal route takes text or a single starting image and a prompt of up to 2,048 UTF-8 bytes.
+
+## 0.24.1 (2027-01-02)
+
+### Fixed
+- A Train Network step could end with "the loop page failed: Promise was collected" in Chrome 151. The browser lost an answer of the page when it freed memory just before the delivery. The page now keeps it, as in nanoodle-js 0.43.2. Chromium 160 was not affected.
 
 ## 0.24.0 (2027-01-02)
 
