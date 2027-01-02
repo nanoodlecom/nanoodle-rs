@@ -343,5 +343,56 @@
     },
     "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 3, "rate": 1000}}},
     "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a listed Fabric version."}}}
+  },
+  {
+    "name": "beyond-every-version",
+    "note": "A 301-second recording exceeds both Fabric limits. A writer choosing the version cannot make the recording fit.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Choose the Fabric version"}},
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "movie"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.version"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l3", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 301, "rate": 1000}}},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "300"}}}
   }
 ]
