@@ -145,7 +145,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset` | `image`, `sheet`, `report` |
 | `circuit` | `schematic`, `model`, `files`, `parts`, `netlist`, `circuit`, `report`. `files` is missing when a check failed |
 | `case` | `image`, `files`, `report`. `files` is missing when a check failed |
-| `program` | `report` |
+| `program` | `simulation`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |

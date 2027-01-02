@@ -814,19 +814,21 @@ It ends when every check holds and the model has had one look at it, or after `r
 
 ### The program of a board
 
-`program` writes the program for the module on a board that a `circuit` made, in CircuitPython 9. It takes the `circuit` text of that step, a prompt that says what the finished thing should do, and the pictures that came with it. It needs no circuit kit, and runs in a page too.
+`program` writes the program for the module on a board that a `circuit` made, in CircuitPython 9. It takes the `circuit` text of that step, a prompt that says what the finished thing should do, and the pictures that came with it. `mesh` is optional: the finished thing as a 3D file, from `model` of a `case` or a `circuit`. It needs no circuit kit and no Chromium, and runs in a page too.
 
 | Output | What it is |
 | --- | --- |
-| `program` | The whole `code.py` as text, the main output. Its first line is a comment that says that nobody has run it, or that it is not finished |
-| `report` | How it ended, every check with its reason, what each pin is used for, and what nobody tried |
+| `program` | The whole `code.py` as text, the main output. Its first line is a comment that says that no real board has run it, or that it is not finished |
+| `simulation` | A page as an HTML file that shows the thing on a table with its program running. See [the page](#the-page-of-a-simulation) |
+| `report` | How it ended, what it did when somebody pressed, talked and blew, every check with its reason, what each pin is used for, and what nobody tried |
 
-**Nobody runs the program**, neither the executor nor a simulator. It is read as text, and the report says so in its first line, also when every check holds.
+**No real board runs the program.** It is read against the wires, and then it runs on [a simulated board](#the-simulated-board). The report says so in its first line, also when every check holds.
 
 1. Free, and before anything is paid for: the text on `circuit` is a circuit, and has a module with something wired to its pins `D0`, `D1` and so on, such as a Seeed Studio XIAO. Otherwise the step fails with `invalid-input`.
 2. The program: the request holds the prompt, the words that the circuit was made for, its parts and wires, and what hangs on each pin, followed through resistors and transistors. It also holds rules for what is on this board: lights, buttons, sensors, a microphone. The answer is the code.
-3. The program is read and checked, see below.
-4. While a check fails, a repair: the same request with the code and what does not fit. The answer is a diff, or `DONE`. A program with a lower score is undone. `rounds` is the largest number of repairs: 4 when it is not set, at most 8, and 0 for none. `reasoningEffort` is `low` when it is not set, and `default` sends none.
+3. The program is read, checked and tried, see below.
+4. When nothing failed, a comparison: the model gets the request, what the program did in the simulation, and the code, without pictures. It makes a list of at most 10 things that were asked for and that a program decides, and says for each whether it is there, missing, or cannot be told. Later comparisons go by the same list. There are 4 at most.
+5. While a check fails or something is missing, a repair: the same request with the code and what does not fit. The answer is a diff, or `DONE`. A program with a lower score, or one that does less of the list, is undone. `rounds` is the largest number of repairs: 4 when it is not set, at most 8, and 0 for none. `reasoningEffort` is `low` when it is not set, and `default` sends none.
 
 | Check | It holds when |
 | --- | --- |
@@ -838,12 +840,32 @@ It ends when every check holds and the model has had one look at it, or after `r
 | `uses` | Each pin is opened for what hangs on it: an output for what a transistor or resistor leads to, an input for a button, the clock and data of a microphone, a sound chip or an I2C bus each on its own wire |
 | `every_pin` | Every wired pin is opened, and read or set somewhere. A light that starts dark and that nobody sets, and a button that nobody reads, fail |
 | `pull_ups` | Only with a button: `Pull.UP` for one that joins its pin to ground, `Pull.DOWN` for one that joins it to the supply, or a resistor on the board that does the same. For `keypad.Keys`, `value_when_pressed` fits |
+| `simulation` | It ran for the whole time without an error and did not come to an end. It is `null` when the program needs something that the simulation lacks, and the two checks below are missing then |
+| `outputs` | Everything that the program drives lit up or moved at some time. When nothing ever did, it fails. When only some did, it is `null` |
+| `answers` | Only with a button, a knob or a microphone: each of them changes something. It is compared with the same program left alone |
 
 Pins are followed through names, tuples, dictionaries, loops, functions and classes. Where that ends, or where only a data sheet could tell, the state of the check is `null`. It is then neither a pass nor a fault, and is not repaired.
 
-- The first line of `report` starts with `finished`, or with one of these words, which are also the warning `not-finished`. The first that fits is taken: `NOT FINISHED` when a check failed, `NOT AS ASKED` when the circuit names something in its key `missing`, which no program can make up for, `NOT FULLY CHECKED` when a check could not be made, and `NOT COMPARED` when the `compared` of the circuit is not `true`.
-- `finished` says that the program fits the wires. Whether it does what was asked for, nobody has checked, and the first line says that too.
+- The first line of `report` starts with `finished`, or with one of these words, which are also the warning `not-finished`. The first that fits is taken: `NOT FINISHED` when a check failed, `NOT AS ASKED` when the circuit names something in its key `missing`, which no program can make up for, `NOT FULLY CHECKED` when a check could not be made, and `NOT COMPARED` when the `compared` of the circuit is not `true` or no answer compared the program. A thing that was asked for and is missing is also `NOT AS ASKED`, and one that cannot be told is `NOT FULLY CHECKED`.
+- `finished` says that the program fits the wires and that it did what was asked for in the simulation. That no real board has run it stands in the first line too.
 - An answer without a program is `empty-result`, with the answer as `text`. So is an empty one. When a repair fails, the step ends with the best program so far, and `report` ends with `stopped early` and the reason. When the step is stopped or runs out of time, its error has the first program as `text`.
+
+#### The simulated board
+
+The simulation is a part of this package. It costs nothing, asks nobody, and sends nothing anywhere. `src/simulation/` has an own interpreter for the Python of CircuitPython 9, and stands in for its modules `board`, `digitalio`, `pwmio`, `analogio`, `audiobusio` (the microphone), `keypad`, `neopixel_write`, `touchio`, `time`, `math`, `random`, `array`, `struct`, `collections` and a few more. Other modules of the board end it with `null`. I2C, SPI and UART are there and nothing answers on them, as if the chip was missing. The report names them.
+
+- **Time is simulated.** A statement takes 6 µs, `sleep` and `record` take as long as on the board, and 40 seconds take about one. Numbers with a point have the precision of the module. Clock and pin conflicts raise the same errors as there.
+- **What is done to it.** 12 seconds nothing. Then for each button two taps and twice 1.5 seconds held, and for each knob or sensor one high and one low turn. With a microphone somebody talks for 3 seconds at 78 dB, claps at 112 dB and blows for 0.7 seconds at 108 dB, and a button is tapped after that. Contacts bounce.
+- **What counts as a change.** The mean brightness before and after, as an eye sees it (the power of 1 / 2.2), beyond what the light does on its own. A knob is looked at while it is turned.
+- **What a program can reach.** Only what stands in these modules. It gets no more memory than a quarter of a megabyte, and its own text is the only thing of the run that it can see.
+
+Sounds are made from numbers with the loudness and the pitch of the real ones, and no recording is in them. No light fails, no solder joint breaks, and no part is out of its tolerance there.
+
+#### The page of a simulation
+
+The page is one HTML file of about 0.4 MB and the size of the 3D file. It works offline and loads nothing: its security policy is `default-src 'none'`. The program runs there in a worker, live. With a 3D file it shows the finished thing in the evening and by day, whole and taken apart. Its lights shine where they sit on the board, through clear plastic and a little through a thin light wall. It can be turned, pressed, blown at, clapped at and talked to, and it shows by itself what it does until somebody takes over. Without a 3D file it shows the board. It speaks the languages of nanoodle.com.
+
+A GLB of a `case` or `circuit` says where its board sits (`extras.boardAt`). Another 3D file is shown, but its lights stay dark.
 
 ### A network trained for a game
 
