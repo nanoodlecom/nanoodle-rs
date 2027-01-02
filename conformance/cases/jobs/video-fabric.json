@@ -1,0 +1,347 @@
+[
+  {
+    "name": "version-defaults",
+    "note": "Fabric 1.0 defaults to 480p. Fabric 2.0 uses 720p by default and as its fallback for an unknown node resolution. An explicit supported resolution wins.",
+    "graph": {
+      "nodes": [
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "original", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "original"}},
+        {"id": "newer", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "newer", "modelOpts": {"version": "2.0"}}},
+        {"id": "fitted", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "fitted", "modelOpts": {"version": "2.0"}, "resolution": "8k"}},
+        {
+          "id": "advanced",
+          "type": "lipsync",
+          "fields": {"model": "veed-fabric-1.0", "prompt": "advanced", "modelOpts": {"version": "2.0", "resolution": "1080p"}}
+        },
+        {"id": "wired-version", "type": "text", "fields": {"text": "2.0"}},
+        {"id": "wired", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "wired", "modelOpts": {"version": "1.0"}, "resolution": "2k"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "original", "port": "image"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "original", "port": "audio"}},
+        {"id": "l3", "from": {"node": "face", "port": "text"}, "to": {"node": "newer", "port": "image"}},
+        {"id": "l4", "from": {"node": "voice", "port": "text"}, "to": {"node": "newer", "port": "audio"}},
+        {"id": "l5", "from": {"node": "face", "port": "text"}, "to": {"node": "fitted", "port": "image"}},
+        {"id": "l6", "from": {"node": "voice", "port": "text"}, "to": {"node": "fitted", "port": "audio"}},
+        {"id": "l7", "from": {"node": "face", "port": "text"}, "to": {"node": "advanced", "port": "image"}},
+        {"id": "l8", "from": {"node": "voice", "port": "text"}, "to": {"node": "advanced", "port": "audio"}},
+        {"id": "l9", "from": {"node": "wired-version", "port": "text"}, "to": {"node": "wired", "port": "modelOpts.version"}},
+        {"id": "l10", "from": {"node": "face", "port": "text"}, "to": {"node": "wired", "port": "image"}},
+        {"id": "l11", "from": {"node": "voice", "port": "text"}, "to": {"node": "wired", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {
+      "portrait": {"png": [16,16, "#334455"]},
+      "track": {"wav": {"seconds": 3, "rate": 1000}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"original": "done", "newer": "done", "fitted": "done", "advanced": "done", "wired": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "veed-fabric-1.0", "prompt": "original", "imageDataUrl": "{{data:portrait}}", "audioDataUrl": "{{data:track}}", "resolution": "480p"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "veed-fabric-1.0",
+            "prompt": "newer",
+            "imageDataUrl": "{{data:portrait}}",
+            "audioDataUrl": "{{data:track}}",
+            "version": "2.0",
+            "resolution": "720p"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "veed-fabric-1.0",
+            "prompt": "fitted",
+            "imageDataUrl": "{{data:portrait}}",
+            "audioDataUrl": "{{data:track}}",
+            "version": "2.0",
+            "resolution": "720p"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "veed-fabric-1.0",
+            "prompt": "advanced",
+            "imageDataUrl": "{{data:portrait}}",
+            "audioDataUrl": "{{data:track}}",
+            "version": "2.0",
+            "resolution": "1080p"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "veed-fabric-1.0",
+            "prompt": "wired",
+            "imageDataUrl": "{{data:portrait}}",
+            "audioDataUrl": "{{data:track}}",
+            "version": "2.0",
+            "resolution": "2k"
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 5}
+      ],
+      "costUsd": 2.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "resolution-not-in-v2",
+    "note": "A known version wire replaces the saved choice before the unrelated writer can start.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "movie-version", "type": "text", "fields": {"text": "2.0"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "movie", "modelOpts": {"version": "1.0"}, "resolution": "480p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "movie-version", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.version"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l3", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 3, "rate": 1000}}},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a resolution supported by this Fabric version."}}}
+  },
+  {
+    "name": "resolution-not-in-v1",
+    "note": "The original version cannot use the 1080p advanced setting.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "movie", "modelOpts": {"resolution": "1080p"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 3, "rate": 1000}}},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a resolution supported by this Fabric version."}}}
+  },
+  {
+    "name": "version-audio-ceiling",
+    "note": "Fabric 1.0 rejects a held recording longer than 120 seconds before an unrelated writer can start.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "movie-version", "type": "text", "fields": {"text": "1.0"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "movie", "modelOpts": {"version": "2.0"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "movie-version", "port": "text"}, "to": {"node": "movie", "port": "modelOpts.version"}},
+        {"id": "l2", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l3", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 121, "rate": 1000}}},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "unsupported-model-input", "message": {"$contains": "120"}}}
+  },
+  {
+    "name": "unknown-version",
+    "note": "An unlisted Fabric version stops the run before any paid work.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe a street"}},
+        {"id": "face", "type": "text", "fields": {"text": "{{data:portrait}}"}},
+        {"id": "voice", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "movie", "type": "lipsync", "fields": {"model": "veed-fabric-1.0", "prompt": "movie", "modelOpts": {"version": "3.0"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "face", "port": "text"}, "to": {"node": "movie", "port": "image"}},
+        {"id": "l2", "from": {"node": "voice", "port": "text"}, "to": {"node": "movie", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "veed-fabric-1.0",
+          "architecture": {"input_modalities": ["image", "audio"]},
+          "capabilities": {"audio_input": true, "image_to_video": true},
+          "supported_parameters": {
+            "parameters": {
+              "version": {"type": "select", "default": "1.0", "options": [{"value": "1.0"}, {"value": "2.0"}]},
+              "resolution": {"type": "select", "default": "480p", "options": [{"value": "480p"}, {"value": "720p"}, {"value": "1080p"}, {"value": "2k"}]}
+            }
+          },
+          "pricing": {
+            "currency": "USD",
+            "unit": "USD/input_audio_second",
+            "default_version": "1.0",
+            "default_resolution": "480p",
+            "per_second_by_resolution": {"480p": 0.1, "720p": 0.2},
+            "versions": {
+              "1.0": {"default_resolution": "480p", "minimum_billable_duration": 3, "maximum_duration": 120, "per_second_by_resolution": {"480p": 0.1, "720p": 0.2}},
+              "2.0": {
+                "default_resolution": "720p",
+                "minimum_billable_duration": 3,
+                "maximum_duration": 300,
+                "per_second_by_resolution": {"720p": 0.12, "1080p": 0.18, "2k": 0.3},
+                "payg_only": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"portrait": {"png": [16,16, "#334455"]}, "track": {"wav": {"seconds": 3, "rate": 1000}}},
+    "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a listed Fabric version."}}}
+  }
+]
