@@ -1405,6 +1405,8 @@ Wired references then ask for the first possible job that starts with `reference
 
 For video jobs, `magixx` and the former ID `wavespeed-ai/magixx` select the same model. Apply this rule to the effective model after settings and wires. Keep the spelling in the saved graph. Send `"model": "magixx"` to `/api/generate-video` for either spelling. This applies only to these two exact video IDs. Other models, including `other/magixx`, and other model lists are unchanged.
 
+For `tvideo`, `ivideo`, `vedit` and `lipsync`, use the step's selected model whenever that model or `modelOpts.model` is either MAGIXX ID. Compare only strings, trimming whitespace and preserving case. Apply this rule to the combined saved and wired options, including a JSON wire into `modelOpts`. Keep the other options subject to their usual checks. For example, selecting `pixverse-v7` with `--set` takes precedence over a saved `modelOpts.model` of `wavespeed-ai/magixx`. Other overrides and 3D jobs keep their usual behavior.
+
 Use the `magixx` catalog entry for validation, prompt limits, request options and estimates. The estimate item names `magixx` for either spelling. When only the old entry exists, use it for either spelling. When both exist, the `magixx` entry wins in either order. If neither exists, follow [the rules for models without an entry](#models-without-an-entry). Once the model is known, check for its entry before paying a writer to fill `modelOpts`.
 
 MAGIXX requires a prompt. The step supplies `model` and `prompt` even when `modelOpts` holds copies. A known MAGIXX job on `lipsync` gives `invalid-setting`. A missing prompt gives `missing-input`. Both checks run before paying a writer to fill `modelOpts`. A prompt wire can still supply the text. These rules take precedence over the general job selection above.
@@ -1553,6 +1555,8 @@ The following jobs have their own rules. Check the unrounded length of the recor
 A saved mode that requires a different step leaves Avatar unpriced. Where the job requires a voice length and none can be determined, a saved output length alone gives no price.
 
 #### MAGIXX prices
+
+A saved `modelOpts.model` ignored by the [MAGIXX rule](#magixx) adds no uncertainty to the selected model's price. Strict estimates still leave the video step unpriced when its free-form options are nonempty.
 
 The [job and its active references](#magixx) decide the bill. Use the resolution sent, or the catalog default (720p). Each billed reference picture adds `reference_image_usd` ($0.015) and each reference sound adds `reference_audio_usd` (currently zero). The sound switch is free.
 

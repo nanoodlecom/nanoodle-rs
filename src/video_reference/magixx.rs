@@ -97,7 +97,7 @@ impl VideoModel<'_> {
         }
         let extends = magixx_extends(&options);
         options.retain(|key, value| match key.as_str() {
-            "model" | "prompt" => false, // never replace the step's model or its fitted prompt
+            "prompt" => false, // never replace the step's fitted prompt
             "task" | "mode" | "seed" | "generate_audio" => !value.is_null() && value != "",
             "aspect" | "aspect_ratio" => self.ty != "vedit",
             "duration" | "seconds" => self.ty != "vedit" || extends,

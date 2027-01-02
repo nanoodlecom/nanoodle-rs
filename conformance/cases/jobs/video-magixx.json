@@ -1718,5 +1718,41 @@
       "costUsd": 0.51,
       "costExact": true
     }
+  },
+  {
+    "name": "model-override-precedence",
+    "note": "A stale MAGIXX ID in saved or wired options cannot redirect the selected video model. Keep other options and unrelated model overrides.",
+    "graph": {
+      "nodes": [
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Dusk", "modelOpts": {"model": "wavespeed-ai/magixx"}}},
+        {"id": "choice", "type": "text", "fields": {"text": "v/steady"}},
+        {"id": "options", "type": "text", "fields": {"text": "{\"model\":\"  magixx  \",\"seed\":17}"}},
+        {"id": "wired", "type": "tvideo", "fields": {"model": "magixx", "prompt": "Tide"}},
+        {"id": "free", "type": "tvideo", "fields": {"model": "v/cheap", "prompt": "Clouds", "modelOpts": {"model": "other/magixx"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "choice", "port": "text"}, "to": {"node": "wired", "port": "model"}},
+        {"id": "l2", "from": {"node": "options", "port": "text"}, "to": {"node": "wired", "port": "modelOpts"}}
+      ]
+    },
+    "settings": {"movie.model": "pixverse-v7"},
+    "catalog": {"video": [{"id": "pixverse-v7"}, {"id": "v/steady"}, {"id": "v/cheap"}, {"id": "other/magixx"}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"movie": "done", "wired": "done", "free": "done"},
+      "requestCount": 3,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "pixverse-v7", "prompt": "Dusk"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "v/steady", "prompt": "Tide", "seed": 17}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "other/magixx", "prompt": "Clouds"}}
+      ],
+      "costUsd": 1.5,
+      "costExact": true
+    }
   }
 ]

@@ -11,6 +11,10 @@ const PIC: &str = "data:image/png;base64,iVBORw0KGgo=";
 const CLIP: &str = "https://files.example.test/in.mp4";
 const SOUND: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
 
+const VIDEO_INPUTS: [(&str, &[(&str, &str)]); 4] = [
+    ("tvideo", &[]), ("ivideo", &[("image", PIC)]), ("vedit", &[("video", CLIP)]), ("lipsync", &[("audio", SOUND), ("image", PIC)]),
+];
+
 /// Accepts any job, and has it finished at the first status check.
 fn provider() -> Provider {
     Provider::start(|request| match request.path.as_str() {
@@ -100,15 +104,12 @@ fn reference_pictures_go_out_under_the_models_own_name_and_limit() {
 #[test]
 fn a_frame_rate_goes_out_under_the_models_own_name() {
     let row = |listed: Value| video(json!({ "i2v": true, "supported_parameters": { "parameters": listed } }));
-    let steps: [(&str, &[(&str, &str)]); 4] = [
-        ("tvideo", &[]), ("ivideo", &[("image", PIC)]), ("vedit", &[("video", CLIP)]), ("lipsync", &[("audio", SOUND), ("image", PIC)]),
-    ];
     let fields = |ty: &str, extra: Value| {
         let mut step = step(ty);
         step["fields"].as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         step
     };
-    for (ty, wires) in steps {
+    for (ty, wires) in VIDEO_INPUTS {
         for (listed, stored, sent_as) in [
             (json!({ "fps": { "default": 25 } }), json!({ "fps": "50" }), json!({ "fps": "50" })),
             (json!({ "frames_per_second": {} }), json!({ "fps": 60 }), json!({ "frames_per_second": 60 })),
@@ -526,6 +527,50 @@ fn a_known_plain_video_model_needs_no_list_even_on_a_wire() {
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].route(), "POST /api/generate-video");
     assert_eq!(requests[0].body["model"], "plain");
+}
+
+#[test]
+fn magixx_options_cannot_reselect_the_model_after_an_override() {
+    let catalog = json!({ "video": [magixx()["video"][0], pixverse()["video"][0]] });
+    for stale in [OLD_MAGIXX, MAGIXX] {
+        let host = provider();
+        let mut ctx = host.ctx();
+        ctx.catalog = Some(catalog.clone());
+        let saved = node("n", "tvideo", json!({
+            "model": OLD_MAGIXX, "prompt": "Rain", "modelOpts": { "model": stale, "provider": "auto" }
+        }));
+        let workflow = host.workflow(graph(&[saved], &[])).with_ctx(ctx);
+        workflow.run(RunOptions::new().setting("n.model", PIXVERSE)).unwrap();
+        assert_eq!(host.requests()[0].body, json!({ "model": PIXVERSE, "prompt": "Rain", "provider": "auto" }));
+        assert_eq!(workflow.graph().nodes[0].fields["modelOpts"]["model"], stale);
+    }
+}
+
+#[test]
+fn a_video_options_wire_cannot_select_magixx_on_another_job() {
+    for id in [MAGIXX, OLD_MAGIXX, "  magixx  ", " wavespeed-ai/magixx "] {
+        let options = json!({ "model": id, "prompt": "Override", "seed": 12 }).to_string();
+        for (ty, media) in VIDEO_INPUTS {
+            let mut wires = media.to_vec();
+            wires.push(("modelOpts", options.as_str()));
+            let (body, _) = sent(json!({}), &step(ty), &wires);
+            assert_eq!(body["model"], "m", "{ty} {id}");
+            assert_eq!(body["prompt"], "Override");
+            assert_eq!(body["seed"], 12);
+        }
+    }
+}
+
+#[test]
+fn magixx_dispatch_keeps_unrelated_video_and_3d_model_overrides() {
+    for (ty, selected, other) in [
+        ("tvideo", "v/cheap", "v/dear"), ("tvideo", "v/cheap", "other/magixx"),
+        ("tvideo", "v/cheap", "Magixx"), ("model3d", "m/cheap", OLD_MAGIXX), ("model3d", MAGIXX, "m/dear"),
+    ] {
+        let job = node("n", ty, json!({ "model": selected, "prompt": "Scene", "modelOpts": { "model": other } }));
+        let (body, _) = sent(json!({}), &job, &[]);
+        assert_eq!(body["model"], other, "{ty} {selected}");
+    }
 }
 
 #[test]

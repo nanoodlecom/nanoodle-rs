@@ -624,6 +624,11 @@ impl<'c> VideoModel<'c> {
     /// character. Otherwise they are the saved ones. `wired` are the ports that
     /// bring something.
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
+        // A nested model override must never switch a job to or from
+        // MAGIXX after its inputs have been checked.
+        if self.id == MAGIXX || saved.get("model").and_then(Value::as_str).is_some_and(|id| video_id(js_trim(id)) == MAGIXX) {
+            saved.shift_remove("model");
+        }
         if let Some(row) = self.row {
             name_sound_switch(row, &mut saved);
         }
