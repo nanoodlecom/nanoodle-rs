@@ -61,6 +61,14 @@ const END_FRAME_MODELS: [&str; 7] = [
     "google/gemini-omni-flash/v1.1", "google/gemini-omni-flash/v1.2",
 ];
 
+/// Some rows mention reference pictures only in their prices.
+pub(crate) fn prices_references(row: &Value) -> bool {
+    let pricing = &row["pricing"];
+    !pricing["included_reference_images"].is_null() || !pricing["extra_reference_image"].is_null()
+        || !pricing["per_second_by_mode"]["reference_to_video"].is_null()
+        || !pricing["per_second_by_mode_and_resolution"]["reference_to_video"].is_null()
+}
+
 /// The word of a port for one of several references. None for any other port.
 fn reference_word(port: &str) -> Option<&'static str> {
     REFERENCES.iter().map(|(word, _)| *word).find(|word| port_number(port, word).is_some())
@@ -352,7 +360,7 @@ impl<'c> VideoModel<'c> {
         // A mode called "reference" hints at pictures too, but a row that
         // names its media would list them.
         let is_hinted = || self.has_reference_mode() && !self.parameters().any(|(key, _)| is_media_link(key));
-        if names.is_empty() && !self.prices_references() && !is_hinted() {
+        if names.is_empty() && !prices_references(self.row()) && !is_hinted() {
             return false;
         }
         let mentions_start = |key: &str| {
@@ -374,14 +382,6 @@ impl<'c> VideoModel<'c> {
 
     fn has_reference_mode(&self) -> bool {
         self.values("mode").iter().any(|mode| mode.to_ascii_lowercase().strip_prefix("reference").is_some_and(|rest| !rest.starts_with(is_word)))
-    }
-
-    /// Does the price list charge for reference pictures? Some models name
-    /// them nowhere else. A model that ignores them would still charge for
-    /// them, so without any sign nothing is sent.
-    fn prices_references(&self) -> bool {
-        ["included_reference_images", "extra_reference_image", "per_second_by_mode/reference_to_video",
-            "per_second_by_mode_and_resolution/reference_to_video"].iter().any(|price| !self.stated(&format!("/pricing/{price}")).is_null())
     }
 
     /// How many files the row allows for a list: a number of its own, or one
@@ -460,7 +460,7 @@ impl<'c> VideoModel<'c> {
             if self.id == MAGIXX && edits && (word == "refvideo" || word == "refaudio" && !magixx_extends(options)) {
                 continue;
             }
-            let unlisted = || (word == "ref" && (self.prices_references() || self.has_reference_mode())).then_some(names[0]);
+            let unlisted = || (word == "ref" && (prices_references(self.row()) || self.has_reference_mode())).then_some(names[0]);
             let Some(key) = self.listed(names).or_else(unlisted).filter(|key| is_shown(key) && fits_job(key)) else { continue };
             // Video edit sends its clip as videoUrl. Where that is another
             // name for the list, a second clip would replace the first.

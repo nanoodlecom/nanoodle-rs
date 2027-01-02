@@ -351,3 +351,53 @@ fn magixx_rechecks_a_link_that_is_only_known_at_run_time() {
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].path, "/api/v1/chat/completions");
 }
+
+#[test]
+fn incompatible_video_inputs_stop_the_run_even_before_a_model_writes_the_options() {
+    let sync = video(json!({
+        "architecture": { "modality": "video+audio->video" },
+        "capabilities": { "video_to_video": true, "image_to_video": false, "audio_input": true }
+    }));
+    let text = video(json!({
+        "architecture": { "modality": "text->video" },
+        "capabilities": { "text_to_video": true, "image_to_video": false, "audio_input": false, "video_to_video": false }
+    }));
+    for (ty, catalog, why) in [
+        ("lipsync", sync.clone(), "This model needs a video. Use it on the Video edit step."),
+        ("lipsync", video(json!({
+            "architecture": { "modality": "text+image+video->video" }, "capabilities": { "video_to_video": true },
+            "supported_parameters": { "parameters": { "videoUrl": { "required": true } } }
+        })), "This model needs a video. Use it on the Video edit step."),
+        ("ivideo", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+        ("lipsync", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+        ("vedit", text.clone(), "This model takes text only. Use it on the Text→Video step."),
+    ] {
+        for pending in [false, true] {
+            let provider = provider();
+            let mut ctx = provider.ctx();
+            ctx.catalog = Some(catalog.clone());
+            let mut wires = match ty {
+                "vedit" => vec!["clip.text > n.video"],
+                "lipsync" => vec!["photo.text > n.image", "voice.text > n.audio"],
+                _ => vec!["photo.text > n.image"],
+            };
+            if pending {
+                wires.push("writer.text > n.modelOpts");
+            }
+            let workflow = graph(&[
+                node("writer", "llm", json!({ "model": "c1", "prompt": "Choose video settings" })),
+                node("photo", "text", json!({ "text": PIC })), node("voice", "text", json!({ "text": SOUND })),
+                node("clip", "text", json!({ "text": CLIP })), step(ty),
+            ], &wires);
+            let error = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput), "{ty} {pending}: {error}");
+            assert!(error.message.contains(why), "{error}");
+            assert!(provider.requests().is_empty());
+        }
+    }
+    let (body, _) = sent(sync, &step("vedit"), &[("video", CLIP), ("audio", SOUND)]);
+    assert_eq!(body["videoUrl"], CLIP);
+    assert_eq!(body["audioDataUrl"], SOUND);
+    let (body, _) = sent(text, &step("tvideo"), &[]);
+    assert_eq!(body["prompt"], "p");
+}

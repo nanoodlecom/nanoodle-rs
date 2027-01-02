@@ -8,6 +8,7 @@
 use crate::spec::node_spec;
 use crate::values::truthy;
 use crate::video::{input_mods, parameters};
+use crate::video_reference::prices_references;
 use crate::wording::{asks_for_photo, is_word};
 use crate::{ErrorCode, Kind, NanoodleError, Result};
 use serde_json::Value;
@@ -47,6 +48,22 @@ fn image_need(row: &Value) -> Option<Need> {
     let needs = NEEDS_PICTURE.contains(&exact) || ["upscal", "image-to-image", "img2img"].iter().any(|part| id.contains(part))
         || is_on(&row["capabilities"]["image_to_image"]) && edits && !from_text;
     needs.then_some(Need::Picture)
+}
+
+/// A source file, as distinct from a switch such as save_audio.
+fn source_parameter(ty: &str, key: &str) -> bool {
+    let prefixes: &[&str] = match ty {
+        "lipsync" => &["input", "source", "left", "right"],
+        "vedit" => &["input", "source"],
+        _ => return false,
+    };
+    let input = prefixes.iter().find_map(|prefix| key.strip_prefix(prefix)).map_or(key, |rest| rest.strip_prefix('_').unwrap_or(rest));
+    let rest = match ty {
+        "lipsync" => input.strip_prefix("audio").or_else(|| input.strip_prefix("voice")),
+        "vedit" => input.strip_prefix("video"),
+        _ => None,
+    };
+    matches!(rest, Some("" | "url" | "_url" | "data" | "_data" | "dataurl" | "_dataurl" | "data_url" | "_data_url"))
 }
 
 /// A video row as the rules below read it.
@@ -117,6 +134,46 @@ impl<'c> Video<'c> {
         needs
     }
 
+    /// The step always sends a first frame, a sound or a source clip.
+    /// Refuse it only if the row explicitly says text alone, without any
+    /// conflicting input, reference, job or price listed elsewhere.
+    fn text_only(&self, ty: &str) -> bool {
+        let can = &self.row["capabilities"];
+        let jobs: &[&str] = match ty {
+            "ivideo" => &[],
+            "lipsync" if can["audio_input"] == false => &["avatar", "lip-sync", "lip_sync", "lipsync"],
+            "vedit" if can["video_to_video"] == false => &["edit", "extend", "motion-control"],
+            _ => return false,
+        };
+        let inputs = self.row["architecture"]["input_modalities"].as_array();
+        if can["text_to_video"] != true || can["image_to_video"] != false || self.row["i2v"] == true
+            || self.mods != ["text"] || inputs.is_some_and(|kinds| kinds.iter().any(|kind| kind != "text"))
+        {
+            return false;
+        }
+        let picture = |name: &str| ["image", "photo", "reference"].iter().any(|word| name.contains(word));
+        let job = |text: &str| {
+            let name = text.to_ascii_lowercase();
+            picture(&name) || jobs.iter().any(|word| name.contains(word))
+        };
+        if prices_references(self.row) || job(&self.id) || self.tags.iter().any(|tag| job(tag)) {
+            return false;
+        }
+        let mut tasks = self.row["supported_tasks"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        if ty == "vedit" && tasks.any(job) {
+            return false;
+        }
+        let file = |key: &str| {
+            let name = key.to_ascii_lowercase();
+            picture(&name) || source_parameter(ty, &name)
+        };
+        !parameters(self.row).as_object().into_iter().flatten().any(|(key, parameter)| {
+            let mut aliases = parameter["aliases"].as_array().into_iter().flatten().filter_map(Value::as_str);
+            let mut values = parameter["options"].as_array().into_iter().flatten().filter_map(|option| option.get("value").unwrap_or(option).as_str());
+            file(key) || aliases.any(file) || matches!(key.as_str(), "mode" | "generation_mode" | "task") && values.any(job)
+        })
+    }
+
     /// Is this a model for the Avatar step: a portrait or a stock face that
     /// speaks, two people, or a video for a song?
     fn is_avatar(&self, needs: &[Need]) -> bool {
@@ -157,6 +214,7 @@ fn lack(ty: &str, needs: &[Need]) -> Option<Need> {
     let no_port: &[Need] = match ty {
         "tvideo" => &[Need::Photo, Need::Audio, Need::Video, Need::Picture],
         "ivideo" => &[Need::Photo, Need::Audio, Need::Video],
+        "lipsync" => &[Need::Photo, Need::Video],
         "vedit" if !needs.contains(&Need::Video) => &[Need::Photo, Need::Audio],
         _ => &[Need::Photo],
     };
@@ -181,7 +239,11 @@ pub(crate) fn check_needs(ty: &str, row: &Value) -> Result<()> {
     } else {
         let video = Video::new(row);
         let needs = video.needs();
-        (lack(ty, &needs), video.step(&needs))
+        let need = lack(ty, &needs);
+        if need.is_none() && video.text_only(ty) {
+            return Err(refused(format!("This model takes text only. Use it on the {} step.", title("tvideo"))));
+        }
+        (need, video.step(&needs))
     };
     let what = match need {
         None => return Ok(()),
@@ -235,6 +297,74 @@ mod tests {
     }
 
     #[test]
+    fn only_an_explicit_text_only_row_rules_out_the_first_frame() {
+        let text = json!({
+            "id": "pruna-ai/p-video/text-to-video", "architecture": { "modality": "text->video" },
+            "capabilities": { "text_to_video": true, "image_to_video": false }
+        });
+        let changed = |fields: Value| {
+            let mut row = text.clone();
+            row.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            row
+        };
+        for row in [text.clone(), changed(json!({ "architecture": { "input_modalities": ["text"] } }))] {
+            let error = check_needs("ivideo", &row).unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::UnsupportedModelInput));
+            assert_eq!(error.message, "This model takes text only. Use it on the Text→Video step.");
+            assert!(check_needs("tvideo", &row).is_ok());
+        }
+        for other in [
+            json!({ "capabilities": { "text_to_video": true } }),
+            json!({ "capabilities": { "image_to_video": false } }),
+            json!({ "capabilities": { "text_to_video": true, "image_to_video": "false" } }),
+            json!({ "architecture": {} }),
+            json!({ "architecture": { "modality": "text->video", "input_modalities": ["text", "image"] } }),
+            json!({ "i2v": true }),
+            json!({ "id": "vendor/reference-to-video" }),
+            json!({ "tags": ["IMAGE-to-video"] }),
+            json!({ "pricing": { "included_reference_images": 0 } }),
+            json!({ "pricing": { "per_second_by_mode_and_resolution": { "reference_to_video": { "720p": 0.1 } } } }),
+            json!({ "supported_parameters": { "parameters": { "reference_images": {} } } }),
+            json!({ "supported_parameters": { "parameters": { "source": { "aliases": ["firstPhoto"] } } } }),
+            json!({ "supported_parameters": { "mode": { "options": [{ "value": "image-to-video" }] } } }),
+            json!({ "supported_parameters": { "generation_mode": { "options": ["reference"] } } }),
+        ] {
+            assert!(check_needs("ivideo", &changed(other.clone())).is_ok(), "{other}");
+        }
+    }
+
+    #[test]
+    fn audio_and_video_controls_are_not_source_inputs() {
+        for (ty, flag, key, alias, mode, tag) in [
+            ("lipsync", "audio_input", "left_audio", "rightVoiceDataUrl", "talking-avatar", "Lip_Sync"),
+            ("vedit", "video_to_video", "videoUrl", "input_video_url", "motion-control", "video-edit"),
+        ] {
+            let mut row = json!({
+                "id": "m", "architecture": { "modality": "text->video" },
+                "capabilities": { "text_to_video": true, "image_to_video": false },
+                "supported_parameters": { "save_audio": {}, "enable_audio": {} }
+            });
+            assert!(check_needs(ty, &row).is_ok(), "missing {flag}");
+            row["capabilities"][flag] = false.into();
+            assert!(check_needs(ty, &row).is_err());
+            for other in [
+                json!({ "supported_parameters": { (key): {} } }),
+                json!({ "supported_parameters": { "source": { "aliases": [alias] } } }),
+                json!({ "supported_parameters": { "generation_mode": { "options": [{ "value": mode }] } } }),
+                json!({ "tags": [tag] }),
+            ] {
+                let mut conflict = row.clone();
+                conflict.as_object_mut().unwrap().extend(other.as_object().unwrap().clone());
+                assert!(check_needs(ty, &conflict).is_ok(), "{ty}: {conflict}");
+            }
+            if ty == "vedit" {
+                row["supported_tasks"] = json!(["generate", "extend"]);
+                assert!(check_needs(ty, &row).is_ok());
+            }
+        }
+    }
+
+    #[test]
     fn the_step_that_a_refusal_names_takes_the_model() {
         let video = |modality: &str, flags: &[&str], more: Value| {
             let can = ["text_to_video", "image_to_video", "video_to_video", "audio_input"].map(|flag| (flag.to_owned(), flags.contains(&flag).into()));
@@ -250,8 +380,8 @@ mod tests {
             (pictures, json!({ "id": "acme/inpainting" }), &[("image", "Inpaint"), ("edit", "Inpaint")]),
             (films, video("image+audio->video", &["image_to_video", "audio_input"], json!({ "tags": ["avatar", "Audio-Driven"] })), &[("tvideo", avatar), ("ivideo", avatar), ("vedit", avatar)]),
             (films, video("image->video", &["image_to_video"], json!({})), &[("tvideo", "Image→Video")]),
-            (films, video("image+video->video", &["image_to_video", "video_to_video"], json!({})), &[("tvideo", "Video edit"), ("ivideo", "Video edit")]),
-            (films, video("text->video", &["text_to_video", "video_to_video"], lengthens), &[("tvideo", "Video edit"), ("ivideo", "Video edit")]),
+            (films, video("image+video->video", &["image_to_video", "video_to_video"], json!({})), &[("tvideo", "Video edit"), ("ivideo", "Video edit"), ("lipsync", "Video edit")]),
+            (films, video("text->video", &["text_to_video", "video_to_video"], lengthens), &[("tvideo", "Video edit"), ("ivideo", "Video edit"), ("lipsync", "Video edit")]),
             (films, video("text+image->video", &["text_to_video", "image_to_video"], json!({})), &[]),
         ];
         for (steps, row, expected) in rows {

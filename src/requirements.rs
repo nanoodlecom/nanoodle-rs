@@ -640,7 +640,10 @@ impl Check<'_> {
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
         if !self.known("modelOpts") {
-            return check_each_job(self.row("video").unwrap_or(&Value::Null), |options| model.check_ports(options, &ports));
+            let row = self.row("video").unwrap_or(&Value::Null);
+            check_each_job(row, |options| model.check_ports(options, &ports))?;
+            // A wire can change the job, but cannot add a missing port to this step.
+            return check_needs(&self.node.ty, row);
         }
         let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
         check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
