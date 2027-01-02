@@ -1403,7 +1403,11 @@ Wired references then ask for the first possible job that starts with `reference
 
 #### MAGIXX
 
-`wavespeed-ai/magixx` needs its catalog entry and a prompt. The step supplies `model` and `prompt` even when `modelOpts` holds copies. A known MAGIXX job on `lipsync` gives `invalid-setting`. A missing prompt gives `missing-input`. Both checks run before paying a writer to fill `modelOpts`. A prompt wire can still supply the text. These rules take precedence over the general job selection above.
+For video jobs, `magixx` and the former ID `wavespeed-ai/magixx` select the same model. Apply this rule to the effective model after settings and wires. Keep the spelling in the saved graph. Send `"model": "magixx"` to `/api/generate-video` for either spelling. This applies only to these two exact video IDs. Other models, including `other/magixx`, and other model lists are unchanged.
+
+Use the `magixx` catalog entry for validation, prompt limits, request options and estimates. The estimate item names `magixx` for either spelling. When only the old entry exists, use it for either spelling. When both exist, the `magixx` entry wins in either order. If neither exists, follow [the rules for models without an entry](#models-without-an-entry). Once the model is known, check for its entry before paying a writer to fill `modelOpts`.
+
+MAGIXX requires a prompt. The step supplies `model` and `prompt` even when `modelOpts` holds copies. A known MAGIXX job on `lipsync` gives `invalid-setting`. A missing prompt gives `missing-input`. Both checks run before paying a writer to fill `modelOpts`. A prompt wire can still supply the text. These rules take precedence over the general job selection above.
 
 | Step | Job with `mode` omitted or `auto` | Other choices |
 | --- | --- | --- |
@@ -1516,7 +1520,7 @@ In these messages `endframe` is called end frame, `ref1` ref 1, `refvideo1` ref 
 The following steps [ask for the list](#when-a-run-asks-for-a-list) and require an entry for their model.
 
 - Any video step using [MAGIXX](#magixx).
-- `lipsync` with one of the models in the list below, or whose model a wire still has to name.
+- `lipsync` with one of the models in the list below.
 - Any of the four with `talking-avatar` or `lipsync` saved as `generation_mode` or `mode`, or with the `mode` `layout-to-render`.
 
 When the list does not come, the run is refused with `unsupported-model-input` and the message `The video model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The video model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` A step with a wired list of shots asks for the list too, but then runs as below.
@@ -2079,6 +2083,7 @@ Some things only the row of a model can tell. So a run asks NanoGPT for its publ
 - a [set of pictures](#picture-sets)
 - a [long text to speak](#a-long-text-to-speak) or a [large recording](#a-recording-in-parts)
 - a [job of a video model](#models-without-an-entry) that only its entry explains, or a wire into `modelOpts` of a video step whose text is not known yet
+- a wire into `model` of `tvideo`, `ivideo`, `vedit` or `lipsync` whose text is not known yet, when the supplied video list is absent or empty
 - a list of shots, or [more than one picture for a 3D model](#what-a-3d-model-is-given)
 - a wire that names another model than the saved one, or whose text is not known yet, when `modelOpts` of a picture, video or 3D step holds a value, or a picture step has a `size`: they are [fitted](#settings-when-a-wire-names-the-model) to the row
 - one of the settings below. Without the row nothing says whether the model takes it, or under which key, and the model would use its own default instead, such as 1080p for a saved 480p. That can cost more.
@@ -2096,6 +2101,8 @@ Some things only the row of a model can tell. So a run asks NanoGPT for its publ
 | `transcribe` | `output`: `times`, `srt` or `speakers`. For `qwen-audio-4-asr`, both output and language are known without a list. |
 
 A blank setting is none, and neither is 0, except for `steps`, `guidance`, `strength` and the repainting range. A setting that a [known text](#checks-before-a-run) brings counts with that text, and one that an earlier step still has to write counts as filled in. A step counts also when it may not run, or may fail without failing the run. `llm`, `vision` and `decide` never ask.
+
+A video model that a writer still has to name can require a catalog entry, even when the saved model needs none. Use a supplied nonempty video list or read the public list once before calling the writer. When the model name arrives, apply the rules for that model, including [both MAGIXX IDs](#magixx). An unknown name on the wire alone does not make an entry mandatory.
 
 The lists are `/api/v1/image-models`, `/api/v1/video-models`, `/api/v1/audio-models` and `/api/v1/3d-models`. They cost nothing, and the request has no key. Each is asked for at most once in a run, and only when a step of its kind needs it. The rows that were given come first. The checks of such a step that need its model wait for the list, and still come before the first request that costs money. A list that does not come within 30 seconds is done without, and so is one without the model. An answer that is no JSON is not asked for again. Then each part of this specification says what happens. A saved setting is left out with the warning [`setting-dropped`](#settings-that-only-some-models-take), as described there.
 

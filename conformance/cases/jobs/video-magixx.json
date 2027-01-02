@@ -1,10 +1,10 @@
 [
   {
     "name": "text-and-frame-requests",
-    "note": "The default text job keeps the provider defaults. Two image wires are the first and last frames. A custom aspect and a disabled soundtrack survive explicit generation.",
+    "note": "Both current and saved former IDs submit magixx. The default text job keeps the provider defaults. Two image wires are the first and last frames. A custom aspect and a disabled soundtrack survive explicit generation.",
     "graph": {
       "nodes": [
-        {"id": "scene", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Dawn"}},
+        {"id": "scene", "type": "tvideo", "fields": {"model": "magixx", "prompt": "Dawn"}},
         {"id": "first", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
         {"id": "last", "type": "text", "fields": {"text": "https://cdn.example/end.png"}},
         {"id": "frames", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Sunrise"}},
@@ -30,7 +30,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
           "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
           "supported_tasks": ["generate", "edit", "extend"],
@@ -113,13 +113,13 @@
     "expect": {
       "statuses": {"scene": "done", "frames": "done", "custom": "done"},
       "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Dawn", "duration": "5", "resolution": "720p"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "Dawn", "duration": "5", "resolution": "720p"}},
         {
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Sunrise",
             "imageDataUrl": "https://cdn.example/start.png",
             "last_image": "https://cdn.example/end.png",
@@ -132,7 +132,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Night",
             "mode": "text-to-video",
             "task": "generate",
@@ -162,7 +162,7 @@
           "id": "mix",
           "type": "tvideo",
           "fields": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Mix @image_1 @video_2 @audio_1",
             "duration": "30",
             "aspect": "3:4",
@@ -192,7 +192,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
           "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
           "supported_tasks": ["generate", "edit", "extend"],
@@ -280,7 +280,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Mix @image_1 @video_2 @audio_1",
             "mode": "reference-to-video",
             "duration": "30",
@@ -296,7 +296,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Blend",
             "mode": "reference-to-video",
             "duration": "5",
@@ -326,7 +326,7 @@
         {"id": "p8", "type": "text", "fields": {"text": "https://cdn.example/8.png"}},
         {"id": "p9", "type": "text", "fields": {"text": "https://cdn.example/9.png"}},
         {"id": "p10", "type": "text", "fields": {"text": "https://cdn.example/10.png"}},
-        {"id": "mix", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Blend @image_1 and @image_10"}}
+        {"id": "mix", "type": "ivideo", "fields": {"model": "magixx", "prompt": "Blend @image_1 and @image_10"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "first", "port": "text"}, "to": {"node": "mix", "port": "image"}},
@@ -345,7 +345,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
           "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
           "supported_tasks": ["generate", "edit", "extend"],
@@ -433,7 +433,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Blend @image_1 and @image_10",
             "mode": "reference-to-video",
             "imageDataUrl": "https://cdn.example/start.png",
@@ -474,7 +474,7 @@
         {
           "id": "extend",
           "type": "vedit",
-          "fields": {"model": "wavespeed-ai/magixx", "prompt": "Pan", "duration": "12", "aspect": "16:9", "resolution": "480p", "modelOpts": {"task": "extend"}}
+          "fields": {"model": "magixx", "prompt": "Pan", "duration": "12", "aspect": "16:9", "resolution": "480p", "modelOpts": {"task": "extend"}}
         },
         {"id": "longer", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Zoom", "modelOpts": {"mode": "video-extend"}}}
       ],
@@ -491,7 +491,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "architecture": {"modality": "text+image+video+audio->video", "input_modalities": ["text", "image", "video", "audio"], "output_modalities": ["video"]},
           "capabilities": {"video_generation": true, "text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true, "audio_generation": true, "nsfw": false},
           "supported_tasks": ["generate", "edit", "extend"],
@@ -579,7 +579,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Recolor",
             "videoUrl": "https://cdn.example/clip.mp4",
             "mode": "video-edit",
@@ -593,7 +593,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Pan",
             "videoDataUrl": "{{data:clip}}",
             "mode": "video-extend",
@@ -608,7 +608,7 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Zoom", "videoUrl": "https://cdn.example/clip.mp4", "mode": "video-extend", "duration": "5", "resolution": "720p"}
+          "bodyExact": {"model": "magixx", "prompt": "Zoom", "videoUrl": "https://cdn.example/clip.mp4", "mode": "video-extend", "duration": "5", "resolution": "720p"}
         }
       ],
       "costUsd": 1.5,
@@ -632,7 +632,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -658,7 +658,7 @@
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
         {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
-        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"task": "generate"}}}
+        {"id": "movie", "type": "vedit", "fields": {"model": "magixx", "modelOpts": {"task": "generate"}}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -668,7 +668,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -701,7 +701,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -726,14 +726,14 @@
     "graph": {
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
-        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"mode": "reference-to-video"}}}
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx", "modelOpts": {"mode": "reference-to-video"}}}
       ],
       "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
     },
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -786,7 +786,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -819,7 +819,7 @@
         {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/start.png"}},
         {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/end.png"}},
         {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
-        {"id": "movie", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "ivideo", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -831,7 +831,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -894,7 +894,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -927,7 +927,7 @@
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
         {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
         {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/birds.wav"}},
-        {"id": "movie", "type": "vedit", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "vedit", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -938,7 +938,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -982,7 +982,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1017,7 +1017,7 @@
         {"id": "s2", "type": "text", "fields": {"text": "https://cdn.example/2.mp4"}},
         {"id": "s3", "type": "text", "fields": {"text": "https://cdn.example/3.mp4"}},
         {"id": "s4", "type": "text", "fields": {"text": "https://cdn.example/4.mp4"}},
-        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -1077,7 +1077,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1109,7 +1109,7 @@
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
         {"id": "s1", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
         {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:voice}}"}},
-        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -1121,7 +1121,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1172,7 +1172,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1199,7 +1199,7 @@
   },
   {
     "name": "typed-options-and-wires",
-    "note": "The seed bounds are inclusive. Numeric and switch strings become JSON numbers and booleans. The image aspect is explicit and the sound wire wins over the saved choice.",
+    "note": "A catalog carrying only the previous ID serves both spellings. The seed bounds are inclusive. Numeric and switch strings become JSON numbers and booleans. The image aspect is explicit and the sound wire wins over the saved choice.",
     "graph": {
       "nodes": [
         {"id": "mute", "type": "text", "fields": {"text": "OfF"}},
@@ -1207,7 +1207,7 @@
         {
           "id": "low",
           "type": "ivideo",
-          "fields": {"model": "wavespeed-ai/magixx", "prompt": "Bridge", "aspect": "9:16", "modelOpts": {"mode": "image-to-video", "seed": "-1", "generate_audio": "YeS"}}
+          "fields": {"model": "magixx", "prompt": "Bridge", "aspect": "9:16", "modelOpts": {"mode": "image-to-video", "seed": "-1", "generate_audio": "YeS"}}
         },
         {"id": "high", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Lake", "modelOpts": {"seed": "2147483647", "generate_audio": true}}}
       ],
@@ -1308,7 +1308,7 @@
           "path": "/api/generate-video",
           "auth": true,
           "bodyExact": {
-            "model": "wavespeed-ai/magixx",
+            "model": "magixx",
             "prompt": "Bridge",
             "imageDataUrl": "https://cdn.example/start.png",
             "mode": "image-to-video",
@@ -1323,7 +1323,7 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "Lake", "duration": "5", "resolution": "720p", "seed": 2147483647, "generate_audio": false}
+          "bodyExact": {"model": "magixx", "prompt": "Lake", "duration": "5", "resolution": "720p", "seed": 2147483647, "generate_audio": false}
         }
       ],
       "costUsd": 1.0,
@@ -1332,7 +1332,7 @@
   },
   {
     "name": "seed-out-of-range",
-    "note": "A seed beyond the advertised maximum must fail before generation.",
+    "note": "Use the current seed maximum for a saved former ID, even with a more permissive legacy listing last. Stop the writer first.",
     "graph": {
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
@@ -1343,7 +1343,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1357,6 +1357,10 @@
               "task": {"type": "string", "enum": ["generate", "edit", "extend"], "required": false, "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}
             }
           }
+        },
+        {
+          "id": "wavespeed-ai/magixx",
+          "supported_parameters": {"parameters": {"seed": {"type": "integer", "min": -1, "max": 2147483648}}}
         }
       ]
     },
@@ -1368,7 +1372,7 @@
     "graph": {
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
-        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "modelOpts": {"seed": "2.5"}}}
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx", "modelOpts": {"seed": "2.5"}}}
       ],
       "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}}]
     },
@@ -1407,7 +1411,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1439,7 +1443,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1470,7 +1474,7 @@
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "Describe the scene"}},
         {"id": "s1", "type": "text", "fields": {"text": "http://cdn.example/ref.mp4"}},
-        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "prompt"}},
@@ -1480,7 +1484,7 @@
     "catalog": {
       "video": [
         {
-          "id": "wavespeed-ai/magixx",
+          "id": "magixx",
           "supported_tasks": ["generate", "edit", "extend"],
           "supported_parameters": {
             "parameters": {
@@ -1506,12 +1510,12 @@
   },
   {
     "name": "prompt-limit-in-utf16",
-    "note": "A shorter catalog cap exercises the UTF-16 boundary. Count trimmed text, do not report a cut when it fits and never cut an emoji in half.",
+    "note": "With the former listing first, use the current eight-unit limit even for a saved former model ID. Count trimmed text, do not report a cut when it fits and never cut an emoji in half.",
     "graph": {
       "nodes": [
         {"id": "story", "type": "text", "fields": {"text": "  A😀😀😀😀  "}},
         {"id": "wired", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx"}},
-        {"id": "saved", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "  AB😀😀😀  "}}
+        {"id": "saved", "type": "tvideo", "fields": {"model": "magixx", "prompt": "  AB😀😀😀  "}}
       ],
       "links": [{"id": "l1", "from": {"node": "story", "port": "text"}, "to": {"node": "wired", "port": "prompt"}}]
     },
@@ -1520,6 +1524,14 @@
       "video": [
         {
           "id": "wavespeed-ai/magixx",
+          "supported_parameters": {
+            "max_prompt_characters": 4,
+            "prompt_length": {"status": "known", "unit": "utf16_code_units", "trim_whitespace": true},
+            "parameters": {"prompt": {"type": "string", "required": true}}
+          }
+        },
+        {
+          "id": "magixx",
           "supported_parameters": {
             "max_prompt_characters": 8,
             "prompt_length": {"status": "known", "unit": "utf16_code_units", "trim_whitespace": true},
@@ -1540,12 +1552,171 @@
     "expect": {
       "statuses": {"wired": "done", "saved": "done"},
       "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "A😀😀😀", "duration": "5", "resolution": "720p"}},
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "wavespeed-ai/magixx", "prompt": "AB😀😀😀", "duration": "5", "resolution": "720p"}}
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "A😀😀😀", "duration": "5", "resolution": "720p"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "AB😀😀😀", "duration": "5", "resolution": "720p"}}
       ],
       "costUsd": 1.0,
       "costExact": true,
       "promptTrims": [{"nodeId": "wired", "from": 13, "to": 7, "cap": 8}]
+    }
+  },
+  {
+    "name": "discover-canonical",
+    "note": "With no supplied catalog, read the public list once for both the saved former ID and a current ID wired over a different model. Model options cannot replace the step's model or prompt.",
+    "graph": {
+      "nodes": [
+        {"id": "saved", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Snow", "modelOpts": {"model": "other", "prompt": "stale"}}},
+        {"id": "which", "type": "text", "fields": {"text": "magixx"}},
+        {"id": "wired", "type": "tvideo", "fields": {"model": "other", "prompt": "Wind"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "which", "port": "text"}, "to": {"node": "wired", "port": "model"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "method": "GET",
+        "path": "^/api/v1/video-models$",
+        "times": 1,
+        "json": {"data": [{
+          "id": "magixx",
+          "supported_parameters": {"parameters": {
+            "prompt": {"type": "string", "required": true},
+            "duration": {"type": "integer", "min": 4, "max": 30, "default": 5},
+            "resolution": {"type": "string", "default": "720p", "options": [{"value": "720p"}]}
+          }}
+        }]}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"saved": "done", "wired": "done"},
+      "requestCount": 3,
+      "requests": [
+        {"method": "GET", "path": "/api/v1/video-models", "auth": false},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "Snow", "duration": "5", "resolution": "720p"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "Wind", "duration": "5", "resolution": "720p"}}
+      ],
+      "costUsd": 1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "missing-listing",
+    "note": "An unrelated listing ending in magixx cannot supply the required catalog entry. Stop before paying either the writer or the video job.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Describe the weather"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "magixx", "prompt": "Snow"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "GET", "path": "^/api/v1/video-models$", "times": 1, "json": {"data": [{"id": "other/magixx", "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list has no “magixx”"}},
+      "errors": [{"nodeId": "movie", "code": "unsupported-model-input"}],
+      "nodes": {"$len": 0},
+      "requestCount": 1,
+      "requests": [{"method": "GET", "path": "/api/v1/video-models", "auth": false}],
+      "forbidden": [{"method": "POST"}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "missing-before-options",
+    "note": "A writer supplying model options cannot change the saved model. Check for both IDs in the public list before asking for any options.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Write model options as JSON"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Snow"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}}]
+    },
+    "routes": [
+      {"method": "GET", "path": "^/api/v1/video-models$", "times": 1, "json": {"data": [{"id": "other/magixx", "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list has no “magixx”"}},
+      "errors": [{"nodeId": "movie", "code": "unsupported-model-input"}],
+      "nodes": {"$len": 0},
+      "requestCount": 1,
+      "requests": [{"method": "GET", "path": "/api/v1/video-models", "auth": false}],
+      "forbidden": [{"method": "POST"}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "similar-id",
+    "note": "A model override with a similar suffix selects an unrelated video model. Leave it intact and do not require the MAGIXX catalog.",
+    "graph": {
+      "nodes": [{"id": "movie", "type": "tvideo", "fields": {"model": "wavespeed-ai/magixx", "prompt": "Rain"}}],
+      "links": []
+    },
+    "settings": {"movie.model": "other/magixx"},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"movie": "done"},
+      "requestCount": 1,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "other/magixx", "prompt": "Rain"}}],
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "writer-selects-model",
+    "note": "The writer can select a model that needs a catalog entry even when the saved model needs none. Read the list before paying the writer, then use its answer with the current model ID.",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "chat", "system": "Reply with the ID.", "prompt": "Choose a video model", "maxTokens": "50"}},
+        {"id": "movie", "type": "tvideo", "fields": {"model": "other", "prompt": "Snow"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "model"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "method": "GET",
+        "path": "^/api/v1/video-models$",
+        "times": 1,
+        "json": {"data": [{
+          "id": "magixx",
+          "supported_parameters": {"parameters": {
+            "prompt": {"type": "string", "required": true},
+            "duration": {"type": "integer", "min": 4, "max": 30, "default": 5},
+            "resolution": {"type": "string", "default": "720p", "options": [{"value": "720p"}]}
+          }}
+        }]}
+      },
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "wavespeed-ai/magixx"}}], "cost": 0.01}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"method": "GET", "path": "^/api/video/status\\?requestId=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "GET", "origin": "other", "path": "^/v\\.mp4$", "asset": "clip"}
+    ],
+    "expect": {
+      "statuses": {"writer": "done", "movie": "done"},
+      "ordered": true,
+      "requestCount": 5,
+      "requests": [
+        {"method": "GET", "path": "/api/v1/video-models", "auth": false},
+        {"method": "POST", "path": "/api/v1/chat/completions", "auth": true, "bodyExact": {"model": "chat", "messages": [{"role": "system", "content": "Reply with the ID."}, {"role": "user", "content": "Choose a video model"}], "temperature": 0.8, "max_tokens": 50}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "magixx", "prompt": "Snow", "duration": "5", "resolution": "720p"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true},
+        {"method": "GET", "path": "/v.mp4", "origin": "other", "auth": false}
+      ],
+      "costUsd": 0.51,
+      "costExact": true
     }
   }
 ]

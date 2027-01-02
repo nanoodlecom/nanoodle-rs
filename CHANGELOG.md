@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.3 (2027-01-02)
+
+### Fixed
+- Saved workflows using `wavespeed-ai/magixx` now send `magixx` to the video provider. Both names use the same validation. The saved workflow stays unchanged.
+- When a writer chooses the video model, the executor looks up the catalog once before running the writer. A known MAGIXX step with no listing stops before a writer can spend money preparing options.
+
 ## 0.24.2 (2027-01-02)
 
 ### Fixed

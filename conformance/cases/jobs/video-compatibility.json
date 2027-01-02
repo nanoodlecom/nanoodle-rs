@@ -77,7 +77,7 @@
       ]
     },
     "catalog": {"video": [
-      {"id": "wavespeed-ai/magixx", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "capabilities": {"text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true}, "supported_parameters": {"parameters": {"mode": {"type": "string", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]}, "prompt": {"type": "string", "required": true}}}}
+      {"id": "magixx", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "capabilities": {"text_to_video": true, "image_to_video": true, "video_to_video": true, "audio_input": true}, "supported_parameters": {"parameters": {"mode": {"type": "string", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]}, "prompt": {"type": "string", "required": true}}}}
     ]},
     "expect": {"exit": 1, "refused": "movie", "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a mode and task that match this step."}}}
   },
@@ -88,7 +88,7 @@
       "nodes": [
         {"id": "writer", "type": "llm", "fields": {"model": "chat", "prompt": "Return options as JSON"}},
         {"id": "face", "type": "text", "fields": {"text": "https://cdn.example/face.png"}},
-        {"id": "movie", "type": "ivideo", "fields": {"model": "wavespeed-ai/magixx"}}
+        {"id": "movie", "type": "ivideo", "fields": {"model": "magixx"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "movie", "port": "modelOpts"}},
@@ -117,7 +117,7 @@
       ]
     },
     "catalog": {"video": [
-      {"id": "wavespeed-ai/magixx", "capabilities": {"video_to_video": true}, "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}
+      {"id": "magixx", "capabilities": {"video_to_video": true}, "supported_parameters": {"parameters": {"prompt": {"type": "string", "required": true}}}}
     ]},
     "expect": {"exit": 1, "refused": "movie", "runError": {"code": "missing-input", "message": {"$contains": "This mode needs a prompt. Describe the result you want."}}}
   },
