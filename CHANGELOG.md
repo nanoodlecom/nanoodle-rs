@@ -3,6 +3,7 @@
 ## 0.24.1 (2027-01-02)
 
 ### Fixed
+- Game checks its four trained network inputs before making a paid request. A new wire replaces the saved network at the same input. Both Game and Train Network check locally available network data before an unrelated writer can start.
 - Two-speaker avatars use the active speaker setting, including overrides from JSON and individual wires. Missing or incompatible voices stop a job before a paid request. LongCat 1.6 accepts recordings beyond 64 seconds and trims them to its billing limit.
 - VEED Fabric 2.0 defaults to 720p. Version and resolution wires now take effect before the first paid step. An unsupported pair or a recording over the selected version’s limit stops the job.
 - MAGIXX jobs now send the requested text, first frame, references, edit or extension. Validate the saved and wired inputs together before a paid step, including the prompt length, reference limits, sound and seed.
