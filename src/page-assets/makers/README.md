@@ -68,7 +68,7 @@ Several questions can be open at once. An executor may answer them one after the
 
 | Key | Value |
 | --- | --- |
-| `type` | `artdirector`, `spellforge`, `livingworlds`, `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d`, `circuit`, `case` or `program` |
+| `type` | `artdirector`, `spellforge`, `livingworlds`, `game`, `draw2d`, `build3d`, `trainnet`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d`, `circuit`, `case` or `program` |
 | `circuit` | Circuit, Case and Program only. The text that is wired to the port `circuit` |
 | `pasted` | Case and Program only. `true` when that wire comes from a step that is no Circuit, such as a Text. Left out otherwise |
 | `moves`, `take`, `speed` | Moveset selection, variation and playback speed |
@@ -76,11 +76,12 @@ Several questions can be open at once. An executor may answer them one after the
 | `prompt` | The wired text, else the field, without spaces around it |
 | `rounds` | The setting as a number, `null` when it is empty or no number. The page applies the default and the limits |
 | `take`, `strength`, `expression`, `blink`, `dialogue`, `cues` | Lip Sync 3D only. The variant, gain, mood, automatic blink setting, optional English dialogue and cue JSON text |
+| `training` | Train Network only. The setting as it stands in the step: `quick`, `normal` or `long` |
 | `clip`, `duration`, `loop` | Animated only. The requested name, seconds and loop setting, defaulting to `Motion`, 2 and true |
 | `effort` | The setting `reasoningEffort` as it stands in the step, or `null` |
 | `sees` | Whether the model takes pictures: `false` only when the catalog says so |
-| `networks` | Optional for Game. A map from `collision`, `effects` and `steering` to the corresponding Network step's JSON text. These small recipes travel in the job. The loop page holds the generators, validates each recipe and supplies only the selected helpers in the game's HTML. |
-| `ports` | The ports that bring a file: `image`, `image2`…; `mesh`, `mesh2`…; `vid1`, `vid2`…; `audio`, `game`, `drawing`. A saved game in the field `game` counts as the port `game`, unless one is wired |
+| `networks` | Optional for Game. A map from `collision`, `effects`, `steering`, `voice` and `trained`, `trained2`… to the JSON text of the corresponding Network step. They travel in the job: a recipe is short, and a network of Train Network has about 120,000 characters. The loop page holds the generators, validates each text and supplies only the selected helpers in the game's HTML. |
+| `ports` | The ports that bring a file: `image`, `image2`…; `mesh`, `mesh2`…; `vid1`, `vid2`…; `audio`, `game`, `drawing`, and `network`, which brings text. A saved game in the field `game` counts as the port `game`, unless one is wired |
 
 ### The questions
 
@@ -88,7 +89,7 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 
 | Message | What it wants | Value |
 | --- | --- | --- |
-| `{ "type": "file", "port": "vid1" }` | What came in on this port | A list with the file as a base64 `data:` URL, or with all of them when the port brings several. Load a link first. For `game` it may also be the text of the page, when it starts with `<` |
+| `{ "type": "file", "port": "vid1" }` | What came in on this port | A list with the file as a base64 `data:` URL, or with all of them when the port brings several. Load a link first. For `game` it may also be the text of the page, when it starts with `<`. For `network` it is the wired text as it is |
 | `{ "type": "picture", "port": "image" }` | A picture, made small enough for a request, as for other steps with pictures. The remark calls it "game picture" in a `game` and "reference picture" in the others | A list of prepared data URLs. Send `{ "file": ORIGINAL, "picture": PREPARED }` in place of a URL when the two differ. The page can measure the original and keep it for a game or drawing while the model sees a small view. |
 | `{ "type": "open", "three": false, "size": 0 }` | Start the browser for the plays. `size` is the number of characters of the files in a page. Over 78,000,000, fail with `body-too-large`: a page goes to Chromium in base64, and in one message. `three` is `true` when the pages draw in 3D: use `--use-angle=swiftshader --enable-unsafe-swiftshader` instead of `--disable-gpu` then | `null` |
 | `{ "type": "stills", "video": TEXT }` | What is in a video, a `data:` URL. Give ffmpeg the bytes as a file | `{ "width", "height", "seconds", "sound", "stills" }`, described [below](#stills-of-a-video) |
@@ -132,13 +133,13 @@ The page is our code. It also reads what models wrote, so do not trust it either
 | Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
 | `open` | Except for Art Director and `program`, which open nothing, once before any play or chat. None of them follows one that failed |
-| Methods | Local game assets use `palette` and `preview`. `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `skeleton`, `localskeleton` and `moveset` use `humanoid`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview`. `circuit`, `case` and `program` play nothing |
+| Methods | Local game assets use `palette` and `preview`. `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `trainnet`: `survey`, `examples`, `dataset`. `animated`: `survey`, `animate`. `skeleton`, `localskeleton` and `moveset` use `humanoid`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview`. `circuit`, `case` and `program` play nothing |
 | Kit | Only for `circuit` and `case`. `do` is `contract`, once, with the step's own type as `step`, or the step's own type. For `circuit` also `parts`, once, with `do` and `queries` as its only keys: at most 8 texts of at most 60 characters. `hello` is for you alone. Keys of the others: `do`, `step`, `code`, `circuit` and, for `case`, `mesh` |
 | Chats | None for the local assets. Art Director accepts at most one. For the other steps, one at a time, and in all at most 1 + 2 × rounds, for `circuit` and `case` 5 more. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 4 and 8 for `circuit`, `case` and `program`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `skeleton` requests one fit. `lipsync3d`, `localskeleton` and `moveset` run locally with no chat |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |
 | Videos | A `data:` URL |
 | Long texts | At most 536,870,912 characters, more than a page can hold in one. `take` gives exactly `length` characters |
-| Outputs | For the four asset steps see **Game assets** above. `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d`, `skeleton`, `localskeleton`, `moveset` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. `circuit`: `board`, `schematic`, `model`, `files`, `parts`, `netlist`, `circuit`, `report`. `case`: `model`, `image`, `files`, `report`. `program`: `program`, `report`. `files` is `application/zip`. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
+| Outputs | For the four asset steps see **Game assets** above. `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `trainnet`: `network`, `preview`, `image`, `sheet`, `guide`, `report`. `build3d`, `skeleton`, `localskeleton`, `moveset` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. `circuit`: `board`, `schematic`, `model`, `files`, `parts`, `netlist`, `circuit`, `report`. `case`: `model`, `image`, `files`, `report`. `program`: `program`, `report`. `files` is `application/zip`. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
 
 ## Stills of a video
 

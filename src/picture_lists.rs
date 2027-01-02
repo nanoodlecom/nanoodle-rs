@@ -23,7 +23,7 @@ pub(crate) fn takes_list(node: &Node, port: &str, catalog: Option<&Value>) -> bo
         "endpoint" => true,
         "model3d" => is_one_of(&["image"]) && in_any_order(row_of(catalog, &model_of(node))),
         "edit" => is_one_of(&["image"]) && lookup(IMG_INPUT_ROLES, &model_of(node)).is_none(),
-        "composite" | "game" | "draw2d" | "build3d" | "animated" => is_one_of(&["image"]),
+        "composite" | "game" | "draw2d" | "build3d" | "trainnet" | "animated" => is_one_of(&["image"]),
         "llm" | "decide" => is_one_of(&["img"]),
         _ => false,
     }
@@ -57,7 +57,7 @@ mod tests {
         }).collect();
         assert_eq!(taking, [
             "animated: image2", "build3d: image2", "composite: image2", "decide: img2", "draw2d: image2", "edit: image2", "endpoint: audio image text video", "game: image2",
-            "ivideo: middle2 ref2 refaudio2 refvideo2", "llm: img2", "tvideo: ref2 refaudio2 refvideo2", "vedit: ref2 refaudio2 refvideo2",
+            "ivideo: middle2 ref2 refaudio2 refvideo2", "llm: img2", "trainnet: image2", "tvideo: ref2 refaudio2 refvideo2", "vedit: ref2 refaudio2 refvideo2",
         ]);
     }
 

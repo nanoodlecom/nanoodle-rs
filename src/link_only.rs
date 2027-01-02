@@ -23,7 +23,7 @@ use serde_json::{Map, Value};
 const MAKES_FILE: &[&str] = &[
     "trim", "extractaudio", "mixaudio", "soundtrack", "combine", "transitionvideo", "overlayvideo", "animate2d", "particles", "transitionimage",
     "vlettering", "vframes", "resize", "mask", "composite", "lettering", "qr",
-    "skeleton", "localskeleton", "moveset", "draw2d", "build3d", "animated", "facerig", "lipsync3d", "spellforge", "livingworlds",
+    "skeleton", "localskeleton", "moveset", "draw2d", "build3d", "trainnet", "animated", "facerig", "lipsync3d", "spellforge", "livingworlds",
     "game", "render3d", "slice-3d", "sprite-stack-render", "depthshift", "videosound",
 ];
 
