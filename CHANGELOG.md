@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 (2027-01-02)
+
+### Changed
+- The delivery ParticleGAN takes Natural, Upbeat or Gentle as an input. Compare the same character, line and take with different deliveries. Captions and mouth movements follow each reading.
+- The English spelling ParticleGAN gets 175 more pronunciations exactly right on 12,633 held-out words. Custom name readings still take precedence.
+
 ## 0.22.0 (2027-01-01)
 
 ### Changed
