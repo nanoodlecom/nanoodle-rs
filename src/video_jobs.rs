@@ -10,6 +10,18 @@ use std::borrow::Cow;
 
 const TALK: &str = "talking-avatar";
 const LAYOUT: &str = "layout-to-render";
+pub(crate) const MAGIXX: &str = "wavespeed-ai/magixx";
+
+/// MAGIXX cannot auto-detect a source clip. Video edit uses the edit job
+/// unless an explicit mode or the task asks for an extension.
+pub(crate) fn magixx_extends(options: &Options) -> bool {
+    match options.get("mode").and_then(Value::as_str) {
+        Some("video-extend") => true,
+        None | Some("" | "auto") => options.get("task").is_some_and(|task| task == "extend"),
+        _ => false,
+    }
+}
+
 /// The settings that can name a job.
 pub(crate) const JOB_KEYS: [&str; 2] = ["generation_mode", "mode"];
 
@@ -123,7 +135,7 @@ pub(crate) fn needs_video_list(ty: &str, model: Option<&str>, options: &Options)
         "pruna-ai/p-video-2-pro/text-to-video",
     ];
     matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync")
-        && (is_sound_job(options, None) || is_layout_job(options) || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
+        && (model == Some(MAGIXX) || is_sound_job(options, None) || is_layout_job(options) || ty == "lipsync" && model.is_none_or(|model| TALKERS.contains(&model)))
 }
 
 // ---- the row for one job ----
@@ -179,7 +191,8 @@ pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c
         (Some(_), None) => None,
         (None, _) => job_prices(row, options, is_dub),
     };
-    let has_settings = talks.is_some() || is_dub || is_layout_job(options);
+    let magixx_source = ty == "vedit" && row["id"] == MAGIXX;
+    let has_settings = talks.is_some() || is_dub || is_layout_job(options) || magixx_source;
     if prices.is_none() && !has_settings {
         return Cow::Borrowed(row);
     }
@@ -192,6 +205,12 @@ pub(crate) fn job_row<'c>(ty: &str, row: &'c Value, options: &Options) -> Cow<'c
         now.extend(talks.map(|key| (key.to_owned(), TALK.into())));
         let mut own = parameters(row).as_object().cloned().unwrap_or_default();
         own.retain(|key, parameter| is_shown(row, &now, key) && (talks.is_none_or(|talks| talks == key) || is_for_talk(key, parameter)));
+        if magixx_source {
+            own.shift_remove("aspect_ratio");
+            if !magixx_extends(options) {
+                own.shift_remove("duration");
+            }
+        }
         if let Some((rates, listed)) = rates.zip(own.get_mut("resolution").and_then(|resolution| resolution["options"].as_array_mut())) {
             listed.retain(|option| option.get("value").is_some_and(|value| rates.contains_key(&value_text(value))));
         }

@@ -161,3 +161,193 @@ fn a_picture_the_catalog_rules_out_is_refused_before_paying() {
         assert_eq!((&body["imageDataUrl"], warnings), (&Value::Null, 1));
     }
 }
+
+const MAGIXX: &str = "wavespeed-ai/magixx";
+const VOICE: &str = "https://files.example.test/narration.wav";
+const MOVIE: &str = "data:video/mp4;base64,AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=";
+
+/// The settings and aliases of the MAGIXX catalog row. Its mode restrictions
+/// are written in the descriptions, not in showWhen.
+fn magixx() -> Value {
+    let choices = |values: &[&str]| values.iter().map(|value| json!({ "value": value })).collect::<Vec<_>>();
+    video(json!({
+        "id": MAGIXX, "architecture": { "modality": "text+image+video+audio->video" },
+        "capabilities": { "text_to_video": true, "image_to_video": true, "video_to_video": true },
+        "supported_parameters": { "max_prompt_characters": 15000,
+            "prompt_length": { "status": "known", "unit": "utf16_code_units", "trim_whitespace": true },
+            "parameters": {
+            "mode": { "type": "string", "default": "auto", "options": choices(&[
+                "auto", "text-to-video", "image-to-video", "reference-to-video", "video-edit", "video-extend"
+            ]) },
+            "task": { "type": "string", "options": choices(&["generate", "edit", "extend"]) },
+            "aspect_ratio": { "type": "string", "default": "", "options": choices(&["", "16:9", "1:1", "4:3"]) },
+            "duration": { "type": "integer", "min": 4, "max": 30, "default": 5 },
+            "resolution": { "type": "string", "default": "720p", "options": choices(&["360p", "720p", "4k"]) },
+            "generate_audio": { "type": "boolean", "aliases": ["generateAudio"], "default": true },
+            "seed": { "type": "integer", "min": -1, "max": 2147483647, "default": -1 },
+            "prompt": { "type": "string", "required": true },
+            "imageUrl": { "type": "string", "aliases": ["image", "image_url", "imageDataUrl"] },
+            "lastImageUrl": { "type": "string", "aliases": ["last_image", "end_image", "lastImageDataUrl"] },
+            "videoUrl": { "type": "string", "aliases": ["video", "video_url", "videoDataUrl"] },
+            "reference_images": { "type": "array", "max_items": 10, "aliases": ["referenceImages", "images"] },
+            "reference_videos": { "type": "array", "max_items": 3, "aliases": ["referenceVideos", "videos"],
+                "description": "HTTPS video URLs or uploaded videos" },
+            "reference_audios": { "type": "array", "max_items": 3, "aliases": ["referenceAudios", "audios"],
+                "description": "HTTPS audio URLs" }
+        } }
+    }))
+}
+
+fn magixx_step(ty: &str, options: Value) -> Value {
+    node("n", ty, json!({ "model": MAGIXX, "prompt": "Scene", "modelOpts": options }))
+}
+
+#[test]
+fn magixx_uses_the_source_shape_and_only_an_extension_gets_a_length() {
+    let mut edit = magixx_step("vedit", json!({
+        "mode": "auto", "video_url": CLIP, "duration": 15, "seconds": 12, "aspect_ratio": "4:3", "aspect": "4:3", "generateAudio": "Off", "seed": "0"
+    }));
+    edit["fields"]["aspect"] = "1:1".into();
+    edit["fields"]["duration"] = 30.into();
+    edit["fields"]["resolution"] = "4k".into();
+    let (body, _) = sent(magixx(), &edit, &[("video", MOVIE), ("ref", PIC)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "video-edit", "resolution": "4k",
+        "videoDataUrl": MOVIE, "reference_images": [PIC], "generate_audio": false, "seed": 0
+    }));
+    edit["fields"]["modelOpts"] = json!({ "task": "extend", "audios": [VOICE], "aspect_ratio": "4:3" });
+    let (body, _) = sent(magixx(), &edit, &[("video", CLIP)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "video-extend", "task": "extend", "resolution": "4k",
+        "duration": 30, "videoUrl": CLIP, "reference_audios": [VOICE]
+    }));
+}
+
+#[test]
+fn magixx_counts_the_first_frame_and_wires_replace_saved_media_under_any_alias() {
+    let mut still = magixx_step("ivideo", json!({
+        "model": "old", "prompt": "old", "image_url": "old", "referenceImages": vec![PIC; 9], "referenceVideos": ["old"],
+        "audios": ["old"], "generate_audio": false, "generateAudio": true, "seed": "2147483647"
+    }));
+    let (body, _) = sent(magixx(), &still, &[("image", PIC), ("refvideo2", MOVIE), ("refvideo", CLIP), ("refaudio", VOICE)]);
+    assert_eq!(body, json!({
+        "model": MAGIXX, "prompt": "Scene", "mode": "reference-to-video", "resolution": "720p", "duration": "5",
+        "imageDataUrl": PIC, "reference_images": vec![PIC; 9], "reference_videos": [CLIP, MOVIE], "reference_audios": [VOICE],
+        "generate_audio": false, "seed": 2147483647
+    }));
+    still["fields"]["modelOpts"] = json!({ "mode": "reference-to-video" });
+    let (body, _) = sent(magixx(), &still, &[("image", PIC)]);
+    assert_eq!(body["imageDataUrl"], PIC);
+    assert!(body.get("reference_images").is_none());
+    still["fields"]["modelOpts"] = json!({ "end_image": PIC });
+    let (body, _) = sent(magixx(), &still, &[("image", PIC)]);
+    assert_eq!(body["lastImageUrl"], PIC);
+}
+
+#[test]
+fn magixx_refuses_invalid_saved_options_before_a_submit() {
+    use ErrorCode::{InvalidInput, InvalidSetting, MissingInput, UnsupportedModelInput};
+    for (ty, options, code) in [
+        ("vedit", json!({ "mode": "video-edit", "task": "extend" }), InvalidSetting),
+        ("vedit", json!({ "mode": "reference-to-video" }), InvalidSetting),
+        ("vedit", json!({ "referenceAudios": [VOICE] }), UnsupportedModelInput),
+        ("vedit", json!({ "task": "extend", "videos": [CLIP] }), UnsupportedModelInput),
+        ("tvideo", json!({ "task": "edit" }), InvalidSetting),
+        ("tvideo", json!({ "mode": "reference-to-video" }), MissingInput),
+        ("tvideo", json!({ "mode": "text-to-video", "images": [PIC] }), UnsupportedModelInput),
+        ("tvideo", json!({ "videoDataUrl": MOVIE }), UnsupportedModelInput),
+        ("ivideo", json!({ "audios": [VOICE], "end_image": PIC }), UnsupportedModelInput),
+        ("ivideo", json!({ "images": vec![PIC; 10] }), InvalidSetting),
+        ("tvideo", json!({ "referenceVideos": vec![CLIP; 4] }), InvalidSetting),
+        ("tvideo", json!({ "reference_images": PIC }), InvalidSetting),
+        ("tvideo", json!({ "reference_images": [PIC, "  "] }), InvalidSetting),
+        ("tvideo", json!({ "reference_videos": [null] }), InvalidSetting),
+        ("tvideo", json!({ "reference_audios": [VOICE, SOUND] }), InvalidInput),
+        ("tvideo", json!({ "reference_audios": ["https://localhost/test.wav"] }), InvalidInput),
+        ("tvideo", json!({ "images": ["https://name:pass@files.example.test/pic.png"] }), InvalidInput),
+        ("tvideo", json!({ "reference_videos": ["data:video/mp4;base64,"] }), InvalidInput),
+        ("tvideo", json!({ "reference_videos": ["http://cdn.example.test/clip.mp4"] }), InvalidInput),
+        ("tvideo", json!({ "seed": -2 }), InvalidSetting),
+        ("tvideo", json!({ "seed": "1.5" }), InvalidSetting),
+        ("tvideo", json!({ "seed": true }), InvalidSetting),
+        ("tvideo", json!({ "generateAudio": "sometimes" }), InvalidSetting),
+    ] {
+        let provider = provider();
+        let wires = match ty { "vedit" => &[("video", CLIP)][..], "ivideo" => &[("image", PIC)], _ => &[] };
+        let failure = run(&provider, magixx(), &magixx_step(ty, options.clone()), wires).unwrap_err();
+        assert_eq!(failure.code, Some(code), "{ty} {options}: {failure}");
+        assert!(provider.requests().is_empty(), "{ty} {options}");
+    }
+}
+
+#[test]
+fn magixx_checks_reference_links_before_a_prompt_is_written() {
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(magixx());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Describe the scene" })),
+        node("clip", "text", json!({ "text": CLIP })),
+        node("a", "text", json!({ "text": VOICE })),
+        node("b", "text", json!({ "text": "http://cdn.example.test/sound.wav" })),
+        magixx_step("vedit", json!({ "task": "extend" })),
+    ], &["writer.text > n.prompt", "clip.text > n.video", "a.text > n.refaudio", "b.text > n.refaudio2"]);
+    let failure = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::InvalidInput), "{failure}");
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn magixx_requires_its_row_but_legacy_magi_does_not() {
+    let provider = provider();
+    let failure = run(&provider, json!({}), &magixx_step("tvideo", json!({})), &[]).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{failure}");
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!((&*requests[0].method, &*requests[0].path), ("GET", "/api/v1/video-models"));
+    for legacy in ["sand-ai/magi-2", "sand-ai/magi-2.5"] {
+        let old = node("n", "tvideo", json!({ "model": legacy, "prompt": "Scene", "duration": "8" }));
+        let (body, _) = sent(json!({}), &old, &[]);
+        assert_eq!(body, json!({ "model": legacy, "prompt": "Scene", "duration": "8" }));
+    }
+}
+
+#[test]
+fn magixx_counts_trimmed_utf16_units_without_splitting_a_character() {
+    let mut scene = magixx_step("tvideo", json!({}));
+    let start = "a".repeat(14998);
+    let fits = format!("{start}🌄");
+    for (prompt, expected, trim) in [
+        (format!("   {fits}   "), fits.clone(), None),
+        (format!("   {fits}!"), fits.clone(), Some((15004, 15000, 15000))),
+        (format!("{start}x🌄"), format!("{start}x"), Some((15001, 14999, 15000))),
+    ] {
+        scene["fields"]["prompt"] = prompt.into();
+        let provider = provider();
+        let result = run(&provider, magixx(), &scene, &[]).unwrap();
+        assert_eq!(result.prompt_trims.first().map(|t| (t.from, t.to, t.cap)), trim);
+        assert_eq!(provider.requests()[0].body["prompt"], expected);
+    }
+    let mut catalog = magixx();
+    catalog["video"][0]["supported_parameters"]["prompt_length"]["unit"] = "tokens".into();
+    let (body, _) = sent(catalog, &scene, &[]);
+    assert_eq!(body["prompt"], scene["fields"]["prompt"]);
+}
+
+#[test]
+fn magixx_rechecks_a_link_that_is_only_known_at_run_time() {
+    let provider = Provider::start(|_| json!({
+        "choices": [{ "message": { "content": "https://user@files.example.test/song.wav" } }]
+    }));
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(magixx());
+    let workflow = graph(&[
+        node("writer", "llm", json!({ "model": "c1", "prompt": "Give me the sound link" })),
+        magixx_step("tvideo", json!({})),
+    ], &["writer.text > n.refaudio"]);
+    let failure = provider.workflow(workflow).with_ctx(ctx).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::InvalidInput), "{failure}");
+    let requests = provider.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "/api/v1/chat/completions");
+}

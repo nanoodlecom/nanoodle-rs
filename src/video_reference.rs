@@ -8,6 +8,8 @@
 //!
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
+mod magixx;
+
 use crate::link_only::{check_background, takes_links_only, Address};
 use crate::local_media::least_sound;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
@@ -18,7 +20,10 @@ use crate::spec::{node_spec, port_number};
 use crate::unset::{js_parse_float, js_trim};
 use crate::values::{compact_json, is_hosted, js_string, number, object, truthy, value_text};
 use crate::video::{input_mods, parameters};
-use crate::video_jobs::{default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, name_sound_switch, option_values, talk_key, value_now, JOB_KEYS};
+use crate::video_jobs::{
+    default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, magixx_extends, name_sound_switch,
+    option_values, talk_key, value_now, JOB_KEYS, MAGIXX,
+};
 use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, shared_limit, starts_word};
 use crate::{cat_item, ErrorCode, Kind, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -358,6 +363,7 @@ impl<'c> VideoModel<'c> {
         };
         match self.ty {
             "tvideo" | "vedit" => true,
+            "ivideo" if self.id == MAGIXX => true,
             "ivideo" => {
                 let from_text = self.can("text_to_video") && !(self.mods.contains(&"video") && !self.mods.contains(&"image"));
                 !from_text && !names.is_empty() || ["imageUrl", "image_url", "start_image"].into_iter().chain(names).any(mentions_start)
@@ -451,6 +457,9 @@ impl<'c> VideoModel<'c> {
 
         let references = if self.takes_references() { &REFERENCES[..] } else { &[] };
         for (word, names) in references.iter().copied() {
+            if self.id == MAGIXX && edits && (word == "refvideo" || word == "refaudio" && !magixx_extends(options)) {
+                continue;
+            }
             let unlisted = || (word == "ref" && (self.prices_references() || self.has_reference_mode())).then_some(names[0]);
             let Some(key) = self.listed(names).or_else(unlisted).filter(|key| is_shown(key) && fits_job(key)) else { continue };
             // Video edit sends its clip as videoUrl. Where that is another
@@ -462,6 +471,7 @@ impl<'c> VideoModel<'c> {
             let text = self.text(key);
             // The start picture can be one of them, and so can the end frame.
             let used = match (self.ty, word) {
+                ("ivideo", "ref") if self.id == MAGIXX => 1, // first frame becomes @image_1
                 ("ivideo", "ref") if self.same_as(key).any(|(name, _)| joint_limit(&self.text(name))) => {
                     1 + usize::from(taken.iter().any(|input| input.port == "endframe"))
                 }
@@ -570,6 +580,9 @@ impl<'c> VideoModel<'c> {
     /// Fails when a file comes where the provider opens a link itself. `link`
     /// tells what a port brings.
     pub fn check_links(&self, options: &Map<String, Value>, wired: &[&str], link: &dyn Fn(&str) -> Option<Address>) -> Result<()> {
+        if self.id == MAGIXX {
+            return magixx::check_links(wired, link);
+        }
         if self.ty == "vedit" && wired.contains(&"background") {
             check_background(options, link("background"))?;
         }
@@ -609,6 +622,9 @@ impl<'c> VideoModel<'c> {
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
         if let Some(row) = self.row {
             name_sound_switch(row, &mut saved);
+            if self.id == MAGIXX {
+                return self.magixx_options(saved, wired);
+            }
             saved.retain(|key, value| match key.as_str() {
                 "task" => truthy(Some(value)).is_none_or(|task| self.can_do("task", &js_string(task))),
                 "mode" | "generation_mode" => !is_other_talk(row, key, value),
@@ -681,8 +697,13 @@ impl<'c> VideoModel<'c> {
     /// that is known.
     pub fn check(&self, node: &Node, saved: Map<String, Value>, wired: &[(&str, Option<&str>)], has_prompt: bool) -> Result<()> {
         let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
-        if let Some((code, message)) = self.row.and_then(|_| self.problem(node, &saved, &ports, has_prompt)) {
+        if let Some((code, message)) = self.row.filter(|_| self.id != MAGIXX).and_then(|_| self.problem(node, &saved, &ports, has_prompt)) {
             return Err(NanoodleError::with_code(code, message));
+        }
+        let options = self.options_for(saved, &ports);
+        if self.id == MAGIXX {
+            self.check_magixx(&options, &ports, has_prompt)?;
+            self.check_reference_files(wired.iter().filter_map(|(port, value)| Some((*port, (*value)?))))?;
         }
         // A file that is not known yet takes its place in a list, as a link.
         // A text that is not known yet is read later.
@@ -690,7 +711,6 @@ impl<'c> VideoModel<'c> {
             None if port_kind(port) == Kind::Text => None,
             value => Some((*port, value.unwrap_or("https:"))),
         }).collect();
-        let options = self.options_for(saved, &ports);
         // References can ask for a job that lacks another input.
         self.check_ports(&options, &ports)?;
         let sent = self.wires(node, &options, &values, &|_| {})?;

@@ -36,7 +36,7 @@ use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
-use crate::video_jobs::needs_video_list;
+use crate::video_jobs::{needs_video_list, MAGIXX};
 use crate::video_reference::JSON_PORTS;
 use crate::wires::{always_emits, conditional_nodes, foreign_writers, Known};
 use crate::{cat_item, lettering, local_media, run_only_if, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
@@ -900,16 +900,21 @@ impl Plan<'_> {
             let mut ports: Vec<(&str, bool, Option<Cow<str>>)> = Vec::new();
             // A text where a file belongs.
             let as_file = |link: &Link| self.sure_text(link).text().filter(|_| is_media_port(&link.to_port)).map(|text| js_trim(&text).to_owned());
+            let magixx = matches!(own.ty.as_str(), "tvideo" | "ivideo" | "vedit") && model_of(own) == MAGIXX;
             for link in &wires {
+                let file = as_file(link);
+                let filled = self.brings(link) && file.as_ref().is_none_or(|text| !text.is_empty());
                 let held = match node.ty.as_str() {
                     "split" | "compare" => match self.sure_text(link) {
                         Brought::Later => None,
                         text => Some(text.text().unwrap_or_default().into()),
                     },
                     "music" => brought_to(&link.to_port, &wires, &|link| self.sure_text(link)).text().map(Cow::Owned),
+                    // A reference link from Text is known before a paid step writes the prompt.
+                    _ if magixx && link.to_port.starts_with("ref") && file.is_some() => file.map(Cow::Owned),
                     _ => self.held(link).map(Cow::Borrowed),
                 };
-                let port = (link.to_port.as_str(), self.brings(link) && as_file(link).is_none_or(|text| !text.is_empty()), held);
+                let port = (link.to_port.as_str(), filled, held);
                 match ports.iter_mut().find(|(name, ..)| *name == link.to_port) {
                     Some(known) => *known = port,
                     None => ports.push(port),
