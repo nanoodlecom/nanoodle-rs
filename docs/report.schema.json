@@ -61,7 +61,8 @@
         "name": { "type": ["string", "null"] },
         "code": { "$ref": "#/$defs/code" },
         "message": { "type": "string", "minLength": 1 },
-        "url": { "type": "string", "description": "The link or file of a result that could not be fetched or saved. It may be signed: keep it private." }
+        "url": { "type": "string", "description": "The link or file of a result that could not be fetched or saved. It may be signed: keep it private." },
+        "text": { "type": "string", "description": "A text result that could not be saved, or what a model wrote for a circuit or a case that failed." }
       }
     },
     "runError": {

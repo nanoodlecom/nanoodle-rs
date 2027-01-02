@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.3 (2027-01-02)
+
+### Changed
+- A graph with a Circuit, Case or Program step stops with `unknown-node-type` before anything is paid, as before. These steps are new in nanoodle-js 0.42.0 and run only there and on the website for now. The shared specs describe them.
+
 ## 0.23.2 (2027-01-02)
 
 ### Fixed

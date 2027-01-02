@@ -1,0 +1,2693 @@
+[
+ {
+  "name": "circuit-repair",
+  "note": "the model lists what is asked for, writes the circuit, and repairs a failed check with a diff. Then it goes through its list with the result. Every result is saved, the files for the factory as one archive",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"a light\"], \"search\": [\"pdm microphone\"]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"D1\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n// leds: false D1 has no resistor\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/circuit.tsx\n+++ b/circuit.tsx\n@@ -6,1 +6,1 @@\n-// leds: false D1 has no resistor\n+// D1 has its resistor R1\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "outputs": {
+    "Lamp": {
+     "$media": "image/png",
+     "width": 40,
+     "height": 20
+    }
+   },
+   "costUsd": 0.04,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "c": {
+      "schematic": {
+       "$media": "image/png"
+      },
+      "model": {
+       "$media": "model/gltf-binary"
+      },
+      "files": {
+       "$re": "_files\\.zip$"
+      },
+      "parts": {
+       "$re": "^1 x LED"
+      },
+      "netlist": {
+       "$re": "^NETS"
+      },
+      "circuit": {
+       "$json": {
+        "format": "nanoodle-circuit/1",
+        "status": "passed",
+        "missing": [],
+        "request": "a lamp"
+       }
+      },
+      "report": {
+       "$re": "^finished: all 3 checks passed in simulation"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "CONTRACT OF A CIRCUIT"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "1. a light",
+          "pdm microphone\n- C9000"
+         ]
+        }
+       }
+      ],
+      "reasoning_effort": "low"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-not-finished",
+  "note": "a circuit whose check still fails is shown, with a warning and without files for a factory",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"a light\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n// leds: false D1 has no resistor\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "outputs": {
+    "Lamp": {
+     "$media": "image/png"
+    }
+   },
+   "costUsd": 0.02,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT FINISHED: 1 of 3 checks failed \\(leds\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "files": {
+       "$absent": true
+      },
+      "report": {
+       "$re": "^NOT FINISHED[\\s\\S]*ASKED FOR, AND NOT COMPARED WITH THIS RESULT[^\\n]*\\n- a light\\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-not-as-asked",
+  "note": "every check holds, but the comparison says that something is missing. The repair does not bring it, so the result is shown with its files and named as not as asked",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"missing\", \"why\": \"there is one\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "DONE"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "outputs": {
+    "Lamp": {
+     "$media": "image/png"
+    }
+   },
+   "costUsd": 0.04,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT AS ASKED: 1 point that was asked for is missing \\(3 lights\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "files": {
+       "$re": "_files\\.zip$"
+      },
+      "circuit": {
+       "$json": {
+        "missing": [
+         "3 lights"
+        ]
+       }
+      },
+      "report": {
+       "$re": "^NOT AS ASKED[\\s\\S]*\\nMISSING[^\\n]*\\n- 3 lights: there is one\\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": [
+       {},
+       {
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "missing:\n- 3 lights: there is one"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-not-judged",
+  "note": "every check holds and nothing is missing, but the comparison could not judge a point. Nobody knows then whether it is there, so the result is not finished, no repair is paid for, and the circuit does not say that it was compared",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\", \"a warm light\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"D1 to D3\"}, {\"n\": 2, \"state\": \"cannot tell\", \"why\": \"no picture shows its colour\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "outputs": {
+    "Lamp": {
+     "$media": "image/png"
+    }
+   },
+   "costUsd": 0.03,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT FULLY CHECKED: [^\\n]*1 of 2 points that were asked for could not be judged \\(a warm light\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "files": {
+       "$re": "_files\\.zip$"
+      },
+      "circuit": {
+       "$json": {
+        "missing": [],
+        "compared": false
+       }
+      },
+      "report": {
+       "$re": "^NOT FULLY CHECKED[\\s\\S]*\\nCANNOT TELL[^\\n]*\\n- a warm light: no picture shows its colour\\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-compared-again",
+  "note": "what is missing is put in, and then the list is gone through again",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"missing\", \"why\": \"there is one\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"D1 to D3\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/circuit.tsx\n+++ b/circuit.tsx\n@@ -4,2 +4,4 @@\n     <led name=\"D1\" />\n+    <led name=\"D2\" />\n+    <led name=\"D3\" />\n   </board>\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "costUsd": 0.05,
+   "ordered": true,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$re": "^finished: all 3 checks passed[\\s\\S]*- 3 lights: D1 to D3\\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-takes-away",
+  "note": "a repair that makes a check hold by leaving out lights that are on the list is undone",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "1"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"missing\", \"why\": \"there is one\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n    <led name=\"D2\" />\n    <led name=\"D3\" />\n  </board>\n)\n// routed: false the circuit was not finished after 60 s\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/circuit.tsx\n+++ b/circuit.tsx\n@@ -4,5 +4,3 @@\n     <led name=\"D1\" />\n-    <led name=\"D2\" />\n-    <led name=\"D3\" />\n   </board>\n )\n@@ -8,1 +6,0 @@\n-// routed: false the circuit was not finished after 60 s\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "costUsd": 0.04,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT FINISHED: 1 of 4 checks failed \\(routed\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "files": {
+       "$absent": true
+      },
+      "circuit": {
+       "$json": {
+        "code": {
+         "$contains": "<led name=\"D3\" />"
+        }
+       }
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-took-away-by-its-own-word",
+  "note": "the repair leaves out lights, and the same model says that none is missing. The result stands, and its first line asks the person to count",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "1"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"I see them\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n    <led name=\"D2\" />\n    <led name=\"D3\" />\n  </board>\n)\n// routed: false the circuit was not finished after 60 s\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/circuit.tsx\n+++ b/circuit.tsx\n@@ -4,5 +4,3 @@\n     <led name=\"D1\" />\n-    <led name=\"D2\" />\n-    <led name=\"D3\" />\n   </board>\n )\n@@ -8,1 +6,0 @@\n-// routed: false the circuit was not finished after 60 s\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "costUsd": 0.04,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT COMPARED: [^\\n]*a repair took parts away \\(LED: 3 before, 1 now\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "files": {
+       "$re": "_files\\.zip$"
+      },
+      "circuit": {
+       "$json": {
+        "compared": false
+       }
+      },
+      "report": {
+       "$re": "\\nREMARKS\\n- A repair did with fewer parts[^\\n]*LED: 3 before, 1 now"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "TAKEN AWAY BY THE LAST CHANGE\nLED: 3 before, 1 now"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-compared-in-part",
+  "note": "a comparison that leaves out a point of the list does not make a result finished, and is not asked for again",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "2"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"3 lights\", \"a button\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"D1 to D3\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n    <led name=\"D2\" />\n    <led name=\"D3\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "costUsd": 0.03,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "c",
+      "message": {
+       "$re": "^NOT COMPARED: [^\\n]*left out 1 of 2 points"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "c": {
+      "circuit": {
+       "$json": {
+        "compared": false
+       }
+      },
+      "report": {
+       "$re": "\\nCANNOT TELL[^\\n]*\\n- a button: the comparison did not say\\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "circuit-without-list",
+  "note": "an answer that is no list does not stop the run. The comparison makes the list then, and the report says so",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "I would take an LED."
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"point\": \"a light\", \"state\": \"there\", \"why\": \"D1\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done"
+   },
+   "costUsd": 0.03,
+   "ordered": true,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$re": "^finished[\\s\\S]*- a light: D1\\n[\\s\\S]*\\nREMARKS\\n- The model gave no list"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "case",
+  "note": "the case is designed around the board on the wire, and the wired model of the board is drawn inside it. Its list knows where things sit on the board",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "b",
+     "type": "case",
+     "name": "Box",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "c",
+      "port": "circuit"
+     },
+     "to": {
+      "node": "b",
+      "port": "circuit"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "c",
+      "port": "model"
+     },
+     "to": {
+      "node": "b",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of an engineer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"a light\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You prepare the work of a designer",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"asked\": [\"the light shines out\"], \"search\": []}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "You compare a finished design",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "{\"points\": [{\"n\": 1, \"state\": \"there\", \"why\": \"seen\"}]}"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "CONTRACT OF A CIRCUIT",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```tsx\nexport default () => (\n  <board width=\"20mm\" height=\"10mm\">\n    <led name=\"D1\" />\n  </board>\n)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "CONTRACT OF A CASE, board 20 mm wide",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nmodule.exports = function (kit, board) {\n  const wall = 2;\n  return { parts: [] };\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "c": "done",
+    "b": "done"
+   },
+   "outputs": {
+    "Box": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.06,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "b": {
+      "image": {
+       "$media": "image/png",
+       "width": 40,
+       "height": 30
+      },
+      "files": {
+       "$re": "_files\\.zip$"
+      },
+      "report": {
+       "$re": "^finished: all 2 checks passed in simulation, nothing was printed"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of an engineer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a lamp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You prepare the work of a designer"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "LED red, switched together as RING: D1 at 3, 4"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "You compare a finished design"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": {
+          "type": "text",
+          "text": {
+           "$contains": "a lamp"
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "ordered": true
+  }
+ },
+ {
+  "name": "circuit-without-kit",
+  "note": "without the circuit kit the run ends before it has cost anything",
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{files}}/none"
+  },
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "an idea"
+     }
+    },
+    {
+     "id": "c",
+     "type": "circuit",
+     "name": "Lamp",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "c",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": "missing-tool",
+   "requests": []
+  }
+ },
+ {
+  "name": "case-wrong-wire",
+  "note": "only the circuit output of a Circuit step has the board in it, so another result is refused before it is paid for",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "a circuit"
+     }
+    },
+    {
+     "id": "b",
+     "type": "case",
+     "name": "Box",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "b",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": "invalid-target-port",
+   "requests": []
+  }
+ },
+ {
+  "name": "case-wrong-file",
+  "note": "a case can show only a GLB of its board. Another kind of file is refused before the circuit is paid for",
+  "requires": [
+   "circuit-kit"
+  ],
+  "assets": {
+   "kit": {
+    "fixture": "fixtures/circuit-kit.mjs",
+    "ext": "mjs"
+   }
+  },
+  "env": {
+   "NANOODLE_CIRCUIT_KIT": "{{file:kit}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "c",
+     "type": "circuit",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    },
+    {
+     "id": "s",
+     "type": "mupload",
+     "fields": {
+      "model": "data:model/stl;base64,c29saWQgbGFtcApmYWNldCBub3JtYWwgMCAwIDEKb3V0ZXIgbG9vcAp2ZXJ0ZXggMCAwIDAKdmVydGV4IDEgMCAwCnZlcnRleCAwIDEgMAplbmRsb29wCmVuZGZhY2V0CmVuZHNvbGlkIGxhbXAK"
+     }
+    },
+    {
+     "id": "b",
+     "type": "case",
+     "name": "Box",
+     "fields": {
+      "model": "m",
+      "prompt": "a box"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "c",
+      "port": "circuit"
+     },
+     "to": {
+      "node": "b",
+      "port": "circuit"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "s",
+      "port": "model"
+     },
+     "to": {
+      "node": "b",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": "media-failed",
+   "requests": []
+  }
+ },
+ {
+  "name": "program-repair",
+  "note": "the model writes the program of a board. Nobody runs it: it is read against the wires, and a button on the wrong pin is mended with a diff. The report says that nobody ran it",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "fields": {
+      "text": "{\"format\":\"nanoodle-circuit/1\",\"status\":\"passed\",\"failed\":[],\"notChecked\":[],\"code\":\"export default () => <board />\",\"board\":{\"width\":20,\"height\":10},\"request\":\"a lamp with a button\",\"missing\":[],\"compared\":true,\"parts\":[{\"ref\":\"U1\",\"what\":\"Seeed Studio XIAO RP2040\",\"plugsInto\":[\"J1\"]},{\"ref\":\"J1\",\"what\":\"socket for pins 1x7\"},{\"ref\":\"D1\",\"what\":\"LED\",\"value\":\"yellow\"},{\"ref\":\"Q1\",\"what\":\"N-channel MOSFET\"},{\"ref\":\"SW1\",\"what\":\"push button\"}],\"nets\":[{\"name\":\"LAMP\",\"pins\":[\"Q1.drain\",\"D1.cathode\"]},{\"name\":\"GATE\",\"pins\":[\"J1.D0\",\"Q1.gate\"]},{\"name\":\"KEY\",\"pins\":[\"J1.D4\",\"SW1.A1\"]},{\"name\":\"GND\",\"pins\":[\"J1.GND\",\"Q1.source\",\"SW1.B1\"]}]}"
+     }
+    },
+    {
+     "id": "p",
+     "type": "program",
+     "name": "Program",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "p",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```python\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D5)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/code.py\n+++ b/code.py\n@@ -6,1 +6,1 @@\n-key = digitalio.DigitalInOut(board.D5)\n+key = digitalio.DigitalInOut(board.D4)\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "p": "done"
+   },
+   "outputs": {
+    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+   },
+   "costUsd": 0.02,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "p": {
+      "report": {
+       "$re": "^finished, but nobody has run it: all 8 checks passed by reading the program"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "Seeed Studio XIAO RP2040 that runs CircuitPython 9"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT THE BOARD WAS MADE FOR\na lamp with a button",
+          "- board.D0, wire GATE: switches D1 through Q1, wire LAMP",
+          "- board.D4, wire KEY: reads the button SW1. Pressed it is low"
+         ]
+        }
+       }
+      ],
+      "reasoning_effort": "low"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "unified git diff"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "pins: line 6: nothing on this board hangs on D5",
+          "every_pin: D4 is wired and never used"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "program-board-lacks",
+  "note": "the program fits its board, but the circuit says that something that was asked for is not on it. No program can make up for that, so the result is not finished either. The circuit came as a text, which the report says",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "fields": {
+      "text": "{\"format\":\"nanoodle-circuit/1\",\"status\":\"passed\",\"failed\":[],\"notChecked\":[],\"code\":\"export default () => <board />\",\"board\":{\"width\":20,\"height\":10},\"request\":\"a lamp with a button\",\"missing\":[\"a buzzer\"],\"compared\":true,\"parts\":[{\"ref\":\"U1\",\"what\":\"Seeed Studio XIAO RP2040\",\"plugsInto\":[\"J1\"]},{\"ref\":\"J1\",\"what\":\"socket for pins 1x7\"},{\"ref\":\"D1\",\"what\":\"LED\",\"value\":\"yellow\"},{\"ref\":\"Q1\",\"what\":\"N-channel MOSFET\"},{\"ref\":\"SW1\",\"what\":\"push button\"}],\"nets\":[{\"name\":\"LAMP\",\"pins\":[\"Q1.drain\",\"D1.cathode\"]},{\"name\":\"GATE\",\"pins\":[\"J1.D0\",\"Q1.gate\"]},{\"name\":\"KEY\",\"pins\":[\"J1.D4\",\"SW1.A1\"]},{\"name\":\"GND\",\"pins\":[\"J1.GND\",\"Q1.source\",\"SW1.B1\"]}]}"
+     }
+    },
+    {
+     "id": "p",
+     "type": "program",
+     "name": "Program",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "p",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```python\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "p": "done"
+   },
+   "outputs": {
+    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "p",
+      "message": {
+       "$re": "^NOT AS ASKED: the board lacks 1 point that was asked for \\(a buzzer\\)"
+      }
+     }
+    ],
+    "extraOutputs": {
+     "p": {
+      "report": {
+       "$re": "^NOT AS ASKED[\\s\\S]*\\nMISSING ON THE BOARD[^\\n]*\\n- a buzzer\\n\\nREMARKS\\n- The board came as a text and not straight from a Circuit step\\."
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "Seeed Studio XIAO RP2040 that runs CircuitPython 9"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT THE BOARD WAS MADE FOR\na lamp with a button",
+          "- board.D0, wire GATE: switches D1 through Q1, wire LAMP",
+          "- board.D4, wire KEY: reads the button SW1. Pressed it is low"
+         ]
+        }
+       }
+      ],
+      "reasoning_effort": "low"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "program-leaves-pins-alone",
+  "note": "to open a pin is not to use it: a light that nobody sets and a button that nobody reads are mended like a wrong pin",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "fields": {
+      "text": "{\"format\":\"nanoodle-circuit/1\",\"status\":\"passed\",\"failed\":[],\"notChecked\":[],\"code\":\"export default () => <board />\",\"board\":{\"width\":20,\"height\":10},\"request\":\"a lamp with a button\",\"missing\":[],\"compared\":true,\"parts\":[{\"ref\":\"U1\",\"what\":\"Seeed Studio XIAO RP2040\",\"plugsInto\":[\"J1\"]},{\"ref\":\"J1\",\"what\":\"socket for pins 1x7\"},{\"ref\":\"D1\",\"what\":\"LED\",\"value\":\"yellow\"},{\"ref\":\"Q1\",\"what\":\"N-channel MOSFET\"},{\"ref\":\"SW1\",\"what\":\"push button\"}],\"nets\":[{\"name\":\"LAMP\",\"pins\":[\"Q1.drain\",\"D1.cathode\"]},{\"name\":\"GATE\",\"pins\":[\"J1.D0\",\"Q1.gate\"]},{\"name\":\"KEY\",\"pins\":[\"J1.D4\",\"SW1.A1\"]},{\"name\":\"GND\",\"pins\":[\"J1.GND\",\"Q1.source\",\"SW1.B1\"]}]}"
+     }
+    },
+    {
+     "id": "p",
+     "type": "program",
+     "name": "Program",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "p",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```python\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    pass\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/code.py\n+++ b/code.py\n@@ -10,1 +10,1 @@\n-    pass\n+    lamp.duty_cycle = 0 if key.value else 65535\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "p": "done"
+   },
+   "outputs": {
+    "Program": "# Nobody has run this program yet. It was only read against the wires of its board.\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D4)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n"
+   },
+   "costUsd": 0.02,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "warnings": [],
+    "extraOutputs": {
+     "p": {
+      "report": {
+       "$re": "^finished, but nobody has run it: all 8 checks passed by reading the program"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "Seeed Studio XIAO RP2040 that runs CircuitPython 9"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "WHAT THE BOARD WAS MADE FOR\na lamp with a button",
+          "- board.D0, wire GATE: switches D1 through Q1, wire LAMP",
+          "- board.D4, wire KEY: reads the button SW1. Pressed it is low"
+         ]
+        }
+       }
+      ],
+      "reasoning_effort": "low"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "unified git diff"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": [
+          "every_pin: D0 is opened and never set. It switches D1 through Q1, wire LAMP. D4 is opened and never read. It reads the button SW1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "program-not-finished",
+  "note": "without repairs, a program that does not fit its board is there all the same. Its first line, its report and a warning say so",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "fields": {
+      "text": "{\"format\":\"nanoodle-circuit/1\",\"status\":\"passed\",\"failed\":[],\"notChecked\":[],\"code\":\"export default () => <board />\",\"board\":{\"width\":20,\"height\":10},\"request\":\"a lamp with a button\",\"missing\":[],\"compared\":true,\"parts\":[{\"ref\":\"U1\",\"what\":\"Seeed Studio XIAO RP2040\",\"plugsInto\":[\"J1\"]},{\"ref\":\"J1\",\"what\":\"socket for pins 1x7\"},{\"ref\":\"D1\",\"what\":\"LED\",\"value\":\"yellow\"},{\"ref\":\"Q1\",\"what\":\"N-channel MOSFET\"},{\"ref\":\"SW1\",\"what\":\"push button\"}],\"nets\":[{\"name\":\"LAMP\",\"pins\":[\"Q1.drain\",\"D1.cathode\"]},{\"name\":\"GATE\",\"pins\":[\"J1.D0\",\"Q1.gate\"]},{\"name\":\"KEY\",\"pins\":[\"J1.D4\",\"SW1.A1\"]},{\"name\":\"GND\",\"pins\":[\"J1.GND\",\"Q1.source\",\"SW1.B1\"]}]}"
+     }
+    },
+    {
+     "id": "p",
+     "type": "program",
+     "name": "Program",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp",
+      "rounds": 0
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "p",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```python\nimport board\nimport digitalio\nimport pwmio\n\nlamp = pwmio.PWMOut(board.D0, frequency=2000)\nkey = digitalio.DigitalInOut(board.D5)\nkey.switch_to_input(pull=digitalio.Pull.UP)\n\nwhile True:\n    lamp.duty_cycle = 0 if key.value else 65535\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "p": "done"
+   },
+   "outputs": {
+    "Program": {
+     "$re": "^# NOT FINISHED, see its report\\. Nobody has run this program\\.\nimport board\n"
+    }
+   },
+   "costUsd": 0.01,
+   "report": {
+    "warnings": [
+     {
+      "code": "not-finished",
+      "nodeId": "p"
+     }
+    ],
+    "extraOutputs": {
+     "p": {
+      "report": {
+       "$re": "^NOT FINISHED: 3 of 8 checks failed \\(pins, every pin, pull ups\\), and nobody has run the program"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "program-without-module",
+  "note": "a board without a module that runs a program is refused before anything is paid for",
+  "requires": [
+   "circuit-kit"
+  ],
+  "graph": {
+   "nodes": [
+    {
+     "id": "t",
+     "type": "text",
+     "fields": {
+      "text": "{\"format\":\"nanoodle-circuit/1\",\"status\":\"passed\",\"failed\":[],\"notChecked\":[],\"code\":\"export default () => <board />\",\"board\":{\"width\":20,\"height\":10},\"request\":\"a lamp with a button\",\"missing\":[],\"compared\":true,\"parts\":[{\"ref\":\"U1\",\"what\":\"timer NE555\"},{\"ref\":\"D1\",\"what\":\"LED\"}],\"nets\":[{\"name\":\"OUT\",\"pins\":[\"U1.OUT\",\"D1.anode\"]}]}"
+     }
+    },
+    {
+     "id": "p",
+     "type": "program",
+     "name": "Program",
+     "fields": {
+      "model": "m",
+      "prompt": "a lamp"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "t",
+      "port": "text"
+     },
+     "to": {
+      "node": "p",
+      "port": "circuit"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": "invalid-input",
+   "requests": []
+  }
+ }
+]

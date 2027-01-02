@@ -68,7 +68,9 @@ Several questions can be open at once. An executor may answer them one after the
 
 | Key | Value |
 | --- | --- |
-| `type` | `artdirector`, `spellforge`, `livingworlds`, `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig` or `lipsync3d` |
+| `type` | `artdirector`, `spellforge`, `livingworlds`, `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d`, `circuit`, `case` or `program` |
+| `circuit` | Circuit, Case and Program only. The text that is wired to the port `circuit` |
+| `pasted` | Case and Program only. `true` when that wire comes from a step that is no Circuit, such as a Text. Left out otherwise |
 | `moves`, `take`, `speed` | Moveset selection, variation and playback speed |
 | `model` | The chat model of the step |
 | `prompt` | The wired text, else the field, without spaces around it |
@@ -92,8 +94,12 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 | `{ "type": "stills", "video": TEXT }` | What is in a video, a `data:` URL. Give ffmpeg the bytes as a file | `{ "width", "height", "seconds", "sound", "stills" }`, described [below](#stills-of-a-video) |
 | `{ "type": "play", "page": TEXT, "method": "view", "args": ["map"] }` | Play a page | The result, as JSON **text**, or `null` when there is none |
 | `{ "type": "chat", "model": "step", "effort": "low", "stream": true, "messages": […] }` | One chat request | The text of the answer |
+| `{ "type": "kit", "job": { "do": "circuit", "code": TEXT }, "mesh": TEXT }` | Circuit and Case only. One job for the circuit kit | The answer of the kit, an object |
+| `{ "type": "kit", "job": { "do": "parts", "queries": ["pdm microphone"] } }` | Circuit only. A search for parts, before the design | The answer of the kit. When it fails, the step goes on |
 
 **Play.** `page.text` is a number for the page in base64. The same number is the same page: keep the two newest, so that a game travels once. Open the page as described above, wait until `window.__kit` is there, and evaluate `Promise.resolve(__kit[method](...args)).then(JSON.stringify)`, here without `allowUnsafeEvalBlockedByCSP`, as nanoodle-js does. Pass the text on as it is, and do not trust it. After 120 seconds the play has failed: close its context and answer `{ "error": { "code": null, "message": "the page stopped answering (an endless loop?)" } }`. This is the only question whose error has a `message`, because the chat model is told of it. A `code` says that the fault is not in the page, and the loop then asks for no more repairs: send `media-failed` when the browser itself has ended, also for each later play, and `null` for all that a page can do wrong. When the played page throws, the message is `exceptionDetails.exception.description`, or `exceptionDetails.text` without one. It must not hold an address or a path of yours. The page is 1100 × 700, without the bars of a full Chrome (`Emulation.setDeviceMetricsOverride`).
+
+**The circuit kit.** A program outside this folder. Start `node kit.mjs` for each job, in a process without keys in its environment. Write the job as one line of JSON, with `mesh` as its key `mesh` when the message has one, and read one line of JSON. Its README has the jobs. Pass the answer on without its key `error`. With `error`, or without an answer after 5 minutes, fail with `media-failed` and give the words as `message` too. Keep the newest `code` of a job that is not the wired circuit, and before there is one the newest answer of the `step` model. It was paid for, so it goes into the error as `text` when the step is stopped or fails without one. Before the first paid step of a run, ask it `{ "do": "hello", "step": "circuit" }`, or `"case"` for a Case, and end with `missing-tool` when that fails.
 
 **Game assets.** All fields are top-level job properties. Art Director sends one text-only `step` chat, no stream or repair, with low effort and temperature zero. It needs no `file`, `open` or `play` and returns only `plan`. Its target names the corresponding local maker. Local jobs never chat. Their only possible `file` is `image`. Open the rendering host once, with `three` false for Spell Forge and true for Living Worlds. The optional `palette` method precedes `preview`. All return `image`, `sheet`, `report` and `plan`. Spell Forge also returns `layout`. Living Worlds also returns `model` and the JSON text `map`.
 
@@ -110,7 +116,7 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 
 `{ "type": "end", "outputs": { "image": TEXT, "report": "finished: …" } }`: the step is done. Files are long texts, `data:` URLs. `report` and `layout` are plain strings. A picture that did not come out is missing or `null`.
 
-`{ "type": "end", "error": { "message", "code", "from" } }`: the step has failed. When `from` is the `id` of a question, raise your own error from there, with its status, address and price, and use `message` for its words. Otherwise raise a new one with this `message` and `code`.
+`{ "type": "end", "error": { "message", "code", "from" } }`: the step has failed. Circuit and Case can add `text`, what the model wrote. It belongs in the error of the report. When `from` is the `id` of a question, raise your own error from there, with its status, address and price, and use `message` for its words. Otherwise raise a new one with this `message` and `code`.
 
 The page does not know the words of your errors, and leaves a mark such as `[[error 7]]` for those of question 7. Put them there in two places only, because a model may write such a mark too:
 
@@ -125,13 +131,14 @@ The page is our code. It also reads what models wrote, so do not trust it either
 | --- | --- |
 | Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
-| `open` | Except for Art Director, once before any play or chat. None of them follows one that failed |
-| Methods | Local game assets use `palette` and `preview`. `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `skeleton`, `localskeleton` and `moveset` use `humanoid`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview` |
-| Chats | None for the local assets. Art Director accepts at most one. For the other steps, one at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `skeleton` requests one fit. `lipsync3d`, `localskeleton` and `moveset` run locally with no chat |
+| `open` | Except for Art Director and `program`, which open nothing, once before any play or chat. None of them follows one that failed |
+| Methods | Local game assets use `palette` and `preview`. `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`, `survey`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate`. `skeleton`, `localskeleton` and `moveset` use `humanoid`. `facerig`: `preview`. `lipsync3d`: `decode`, `preview`. `circuit`, `case` and `program` play nothing |
+| Kit | Only for `circuit` and `case`. `do` is `contract`, once, with the step's own type as `step`, or the step's own type. For `circuit` also `parts`, once, with `do` and `queries` as its only keys: at most 8 texts of at most 60 characters. `hello` is for you alone. Keys of the others: `do`, `step`, `code`, `circuit` and, for `case`, `mesh` |
+| Chats | None for the local assets. Art Director accepts at most one. For the other steps, one at a time, and in all at most 1 + 2 × rounds, for `circuit` and `case` 5 more. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 4 and 8 for `circuit`, `case` and `program`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only. `facerig` permits one on the step model. `skeleton` requests one fit. `lipsync3d`, `localskeleton` and `moveset` run locally with no chat |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |
 | Videos | A `data:` URL |
 | Long texts | At most 536,870,912 characters, more than a page can hold in one. `take` gives exactly `length` characters |
-| Outputs | For the four asset steps see **Game assets** above. `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d`, `skeleton`, `localskeleton`, `moveset` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
+| Outputs | For the four asset steps see **Game assets** above. `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d`, `skeleton`, `localskeleton`, `moveset` and `animated`: `model`, `image`, `sheet`, `report`. `facerig` also returns `controls`. `lipsync3d` adds `audio` and `cues` to the Face Rig outputs. `circuit`: `board`, `schematic`, `model`, `files`, `parts`, `netlist`, `circuit`, `report`. `case`: `model`, `image`, `files`, `report`. `program`: `program`, `report`. `files` is `application/zip`. Both `controls` and `cues` are strings. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`), `audio/*` (`audio`) or `image/png` and `image/jpeg` |
 
 ## Stills of a video
 

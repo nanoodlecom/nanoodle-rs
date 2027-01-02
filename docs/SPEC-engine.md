@@ -238,7 +238,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated`, `skeleton`, `facerig`, `motiondirector`, `artdirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -505,7 +505,7 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 | `llm` | `img1…` | — |
 | `decide` | `img1…` | [Refused](#decide) |
 | `edit` | `image`, `image2…`. Not with a model that has [a place for each picture](#pictures) | Left out, with the warning `input-dropped` |
-| `composite`, `game`, `draw2d`, `build3d`, `animated` | `image`, `image2…` | — |
+| `composite`, `game`, `draw2d`, `build3d`, `circuit`, `case`, `program`, `animated` | `image`, `image2…` | — |
 | `model3d` | `image`, `image2…` when the model takes several pictures and [names no sides](#what-a-3d-model-is-given) | Left out, with the warning `input-dropped` |
 | `tvideo`, `ivideo`, `vedit` | `ref1…`, `refvideo1…`, `refaudio1…`, `middle1…` | Left out, with the warning `input-dropped` |
 | `endpoint` | every one. It always gets a list, also when that holds one picture | — |
@@ -752,6 +752,98 @@ It ends when every check holds and the model has had one look at it, or after `r
 - `reasoningEffort` is `low` when it is not set, and `default` sends none.
 - `report` starts with `finished` or `not finished`.
 
+### A circuit board and its case
+
+`circuit` and `case` ask a chat model for code, as `build3d` does. `circuit` takes a description and optional sketches, schematics or photos, and gives a board that a factory can assemble. `case` takes that board and a description, and gives the printed parts around it.
+
+| Step | Output | What it is |
+| --- | --- | --- |
+| `circuit` | `board` | The board from above, a PNG. The main output |
+| | `schematic` | The schematic, a PNG |
+| | `model` | The board with its parts, a GLB file |
+| | `files` | What a factory needs, a ZIP archive: gerbers, parts list, placement, the code and the report |
+| | `parts` | The parts with order number, stock and price, as text |
+| | `netlist` | What is connected with what, as text |
+| | `circuit` | The whole circuit as JSON, for a `case` or for another `circuit`. `request` has the words it was made for (up to 4,000 characters), `missing` the points that are missing, and `compared` is `true` only when a comparison judged every point of it |
+| `case` | `model` | The finished thing with the board in it, a GLB file. The main output |
+| | `image` | The case whole, from the side, cut in half and taken apart, a PNG |
+| | `files` | What a printer needs, a ZIP archive: an STL file for each part, the code and the report |
+| both | `report` | How it ended, then every check with its reason |
+
+**The circuit kit** compiles, routes, checks and draws. It is a program of its own, outside this package, because it is large. It is kept in the public repository of nanoodle.com, in the folder [`vendor/circuit-kit`](https://github.com/nanoodlecom/nanoodle/tree/main/vendor/circuit-kit). `NANOODLE_CIRCUIT_KIT` names a copy of that folder, or its `kit.mjs`. Nothing else is looked for, also no installed package of that name, which anybody could publish. A host that cannot start a program, such as a page, gives the kit as a function instead, and that one comes first. Before the run the kit is started once and asked whether it can work. When it is missing, speaks another version, cannot start its browser or, for a `case`, cannot draw in 3D, the run ends with `missing-tool` and nothing is paid for.
+
+**Where the code of the model runs.** Never in the process of the executor. The executor starts the kit as a child process without any variable whose name looks like a key, hands it one line of JSON and reads one line back. The kit runs the code in a page of a Chromium with its sandbox on, without files and without addresses. In a page, the kit runs it in a locked frame of another origin. Look at the answer as at any file from a stranger: outputs that the step does not have are dropped, and files of another kind are `media-failed`.
+
+1. The list: up to 20 short points that the prompt and the wired pictures ask for, each of them something that a person can tick off on the result. A longer list holds too, up to 40. For a `circuit` also up to 8 phrases, of 60 characters at most, for parts that the contract's table lacks. This request holds the prompt, the pictures and the names of the parts in that table, not the contract itself. The answer is JSON.
+2. The kit looks those parts up, all in one job. Without an answer the step goes on, and the report names the parts that nobody could look up.
+3. The design: the kit's contract (what the code may use and what is checked), the prompt, the list, the parts that were found and the pictures. The answer is the code.
+4. The kit runs and checks it.
+5. A repair: the code, the report, the list, the parts and, for a model that sees, pictures of the result. The answer is a diff, or `DONE`. The kit checks again. A result with a lower score is undone, and the next request says what it broke. So is one in which a check that failed before can no longer be made: a fault that only went out of sight is no repair.
+6. As soon as no check fails, the comparison: the model goes through the list with the pictures of the request and of the result, the report, the parts, the netlist and the code. It also gets the number of parts of each kind, and what the last change took away. It says of each point `there`, `missing` or `cannot tell`, with a reason. Missing points are repaired like failed checks, and then the list is gone through again.
+
+`rounds` is the largest number of repairs: 4 when it is not set, at most 8. With 0 there is the list, the design and one comparison. A change to a wired circuit has at least one. It has a list and a comparison too, and no design. There are at most 4 comparisons, and no repair of a missing point that none is left for. `reasoningEffort` is `low` when it is not set, and `default` sends none.
+
+- **How it can end.** The first line of `report` starts with one of these words. All but the first are also a warning of the run with the code `not-finished`:
+
+  | Word | Meaning | `files` |
+  | --- | --- | --- |
+  | `finished` | Every check holds, and the comparison found every point of the list there | yes |
+  | `NOT COMPARED` | Every check holds, but no comparison judged this result: the answer could not be read, the request failed, the answer left out points, the board inside a `case` was not compared, or a repair took parts away and only the model says that nothing is missing | yes |
+  | `NOT FULLY CHECKED` | A check could not be made, or the comparison could not judge a point. The line names it | yes |
+  | `NOT AS ASKED` | No check fails, and the points that it names are missing | yes |
+  | `NOT FINISHED` | A check failed | no |
+
+  A failed check and a check that could not be made also stand in the pictures. What is missing does not stand in the pictures: the kit makes them before the comparison. The archive in `files` is made then too, so the step puts its own report into it, as `report.txt`, and the first line of it at the top of `READ ME.txt`.
+- **The list stands in the report**, each point with the reason. Points that the comparison could not judge are there for the person. No repair is paid for them, and the result is not `finished`. A point that is there only in part is missing. What an answer words in a way that nobody can read counts as `cannot tell`. So does what it leaves out, and then the result is `NOT COMPARED`.
+- **An answer without a list** does not stop the step. The report says so, and the comparison makes the list then.
+- **Nothing is taken away to make a check hold.** The kit counts the parts of a board by kind. When a repair leaves fewer of a kind than before, the comparison has to find every point there, or the repair is undone with that reason. Parts that only serve others, such as resistors, capacitors, transistors and plugs, count only when the list names them, and only for the points that name them. When the comparison finds every point there after lights, buttons or chips went, the repair stands and the result is `NOT COMPARED`: the model that took them away is also the one that judges, so the first line names the numbers for a person to count. A repair that takes away as much as one that a comparison has already turned down is undone without asking. One of the 4 comparisons is kept for the end: when only that one is left, the repair is undone without asking. So is a repair after which more points are missing than before.
+- **What a `case` knows.** Its list comes from its own prompt and pictures. Every request also says where the lights, buttons, microphones, modules and plugs of the board sit, which lights are switched together, and what the circuit was made for. A `case` around a board that is `NOT AS ASKED` is not as asked either. When the text of a circuit does not say that it was compared, it was not. A circuit that came as a text, and not straight from a `circuit`, is believed: nothing of it is checked again, and the report of a `case` or `program` says so.
+- No request is sent twice. An empty or unreadable list or comparison is not asked for again.
+- **A check that failed**: the step is still `done` and shows what there is, but `files` is missing. A `case` and a `program` of a circuit with a failed check stop before their first request with `invalid-input`: that board changes with its repair, and they would be paid for twice.
+- **A check that could not be made is not a pass.** Its state is `null`, for example when the kit does not know the voltage range of a part. `files` is there, and the report names the check, for a person to make it.
+- The score is the number of checks that hold minus twice the number that failed. Between equal scores the newer one stays.
+- All checks are computed. None of them has measured a real board or a printed part. `finished` says that they hold, not that the thing works.
+- When the code gives no board or no body at all, when a change could not be made, and when an answer holds no code, the step fails with `empty-result`. The error carries what the model wrote as `text`.
+- When the kit itself fails, the same job goes to it once more. Then the step fails with `media-failed` and the newest code in `text`, or ends with the best result so far. In that case `report` ends with the code that could not be checked. No repair is paid for that nobody could check.
+- When the step is stopped, runs out of time or fails in another way after the model wrote code, its error has the newest code as `text` too, whatever its code is. Before there is code, it has the model's last answer, such as the list.
+- The port `circuit` takes the output of that name, or a saved one from a `text` step. Another output of a `circuit`, or the result of a step that asks a provider, is `invalid-target-port`. A text in the graph that is no circuit is `invalid-input` before the run. `files` can be saved but not wired.
+- `mesh` of `case` is the `model` of the `circuit`. With it the finished thing shows the real board. Without it, blocks of the same size.
+
+**What goes out.** The kit looks up parts at `jlcsearch.tscircuit.com` and their shapes at `easyeda.com`. These addresses get order numbers and search words that the model wrote, at most 8 phrases before the design and 600 questions for a check, and nothing else of the run. Nothing is ordered.
+
+### The program of a board
+
+`program` writes the program for the module on a board that a `circuit` made, in CircuitPython 9. It takes the `circuit` text of that step, a prompt that says what the finished thing should do, and the pictures that came with it. It needs no circuit kit, and runs in a page too.
+
+| Output | What it is |
+| --- | --- |
+| `program` | The whole `code.py` as text, the main output. Its first line is a comment that says that nobody has run it, or that it is not finished |
+| `report` | How it ended, every check with its reason, what each pin is used for, and what nobody tried |
+
+**Nobody runs the program**, neither the executor nor a simulator. It is read as text, and the report says so in its first line, also when every check holds.
+
+1. Free, and before anything is paid for: the text on `circuit` is a circuit, and has a module with something wired to its pins `D0`, `D1` and so on, such as a Seeed Studio XIAO. Otherwise the step fails with `invalid-input`.
+2. The program: the request holds the prompt, the words that the circuit was made for, its parts and wires, and what hangs on each pin, followed through resistors and transistors. It also holds rules for what is on this board: lights, buttons, sensors, a microphone. The answer is the code.
+3. The program is read and checked, see below.
+4. While a check fails, a repair: the same request with the code and what does not fit. The answer is a diff, or `DONE`. A program with a lower score is undone. `rounds` is the largest number of repairs: 4 when it is not set, at most 8, and 0 for none. `reasoningEffort` is `low` when it is not set, and `default` sends none.
+
+| Check | It holds when |
+| --- | --- |
+| `circuit` | The circuit says that its own checks passed. A failed one is no fault of the program, so it is not repaired here |
+| `reads` | The text can be read as Python to its end. A cut answer fails here, and then the other checks cannot be made |
+| `names` | Every name that it reads is made somewhere in it, or comes with Python |
+| `modules` | It imports only what comes with CircuitPython for this module. An import inside `try` with an `except` does not count |
+| `pins` | Every pin of `board` that it names is wired on this board, or is a light of the module itself |
+| `uses` | Each pin is opened for what hangs on it: an output for what a transistor or resistor leads to, an input for a button, the clock and data of a microphone, a sound chip or an I2C bus each on its own wire |
+| `every_pin` | Every wired pin is opened, and read or set somewhere. A light that starts dark and that nobody sets, and a button that nobody reads, fail |
+| `pull_ups` | Only with a button: `Pull.UP` for one that joins its pin to ground, `Pull.DOWN` for one that joins it to the supply, or a resistor on the board that does the same. For `keypad.Keys`, `value_when_pressed` fits |
+
+Pins are followed through names, tuples, dictionaries, loops, functions and classes. Where that ends, or where only a data sheet could tell, the state of the check is `null`. It is then neither a pass nor a fault, and is not repaired.
+
+- The first line of `report` starts with `finished`, or with one of these words, which are also the warning `not-finished`. The first that fits is taken: `NOT FINISHED` when a check failed, `NOT AS ASKED` when the circuit names something in its key `missing`, which no program can make up for, `NOT FULLY CHECKED` when a check could not be made, and `NOT COMPARED` when the `compared` of the circuit is not `true`.
+- `finished` says that the program fits the wires. Whether it does what was asked for, nobody has checked, and the first line says that too.
+- An answer without a program is `empty-result`, with the answer as `text`. So is an empty one. When a repair fails, the step ends with the best program so far, and `report` ends with `stopped early` and the reason. When the step is stopped or runs out of time, its error has the first program as `text`.
+
 ### Game assets
 
 **Spell Forge and Living Worlds** run locally with embedded ParticleGAN weights. A network samples visual and motion parameters. Fixed drawing code turns the results into a model or a loop. A seed identifies a variation within a release. A new version of the weights can change the art.
@@ -984,6 +1076,8 @@ frames of a one-shot include both endpoints and the layout specifies `loop: fals
 
 ### The chat requests of Game, Draw 2D, Build 3D, Animated, Skeleton and Moveset
 
+Circuit and Case use the same form: one request for the list, one design, then for each round at most one repair and one request to the small model, and at most 4 comparisons in all. The list and the comparison go to the model of the step with its effort, as a `system` and a `user` message. Their answer is the JSON object between the first `{` and the last `}`.
+
 The prompts, the checks and the repairs are the same code in every executor. nanoodle-js runs it directly. The others run it in a page of their own, `src/page-assets/makers`, which asks the executor for files, plays and chat answers. The README there has the protocol, and what the executor refuses.
 
 | Request | Model | Messages |
@@ -1111,7 +1205,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `animated`, `facerig`, `lipsync3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `circuit`, `case`, `animated`, `facerig`, `lipsync3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1627,7 +1721,7 @@ These are refused before anything is paid, because the result would lack a pictu
 
 A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
 
-**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of `game`, `build3d`, `animated`, `facerig`, `lipsync3d`, `skeleton` or `moveset`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of `game`, `build3d`, `case`, `animated`, `facerig`, `lipsync3d`, `skeleton` or `moveset`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. When they have no `glb` but `gltf`, and one of these steps is a `render3d` or `slice-3d`, which open that too, it is glTF instead. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is another kind, a single choice becomes GLB or glTF, and it is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
 
 Some models make one kind of file whatever they are asked for: `meshy/print/multi-color` a 3MF, `tripo3d/splat` a SPLAT, `speridlabs/idol` a PLY, and `tripo3d/v2.5`, `tripo3d/h3.0`, `tripo3d/p2` and `tripo3d/convert` an FBX when `quad` in `modelOpts` is on. Their format is left as it is. When a next step cannot open that kind, the step runs all the same, because the file is still good to save, and gives the warning `file-not-opened` with the name of the first such step: `Quads make this an FBX file, which {step} can’t open. Turn quads off.` or `This model makes a 3MF file, which {step} can’t open. Pick another model.` `slice-3d` opens a PLY.
 
@@ -1876,6 +1970,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `spellforge`, `livingworlds` | Sandboxed Chromium or Chrome. Living Worlds needs WebGL 2. |
 | `artdirector` | The JS executor can apply a Patchling edit directly. Python and Rust use the shared page in sandboxed Chromium or Chrome. |
 | `game`, `draw2d`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
+| `circuit`, `case` | [The circuit kit](#a-circuit-board-and-its-case), which needs Chromium or Chrome with its sandbox |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - `NANOODLE_CHROME` selects the browser executable. An unusable explicit path gives `missing-tool`. Otherwise check `CHROME_PATH`, the installed Chrome on Linux, Playwright's folder and `PATH`. Linux may allow the installed browser’s sandbox while refusing a downloaded one. When a `qr` without a side of its own lacks Chromium, the message also names the `look` that does without: `plain`.
@@ -1898,7 +1993,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
   | --- | --- |
   | `render3d` | GLB, glTF |
   | `slice-3d` | GLB, glTF, PLY |
-  | `game`, `build3d`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | GLB |
+  | `game`, `build3d`, `case`, `animated`, `skeleton`, `localskeleton`, `moveset`, `facerig`, `lipsync3d` | GLB |
   | `model3d` with `tripo3d/smart-segment/model` | GLB |
   | `model3d` with `tripo3d/smart-uv` | GLB, glTF, OBJ, STL |
   | `model3d` with `tripo3d/texture`, `tripo3d/convert`, `tripo3d/rig` or any `meshy/…` | GLB, glTF, FBX, OBJ, STL |

@@ -32,8 +32,8 @@ Rust 1.95 or newer and a C compiler, for the image decoders. For all tests also 
 cargo test --locked
 cargo test --locked --test cli                # one file
 cargo build --release --locked
-node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate
-node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate --filter smoke/
+node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate,circuit-kit
+node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate,circuit-kit --filter smoke/
 node conformance/sync.mjs --check             # are the shared copies unchanged
 ```
 

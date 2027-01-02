@@ -161,6 +161,7 @@ These problems are warnings on load, so that you can inspect and repair the file
 | A wire from a port that the type does not have | `invalid-source-port` |
 | A wire to a port that the type does not have | `invalid-target-port` |
 | A wire from `document` of a `dupload` to a port that is not called `document`, or one to `document` of an `llm` from anything else | `invalid-target-port` |
+| A wire from `files` of a `circuit` or `case`, or one to the port `circuit` of these and of `program` from another output of a `circuit` or from a step that asks a provider | `invalid-target-port` |
 | A wire of the wrong kind into `motiondirector`, `animate2d`, `particles`, `transitionimage` or `transitionvideo`. Their `image`, `image2` and `background` ports require pictures. The `video` and `video2` ports require video. The other ports require text, including `yes`, `no` and `decision`. A wire to `runIf` may bring anything | `invalid-target-port` |
 | A wire into `onError`, into `branch` of a Decide or into `target` of a Motion director or Art Director | `unsupported-target-port` |
 | Two wires that are sure to compete for one input | `competing-input-wires` |
@@ -278,6 +279,9 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `skeleton` | Skeleton | mesh | model, image, sheet, report | model, prompt | mesh, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `circuit` | Circuit | image, image2…, circuit | board, schematic, model, files, parts, netlist, circuit, report | model, prompt, rounds, reasoningEffort | prompt, [the circuit kit](SPEC-engine.md#a-circuit-board-and-its-case) |
+| `case` | Case | circuit, mesh, image, image2… | model, image, files, report | model, prompt, rounds, reasoningEffort | circuit, prompt, [the circuit kit](SPEC-engine.md#a-circuit-board-and-its-case) |
+| `program` | Program | circuit, image, image2… | program, report | model, prompt, rounds, reasoningEffort | circuit, prompt |
 | `facerig` | Face Rig | mesh | model, image, sheet, controls, report | model, prompt, reasoningEffort | mesh (GLB), [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `animated` | Animated | mesh, image, image2… | model, image, sheet, report | model, prompt, clip, duration, loop, rounds, reasoningEffort | mesh (GLB), prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `artdirector` | Art Director | — | plan | model, prompt, target, plan | prompt, Chromium in Python and Rust |

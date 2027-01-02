@@ -142,7 +142,7 @@ jobs:
             exit 1
           fi
           export NANOODLE_CHROME
-          node conformance/run.mjs --cmd "$GITHUB_WORKSPACE/target/release/nanoodle-rs" --name rs --lacks x402,estimate
+          node conformance/run.mjs --cmd "$GITHUB_WORKSPACE/target/release/nanoodle-rs" --name rs --lacks x402,estimate,circuit-kit
 
   publish:
     name: Publish to crates.io

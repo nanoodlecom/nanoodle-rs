@@ -475,6 +475,91 @@
     }
    ]
   },
+  "case": {
+   "title": "Case",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "circuit",
+    "mesh"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "files",
+     "type": "document"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "circuit"
+     ]
+    }
+   ],
+   "needs": [
+    "circuit-kit"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "What should the case be like?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Repairs at most",
+     "kind": "number",
+     "default": "4"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
+    }
+   ]
+  },
   "choice": {
    "title": "Choice",
    "runs": "local",
@@ -508,6 +593,100 @@
     }
    ],
    "settings": []
+  },
+  "circuit": {
+   "title": "Circuit",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "circuit"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "board",
+     "type": "image"
+    },
+    {
+     "name": "schematic",
+     "type": "image"
+    },
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "files",
+     "type": "document"
+    },
+    {
+     "name": "parts",
+     "type": "text"
+    },
+    {
+     "name": "netlist",
+     "type": "text"
+    },
+    {
+     "name": "circuit",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "circuit-kit"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "What should it do?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Repairs at most",
+     "kind": "number",
+     "default": "4"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
+    }
+   ]
   },
   "cleanvoice": {
    "title": "Clean voice",
@@ -3470,6 +3649,80 @@
      "min": 1,
      "max": 30,
      "default": "5"
+    }
+   ]
+  },
+  "program": {
+   "title": "Program",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "circuit"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "program",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "circuit"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "What should it do?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Repairs at most",
+     "kind": "number",
+     "default": "4"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
     }
    ]
   },
