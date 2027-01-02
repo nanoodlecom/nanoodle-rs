@@ -6,6 +6,7 @@
 - Speech honors the selected format, speed range and voice instructions, including values from wires and `--set`. Qwen Audio 4 keeps an explicit MP3 choice when the model defaults to WAV.
 - Long speech splits on the model's actual limits, including Qwen's double weight for Han characters and Kotoba's UTF-8 byte limit. If a saved input or a known wire cannot fit, the run stops before other steps send requests.
 - Transcribe prepares local audio for Qwen Audio 4 ASR, splits long recordings and checks the language, output and minimum duration before upload. It refuses requests for timestamps or speakers on this model.
+- A long file path no longer hides a silent video's missing audio stream. Mixing in a soundtrack works, and a damaged file with similar words in its name still fails.
 
 ## 0.22.0 (2027-01-01)
 
